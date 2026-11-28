@@ -31,7 +31,7 @@
   .combo { position: absolute; left: 18px; top: calc(118px + env(safe-area-inset-top, 0px)); font-size: 18px; font-weight: 800;
     color: #ff2bd6; text-shadow: 0 0 14px rgba(255,43,214,.8); opacity: 0; transition: opacity .15s; }
   .combo.on { opacity: 1; }
-  .speedbox { position: absolute; right: 18px; top: calc(18px + env(safe-area-inset-top, 0px)); width: 150px; text-align: right; }
+  .speedbox { position: absolute; right: 18px; top: calc(64px + env(safe-area-inset-top, 0px)); width: 150px; text-align: right; }
   .speedbox .bar { height: 5px; border-radius: 3px; background: rgba(120,220,255,.16); overflow: hidden; }
   .speedbox .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg,#2ea8ff,#5ef2ff); box-shadow: 0 0 12px rgba(94,242,255,.9); }
   .speedbox .lv { margin-top: 7px; font-size: 11px; letter-spacing: .24em; color: #7fc7e6; }
@@ -82,7 +82,7 @@
 <div id="hud">
   <div class="scorebox"><div class="k">SCORE</div><div class="v" id="sc">0</div>
     <div class="subrow"><span>🪙 <b id="coins">0</b></span><span><b id="dist">0</b> m</span></div></div>
-  <div class="combo" id="cb">x1 连击</div>
+  <div class="combo" id="cb">连击 ×1</div>
   <div class="speedbox"><div class="bar"><i id="sp"></i></div><div class="lv" id="lv">SPEED LV.1</div></div>
 </div>
 
@@ -549,7 +549,7 @@
             if (P.y + pH > o.y0 + 0.06 && P.y < o.y1 - 0.06) { die(); }
           }
         }
-        if (!o.passed && oz > 1.2) { o.passed = true; G.combo = Math.min(9, G.combo + 1); G.maxCombo = Math.max(G.maxCombo, G.combo); G.comboTime = 2.2; G.score += 20 * G.combo; G.pulse = Math.max(G.pulse, 0.5); }
+        if (!o.passed && oz > 1.2) { o.passed = true; G.score += 20; G.pulse = Math.max(G.pulse, 0.5); }
       }
       // 金币
       for (let i = coins.length - 1; i >= 0; i--) {
@@ -601,7 +601,7 @@
     // HUD
     if (state === ST.PLAY) {
       scEl.textContent = Math.floor(G.score); coinsEl.textContent = G.coins; distEl.textContent = Math.floor(G.distance);
-      if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = 'x' + G.combo + ' 连击'; } else cbEl.classList.remove('on');
+      if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = '连击 ×' + G.combo + ' · 得分加成'; } else cbEl.classList.remove('on');
       spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * 0.85)) * 100) + '%';
       lvEl.textContent = 'SPEED LV.' + (G.tier + 1);
     }
