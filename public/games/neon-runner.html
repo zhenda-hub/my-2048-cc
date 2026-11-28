@@ -35,6 +35,8 @@
   .speedbox .bar { height: 5px; border-radius: 3px; background: rgba(120,220,255,.16); overflow: hidden; }
   .speedbox .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg,#2ea8ff,#5ef2ff); box-shadow: 0 0 12px rgba(94,242,255,.9); }
   .speedbox .lv { margin-top: 7px; font-size: 11px; letter-spacing: .24em; color: #7fc7e6; }
+  #powers { position: absolute; right: 18px; top: calc(104px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 13px; }
+  #powers .pw { padding: 4px 10px; border-radius: 6px; background: rgba(11,15,26,.62); border: 1px solid rgba(94,242,255,.3); color: #d6f7ff; }
 
   /* ---------- 覆盖层（菜单/暂停/结算） ---------- */
   .ov { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -84,6 +86,7 @@
     <div class="subrow"><span>🪙 <b id="coins">0</b></span><span><b id="dist">0</b> m</span></div></div>
   <div class="combo" id="cb">连击 ×1</div>
   <div class="speedbox"><div class="bar"><i id="sp"></i></div><div class="lv" id="lv">SPEED LV.1</div></div>
+  <div id="powers"></div>
 </div>
 
 <div id="menu" class="ov">
@@ -243,6 +246,14 @@
     g.fillStyle = rg; g.fillRect(0, 0, s, s); return new T.CanvasTexture(cv);
   }
   const TEX_GLOW = glowTexture();
+  function emojiTexture(emoji) {
+    const s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s;
+    const g = cv.getContext('2d');
+    g.font = '88px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(emoji, s / 2, s / 2);
+    return new T.CanvasTexture(cv);
+  }
 
   /* ---- 地面 / 车道 / 边缘 ---- */
   const road = new T.Mesh(new T.PlaneGeometry(ROAD_HALF * 2, 420), new T.MeshStandardMaterial({ color: 0x141a2a, roughness: 0.9, metalness: 0.1 }));
@@ -305,6 +316,13 @@
   const footRing = new T.Mesh(new T.RingGeometry(0.42, 0.62, 32), new T.MeshBasicMaterial({ color: 0x5ef2ff, transparent: true, opacity: 0.5, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }));
   footRing.rotation.x = -Math.PI / 2; footRing.position.y = 0.02; scene.add(footRing);
 
+  // 护盾光环（玩家身周蓝色圈）
+  const shieldRing = new T.Mesh(new T.RingGeometry(0.68, 0.82, 32), new T.MeshBasicMaterial({ color: 0x37c8ff, transparent: true, opacity: 0.75, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }));
+  shieldRing.rotation.x = -Math.PI / 2; shieldRing.position.y = 0.95; shieldRing.visible = false; player.add(shieldRing);
+  // 磁铁光环（玩家身周粉色脉冲圈）
+  const magnetRing = new T.Mesh(new T.RingGeometry(0.52, 0.66, 32), new T.MeshBasicMaterial({ color: 0xff3b7f, transparent: true, opacity: 0.75, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }));
+  magnetRing.rotation.x = -Math.PI / 2; magnetRing.position.y = 0.95; magnetRing.visible = false; player.add(magnetRing);
+
   // 残影池
   const ghosts = [];
   for (let i = 0; i < 5; i++) {
@@ -314,12 +332,22 @@
 
   /* ================= 障碍 / 金币（对象池） ================= */
   const OBS = {
-    low:  { geo: new T.BoxGeometry(1.8, 0.9, 0.6),  y0: 0,  y1: 0.9, halfW: 0.9, halfD: 0.3,  color: 0xff3b30 },
-    bar:  { geo: new T.BoxGeometry(1.8, 0.5, 0.4),  y0: 1.1, y1: 1.6, halfW: 0.9, halfD: 0.25, color: 0xff9500 },
-    wall: { geo: new T.BoxGeometry(1.8, 3.0, 0.6),  y0: 0,  y1: 3.0, halfW: 0.9, halfD: 0.4,  color: 0xff2d95 },
+    low:    { geo: new T.BoxGeometry(1.8, 0.9, 0.6), y0: 0,   y1: 0.9, halfW: 0.9, halfD: 0.3,  color: 0xff3b30 },
+    bar:    { geo: new T.BoxGeometry(1.8, 0.5, 0.4), y0: 1.1, y1: 1.6, halfW: 0.9, halfD: 0.25, color: 0xff9500 },
+    wall:   { geo: new T.BoxGeometry(1.8, 3.0, 0.6), y0: 0,   y1: 3.0, halfW: 0.9, halfD: 0.4,  color: 0xff2d95 },
+    moving: { geo: new T.BoxGeometry(1.8, 1.3, 0.6), y0: 0,   y1: 1.3, halfW: 0.9, halfD: 0.3,  color: 0x9d5cff },
+    spin:   { geo: new T.BoxGeometry(2.0, 0.5, 0.35), y0: 1.1, y1: 1.6, halfW: 1.0, halfD: 0.25, color: 0xff5cff },
   };
   const OBS_MAT = {};
   for (const k in OBS) OBS_MAT[k] = new T.MeshStandardMaterial({ color: OBS[k].color, emissive: OBS[k].color, emissiveIntensity: 0.5, roughness: 0.4, metalness: 0.2 });
+
+  // 道具类型
+  const POWER = {
+    magnet: { color: 0xff3b7f, dur: 6, emoji: '🧲' },
+    shield: { color: 0x37c8ff, dur: 0, emoji: '🛡️' },
+    double: { color: 0xffd54a, dur: 8, emoji: '✨' },
+    fly:    { color: 0x9be8ff, dur: 4, emoji: '🚀' },
+  };
   const obsPool = [], obstacles = [];
   for (let i = 0; i < 24; i++) {
     const m = new T.Mesh(OBS.low.geo, OBS_MAT.low); m.visible = false; m.castShadow = !isTouch; m.receiveShadow = !isTouch;
@@ -336,15 +364,61 @@
     coinPool.push({ mesh: m, active: false, taken: false });
   }
 
+  // 道具对象池
+  const powerPool = [], powerups = [];
+  (function () {
+    for (const type in POWER) {
+      const iconTex = emojiTexture(POWER[type].emoji);
+      const glowMat = new T.SpriteMaterial({ map: TEX_GLOW, color: POWER[type].color, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false });
+      for (let i = 0; i < 3; i++) {
+        const icon = new T.Sprite(new T.SpriteMaterial({ map: iconTex, transparent: true, depthWrite: false }));
+        icon.scale.set(1.0, 1.0, 1);
+        const glow = new T.Sprite(glowMat); glow.scale.set(1.9, 1.9, 1); icon.add(glow);
+        icon.visible = false; scene.add(icon);
+        powerPool.push({ mesh: icon, active: false, type: type, phase: 0 });
+      }
+    }
+  })();
+
+  // 跳板对象池
+  const trampPool = [], tramps = [];
+  (function () {
+    const geo = new T.CylinderGeometry(0.8, 0.9, 0.25, 20);
+    const mat = new T.MeshStandardMaterial({ color: 0x5eff9a, emissive: 0x18ff6a, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.1 });
+    for (let i = 0; i < 6; i++) {
+      const m = new T.Mesh(geo, mat);
+      const ring = new T.Mesh(new T.RingGeometry(0.75, 0.95, 24), new T.MeshBasicMaterial({ color: 0x5eff9a, transparent: true, opacity: 0.7, side: T.DoubleSide, blending: T.AdditiveBlending, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.14; m.add(ring);
+      m.visible = false; scene.add(m);
+      trampPool.push({ mesh: m, active: false });
+    }
+  })();
+
   function takeObs() { for (const o of obsPool) if (!o.active) { o.active = true; return o; } return null; }
   function takeCoin() { for (const c of coinPool) if (!c.active) { c.active = true; return c; } return null; }
   function releaseObs(o) { o.active = false; o.mesh.visible = false; const i = obstacles.indexOf(o); if (i >= 0) obstacles.splice(i, 1); }
   function releaseCoin(c) { c.active = false; c.mesh.visible = false; const i = coins.indexOf(c); if (i >= 0) coins.splice(i, 1); }
 
+  function takePowerup(type) { for (const p of powerPool) if (!p.active && p.type === type) { p.active = true; return p; } return null; }
+  function releasePowerup(p) { p.active = false; p.mesh.visible = false; const i = powerups.indexOf(p); if (i >= 0) powerups.splice(i, 1); }
+  function spawnPowerup(lane, z, type) {
+    const p = takePowerup(type); if (!p) return;
+    p.phase = Math.random() * Math.PI * 2;
+    p.mesh.position.set(LANE_X[lane], 1.1, z); p.mesh.visible = true; powerups.push(p);
+  }
+  function takeTramp() { for (const t of trampPool) if (!t.active) { t.active = true; return t; } return null; }
+  function releaseTramp(t) { t.active = false; t.mesh.visible = false; const i = tramps.indexOf(t); if (i >= 0) tramps.splice(i, 1); }
+  function spawnTramp(lane, z) {
+    const t = takeTramp(); if (!t) return;
+    t.mesh.position.set(LANE_X[lane], 0, z); t.mesh.visible = true; tramps.push(t);
+  }
+
   function spawnObstacle(type, lane, z) {
     const o = takeObs(); if (!o) return;
     o.type = type; o.lane = lane; o.y0 = OBS[type].y0; o.y1 = OBS[type].y1; o.halfW = OBS[type].halfW; o.halfD = OBS[type].halfD; o.passed = false;
+    o.movePhase = 0; o.spinPhase = 0;
     o.mesh.geometry = OBS[type].geo; o.mesh.material = OBS_MAT[type];
+    o.mesh.rotation.set(0, 0, 0);
     o.mesh.position.set(LANE_X[lane], (OBS[type].y0 + OBS[type].y1) / 2, z);
     o.mesh.visible = true; obstacles.push(o);
   }
@@ -354,18 +428,32 @@
   }
   function spawnGroup(baseZ) {
     const order = [0, 1, 2].sort(() => Math.random() - 0.5);
-    // 高 tier 更常双道堵
-    const two = Math.random() < Math.min(0.72, 0.34 + G.tier * 0.07);
+    // 障碍类型（高档位引入移动/旋转障碍）
+    const types = G.tier >= 2 ? ['low', 'bar', 'wall', 'moving', 'spin'] : ['low', 'bar', 'wall'];
+    const type = types[(Math.random() * types.length) | 0];
+    // 高 tier 更常双道堵（移动障碍保持单道，避免无路可走）
+    const two = type === 'moving' ? false : (Math.random() < Math.min(0.72, 0.34 + G.tier * 0.07));
     const blocked = two ? [order[0], order[1]] : [order[0]];
-    // 高 tier 更多整墙（最难，必须换道）、更少矮栏
-    const lowC = Math.max(0.24, 0.46 - G.tier * 0.035);
-    const wallC = Math.min(0.5, 0.16 + G.tier * 0.055);
-    const r = Math.random();
-    const type = r < lowC ? 'low' : (r < lowC + (1 - lowC - wallC) ? 'bar' : 'wall');
     blocked.forEach(l => spawnObstacle(type, l, baseZ));
     const free = [0, 1, 2].filter(l => blocked.indexOf(l) < 0);
+    // 金币（放在可通过道）
     const lane = free[(Math.random() * free.length) | 0];
     for (let i = 0; i < 5; i++) spawnCoin(lane, baseZ - 6 - i * 2.2);
+    // 偶尔生成道具
+    if (Math.random() < 0.3) {
+      const pt = Object.keys(POWER)[(Math.random() * 4) | 0];
+      spawnPowerup(free[(Math.random() * free.length) | 0], baseZ - 2, pt);
+    }
+    // 偶尔生成跳板
+    if (G.tier >= 1 && Math.random() < 0.25) {
+      spawnTramp(free[(Math.random() * free.length) | 0], baseZ - 1);
+    }
+    // 偶尔生成连招段：同一道先跳后滑
+    if (G.tier >= 1 && Math.random() < 0.2) {
+      const l = free[(Math.random() * free.length) | 0];
+      spawnObstacle('low', l, baseZ);
+      spawnObstacle('bar', l, baseZ + 8);
+    }
   }
 
   /* ================= 粒子（Points 池） ================= */
@@ -402,7 +490,7 @@
   /* ================= 游戏状态 ================= */
   const ST = { MENU: 0, PLAY: 1, PAUSED: 2, DEAD: 3 };
   let state = ST.MENU;
-  const G = { speed: BASE_SPEED, distance: 0, score: 0, coins: 0, combo: 1, maxCombo: 1, comboTime: 0, tier: 0, shake: 0, flash: 0, pulse: 0, time: 0, nextSpawn: 26, best: 0 };
+  const G = { speed: BASE_SPEED, distance: 0, score: 0, coins: 0, combo: 1, maxCombo: 1, comboTime: 0, tier: 0, shake: 0, flash: 0, pulse: 0, time: 0, nextSpawn: 26, best: 0, magnetT: 0, shield: false, doubleT: 0, flyT: 0 };
   try { G.best = +(localStorage.getItem('neonRunnerBest') || 0); } catch (e) {}
   const P = { lane: 1, x: 0, y: 0, vy: 0, jumps: 0, sliding: false, slideT: 0, onGround: true };
 
@@ -411,6 +499,7 @@
   const scEl = el('sc'), coinsEl = el('coins'), distEl = el('dist'), cbEl = el('cb'), spEl = el('sp'), lvEl = el('lv');
   const dscEl = el('dsc'), dhiEl = el('dhi'), dcoEl = el('dco'), dcbEl = el('dcb');
   const touchEl = el('touch');
+  const powersEl = el('powers');
 
   function setState(s) { state = s; hudEl.classList.toggle('on', s === ST.PLAY); menuEl.classList.toggle('hidden', s !== ST.MENU); pauseEl.classList.toggle('hidden', s !== ST.PAUSED); deadEl.classList.toggle('hidden', s !== ST.DEAD); }
   function start() {
@@ -420,9 +509,12 @@
   function resetRun() {
     G.speed = BASE_SPEED; G.distance = 0; G.score = 0; G.coins = 0; G.combo = 1; G.maxCombo = 1; G.comboTime = 0;
     G.tier = 0; G.shake = 0; G.flash = 0; G.pulse = 0; G.time = 0; G.nextSpawn = 26;
+    G.magnetT = 0; G.shield = false; G.doubleT = 0; G.flyT = 0;
     P.lane = 1; P.x = 0; P.y = 0; P.vy = 0; P.jumps = 0; P.sliding = false; P.slideT = 0; P.onGround = true;
     player.position.set(0, 0, 0); player.rotation.set(0, 0, 0); player.scale.set(1, 1, 1);
     obstacles.slice().forEach(releaseObs); coins.slice().forEach(releaseCoin);
+    powerups.slice().forEach(releasePowerup); tramps.slice().forEach(releaseTramp);
+    powersEl.innerHTML = '';
     parts.forEach(p => p.alive = false); ghosts.forEach(g => g.visible = false);
     spawnGroup(SPAWN_Z);
   }
@@ -433,6 +525,14 @@
     burst(P.x, 1.2, 0, 50, [1, 0.4, 0.45], 10);
     if (G.score > G.best) { G.best = Math.floor(G.score); try { localStorage.setItem('neonRunnerBest', G.best); } catch (e) {} }
     dscEl.textContent = Math.floor(G.score); dhiEl.textContent = Math.floor(G.best); dcoEl.textContent = G.coins; dcbEl.textContent = G.maxCombo;
+    powersEl.innerHTML = '';
+  }
+
+  function applyPowerup(type) {
+    if (type === 'magnet') { G.magnetT = POWER.magnet.dur; A.level(); }
+    else if (type === 'shield') { G.shield = true; A.level(); }
+    else if (type === 'double') { G.doubleT = POWER.double.dur; A.level(); }
+    else if (type === 'fly') { G.flyT = POWER.fly.dur; A.level(); }
   }
 
   /* ================= 输入 ================= */
@@ -445,6 +545,7 @@
   function jump() {
     if (state === ST.MENU) { start(); return; }
     if (state !== ST.PLAY) return;
+    if (G.flyT > 0) return;
     if (P.jumps < 2) {
       P.vy = P.jumps === 0 ? JUMP_V : JUMP2_V; P.jumps++; P.onGround = false;
       if (P.sliding) { P.sliding = false; P.slideT = 0; player.scale.set(1, 1, 1); }
@@ -455,6 +556,7 @@
   function slideStart() {
     if (state === ST.MENU) { start(); return; }
     if (state !== ST.PLAY) return;
+    if (G.flyT > 0) return;
     if (!P.sliding) { A.slide(); }
     P.sliding = true; P.slideT = SLIDE_TIME;
     if (P.onGround) burst(P.x, 0.15, 0.6, 6, [0.6, 0.9, 1], 3);
@@ -511,16 +613,29 @@
       if (nt > G.tier) { G.tier = nt; G.shake = Math.max(G.shake, 0.4); G.flash = Math.max(G.flash, 0.5); G.pulse = 1; A.level(); }
       G.speed = BASE_SPEED * (1 + G.tier * 0.19);
 
+      // 道具计时与倍率
+      const mult = G.doubleT > 0 ? 2 : 1;
+      if (G.magnetT > 0) G.magnetT -= dt;
+      if (G.doubleT > 0) G.doubleT -= dt;
+      if (G.flyT > 0) G.flyT -= dt;
+
       const scroll = G.speed * dt;
-      G.distance += scroll; G.score += scroll * 0.9;
+      G.distance += scroll; G.score += scroll * 0.9 * mult;
 
       // 连击衰减
       if (G.comboTime > 0) { G.comboTime -= dt; if (G.comboTime <= 0) G.combo = 1; }
 
       // 玩家移动
       P.x += (LANE_X[P.lane] - P.x) * Math.min(1, dt * 14);
-      P.vy -= GRAVITY * dt; P.y += P.vy * dt;
-      if (P.y <= 0) { if (!P.onGround) { A.land(); ripple(P.x); burst(P.x, 0.1, 0, 8, [0.5, 0.95, 1], 4); } P.y = 0; P.vy = 0; P.jumps = 0; P.onGround = true; } else P.onGround = false;
+      if (G.flyT > 0) {
+        // 飞翔：无视重力，升到飞行高度并悬浮
+        const flyH = 3.2 + Math.sin(G.time * 2) * 0.2;
+        P.y += (flyH - P.y) * Math.min(1, dt * 4);
+        P.vy = 0; P.onGround = false; P.jumps = 0; P.sliding = false;
+      } else {
+        P.vy -= GRAVITY * dt; P.y += P.vy * dt;
+        if (P.y <= 0) { if (!P.onGround) { A.land(); ripple(P.x); burst(P.x, 0.1, 0, 8, [0.5, 0.95, 1], 4); } P.y = 0; P.vy = 0; P.jumps = 0; P.onGround = true; } else P.onGround = false;
+      }
       if (P.sliding) { P.slideT -= dt; if (P.slideT <= 0) P.sliding = false; }
       const tsy = P.sliding ? 0.5 : 1;
       player.scale.y += (tsy - player.scale.y) * Math.min(1, dt * 18);
@@ -542,22 +657,67 @@
       for (let i = obstacles.length - 1; i >= 0; i--) {
         const o = obstacles[i]; o.mesh.position.z += scroll;
         if (o.mesh.position.z > RECYCLE_Z) { releaseObs(o); continue; }
+        // 移动障碍：左右摆动
+        if (o.type === 'moving') {
+          o.movePhase += dt * 2.5;
+          o.mesh.position.x = LANE_X[o.lane] + Math.sin(o.movePhase) * 2.4;
+        }
+        // 旋转障碍：视觉旋转 + 高度脉冲
+        if (o.type === 'spin') {
+          o.spinPhase += dt * 5;
+          o.mesh.rotation.x = o.spinPhase;
+          const dy = Math.sin(o.spinPhase) * 0.2;
+          o.y0 = OBS.spin.y0 + dy; o.y1 = OBS.spin.y1 + dy;
+          o.mesh.position.y = (o.y0 + o.y1) / 2;
+        }
         const oz = o.mesh.position.z;
         if (Math.abs(oz) < (o.halfD + PLAYER_HD)) {
           if (Math.abs(o.mesh.position.x - P.x) < (o.halfW + PLAYER_HW - 0.1)) {
             const pH = P.sliding ? PLAYER_H * 0.5 : PLAYER_H;
-            if (P.y + pH > o.y0 + 0.06 && P.y < o.y1 - 0.06) { die(); }
+            if (P.y + pH > o.y0 + 0.06 && P.y < o.y1 - 0.06) {
+              if (G.shield) {
+                G.shield = false; releaseObs(o); G.pulse = 1; A.hit();
+                burst(o.mesh.position.x, 1.0, oz, 30, [0.3, 0.8, 1], 8);
+              } else {
+                die();
+              }
+            }
           }
         }
-        if (!o.passed && oz > 1.2) { o.passed = true; G.score += 20; G.pulse = Math.max(G.pulse, 0.5); }
+        if (!o.passed && oz > 1.2) { o.passed = true; G.score += 20 * mult; G.pulse = Math.max(G.pulse, 0.5); }
       }
       // 金币
       for (let i = coins.length - 1; i >= 0; i--) {
         const c = coins[i]; c.mesh.position.z += scroll; c.mesh.rotation.y += dt * 4;
         if (c.mesh.position.z > RECYCLE_Z) { releaseCoin(c); continue; }
-        if (Math.abs(c.mesh.position.x - P.x) < 0.9 && Math.abs(c.mesh.position.z) < 0.9 && P.y < 1.6 && !c.taken) {
+        // 磁铁吸金币
+        if (G.magnetT > 0 && c.mesh.position.z < 10 && Math.abs(c.mesh.position.x - P.x) < 6) {
+          c.mesh.position.x += (P.x - c.mesh.position.x) * Math.min(1, dt * 10);
+          c.mesh.position.z += (0 - c.mesh.position.z) * Math.min(1, dt * 10);
+        }
+        if (Math.abs(c.mesh.position.x - P.x) < 0.9 && Math.abs(c.mesh.position.z) < 0.9 && (P.y < 1.6 || G.flyT > 0) && !c.taken) {
           c.taken = true; releaseCoin(c); G.coins++; G.combo = Math.min(9, G.combo + 1); G.maxCombo = Math.max(G.maxCombo, G.combo); G.comboTime = 2.2;
-          G.score += 10 * G.combo; A.coin(G.combo); burst(c.mesh.position.x, 0.9, c.mesh.position.z, 10, [1, 0.85, 0.4], 5);
+          G.score += 10 * G.combo * mult; A.coin(G.combo); burst(c.mesh.position.x, 0.9, c.mesh.position.z, 10, [1, 0.85, 0.4], 5);
+        }
+      }
+      // 道具
+      for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i]; p.mesh.position.z += scroll;
+        p.mesh.position.y = 1.1 + Math.sin(G.time * 4 + p.phase) * 0.15;
+        if (p.mesh.position.z > RECYCLE_Z) { releasePowerup(p); continue; }
+        if (Math.abs(p.mesh.position.x - P.x) < 0.9 && Math.abs(p.mesh.position.z) < 0.9 && P.y < 1.8) {
+          applyPowerup(p.type);
+          burst(p.mesh.position.x, 1.0, p.mesh.position.z, 16, [0.7, 1, 0.9], 5);
+          releasePowerup(p);
+        }
+      }
+      // 跳板
+      for (let i = tramps.length - 1; i >= 0; i--) {
+        const t = tramps[i]; t.mesh.position.z += scroll;
+        if (t.mesh.position.z > RECYCLE_Z) { releaseTramp(t); continue; }
+        if (Math.abs(t.mesh.position.x - P.x) < 0.9 && Math.abs(t.mesh.position.z) < 1.0 && P.y <= 0.05 && P.onGround) {
+          P.vy = 18; P.onGround = false; P.jumps = 0; G.pulse = 0.8;
+          A.dbl(); burst(t.mesh.position.x, 0.2, t.mesh.position.z, 14, [0.5, 1, 0.7], 6);
         }
       }
       // 生成
@@ -586,7 +746,22 @@
 
     // 脉冲
     keyLight.intensity = 1.4 + G.pulse * 0.9; rim.intensity = 1.6 + G.pulse * 1.2; bodyMat.emissiveIntensity = 0.6 + G.pulse * 1.1;
-    halo.material.opacity = 0.2 + G.pulse * 0.18; halo.scale.setScalar(1.6 + G.pulse * 0.5);
+    // 玩家光环：护盾/磁铁光环 + 光晕着色
+    let haloColor = 0x8ef6ff;
+    if (G.shield) haloColor = 0x37c8ff;
+    else if (G.doubleT > 0) haloColor = 0xffd54a;
+    else if (G.flyT > 0) haloColor = 0x9be8ff;
+    else if (G.magnetT > 0) haloColor = 0xff3b7f;
+    halo.material.color.setHex(haloColor);
+    const anyPower = G.shield || G.doubleT > 0 || G.flyT > 0 || G.magnetT > 0;
+    halo.material.opacity = anyPower ? 0.5 : (0.2 + G.pulse * 0.18);
+    halo.scale.setScalar(1.6 + G.pulse * 0.5);
+    shieldRing.visible = G.shield && state === ST.PLAY;
+    magnetRing.visible = G.magnetT > 0 && state === ST.PLAY;
+    if (magnetRing.visible) {
+      magnetRing.scale.setScalar(1 + Math.sin(G.time * 8) * 0.15);
+      magnetRing.material.opacity = 0.55 + Math.sin(G.time * 8) * 0.2;
+    }
     railMat.opacity = 0.6 + G.pulse * 0.35; rails.forEach(r => r.material.opacity = railMat.opacity);
 
     // 相机
@@ -604,6 +779,13 @@
       if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = '连击 ×' + G.combo + ' · 得分加成'; } else cbEl.classList.remove('on');
       spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * 0.85)) * 100) + '%';
       lvEl.textContent = 'SPEED LV.' + (G.tier + 1);
+      // 道具状态（文字描述）
+      let pwHtml = '';
+      if (G.magnetT > 0) pwHtml += '<div class="pw">🧲 磁铁 ' + Math.ceil(G.magnetT) + 's</div>';
+      if (G.shield) pwHtml += '<div class="pw">🛡️ 护盾</div>';
+      if (G.doubleT > 0) pwHtml += '<div class="pw">✨ 双倍分 ' + Math.ceil(G.doubleT) + 's</div>';
+      if (G.flyT > 0) pwHtml += '<div class="pw">🚀 飞翔 ' + Math.ceil(G.flyT) + 's</div>';
+      powersEl.innerHTML = pwHtml;
     }
   }
 
