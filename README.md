@@ -1,6 +1,9 @@
-# 2048 Game (Vue 3 + TypeScript)
+# 游戏库 Game Library (Vue 3 + TypeScript)
 
-A web-based implementation of the classic 2048 puzzle game built with Vue 3, TypeScript, and Vite.
+A small web game library built with Vue 3, TypeScript, and Vite. Currently contains two games:
+
+- **2048** — 经典数字合成益智游戏（键盘方向键 + 移动端滑动/按钮）
+- **霓虹跑酷 3D** — 无尽 3D 跑酷（三跑道切换 / 跳跃 / 二段跳 / 滑铲 / 收集金币，桌面键盘 + 移动触控，含程序化背景乐与音效）
 
 ## 🎮 Features
 
@@ -71,7 +74,9 @@ npm run test:coverage
 
 ```
 src/
+├── App.vue               # 游戏库外壳（首页 + 游戏切换）
 ├── components/           # Vue components
+│   ├── Game2048.vue     # 2048 游戏
 │   ├── GameBoard.vue    # 4×4 game board
 │   ├── GameHeader.vue   # Score and controls
 │   └── Tile.vue         # Individual tile
@@ -84,7 +89,16 @@ src/
 ├── types/               # TypeScript definitions
 │   └── game.types.ts    # Game-related types
 └── styles/              # Global styles
+
+public/
+└── games/
+    └── neon-runner.html  # 霓虹跑酷 3D（自包含单文件，iframe 嵌入）
 ```
+
+## ➕ 添加新游戏
+
+1. 若新游戏是自包含单文件：放进 `public/games/`，在 `src/App.vue` 的首页 `game-grid` 加一张卡片，并把对应的 `GameId` 与 iframe 分支接上即可。
+2. 若新游戏是 Vue 组件：在 `src/components/` 建组件，按 `Game2048.vue` 的方式接入。
 
 ## 🎯 How to Play
 
