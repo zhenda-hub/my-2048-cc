@@ -10,6 +10,17 @@ import {
   getEmptyCells,
 } from '@/utils/gameHelpers';
 import { WIN_VALUE } from '@/utils/constants';
+import { sounds } from '@/utils/sound';
+
+interface Snapshot {
+  board: Board;
+  score: number;
+  moves: number;
+  lastMove: Direction | undefined;
+  lastGeneratedTile: { row: number; col: number; value: number } | null;
+  gameOver: boolean;
+  won: boolean;
+}
 
 export function useGameState() {
   // Reactive game state
@@ -20,6 +31,10 @@ export function useGameState() {
   const moves = ref(0);
   const lastMove = ref<Direction>();
   const lastGeneratedTile = ref<{ row: number; col: number; value: number } | null>(null);
+
+  // 撤回历史（最多保留 3 步）
+  const MAX_UNDO = 3;
+  const history = ref<Snapshot[]>([]);
 
   // Computed properties
   const gameStatus = computed<GameStatus>(() => {
@@ -43,6 +58,9 @@ export function useGameState() {
     return max;
   });
 
+  const canUndo = computed(() => history.value.length > 0);
+  const undoCount = computed(() => history.value.length);
+
   // Game actions
   function move(direction: Direction) {
     if (gameOver.value || won.value) return false;
@@ -53,6 +71,12 @@ export function useGameState() {
       return false;
     }
 
+    // 移动生效前，把当前状态存入撤回历史（最多 3 步）
+    pushHistory();
+    // 音效：有合并播合并音，否则播移动音
+    if (result.score > 0) sounds.merge();
+    else sounds.move();
+
     board.value = result.board;
     score.value += result.score;
     moves.value++;
@@ -61,6 +85,7 @@ export function useGameState() {
     // Check for win
     if (!won.value && checkWin(board.value)) {
       won.value = true;
+      sounds.win();
     }
 
     // Add new tile
@@ -78,6 +103,7 @@ export function useGameState() {
     // Check for game over
     if (!gameOver.value && checkGameOver(board.value)) {
       gameOver.value = true;
+      sounds.lose();
     }
 
     return true;
@@ -91,6 +117,7 @@ export function useGameState() {
     moves.value = 0;
     lastMove.value = undefined;
     lastGeneratedTile.value = null;
+    history.value = [];
   }
 
   function resetGame() {
@@ -101,8 +128,45 @@ export function useGameState() {
     restart();
   }
 
+  function pushHistory() {
+    const snapshot: Snapshot = {
+      board: board.value.map((row) => row.map((cell) => (cell ? { ...cell } : null))),
+      score: score.value,
+      moves: moves.value,
+      lastMove: lastMove.value,
+      lastGeneratedTile: lastGeneratedTile.value,
+      gameOver: gameOver.value,
+      won: won.value,
+    };
+    history.value.push(snapshot);
+    if (history.value.length > MAX_UNDO) {
+      history.value.shift();
+    }
+  }
+
+  function undo() {
+    const snapshot = history.value.pop();
+    if (!snapshot) return false;
+    board.value = snapshot.board;
+    score.value = snapshot.score;
+    moves.value = snapshot.moves;
+    lastMove.value = snapshot.lastMove;
+    lastGeneratedTile.value = snapshot.lastGeneratedTile;
+    gameOver.value = snapshot.gameOver;
+    won.value = snapshot.won;
+    sounds.undo();
+    return true;
+  }
+
   // Keyboard event handler
   function handleKeydown(event: KeyboardEvent) {
+    // Ctrl/Cmd + Z 撤回
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      undo();
+      return;
+    }
+
     if (gameOver.value && won.value) return;
 
     let direction: Direction | null = null;
@@ -155,7 +219,12 @@ export function useGameState() {
     restart,
     resetGame,
     newGame,
+    undo,
     handleKeydown,
+
+    // Undo 状态
+    canUndo,
+    undoCount,
   };
 }
 

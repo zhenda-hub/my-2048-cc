@@ -2,35 +2,35 @@
   <div class="game-header">
     <div class="title-section">
       <h1 class="game-title">2048</h1>
-      <p class="game-subtitle">Combine tiles to get to 2048!</p>
+      <p class="game-subtitle">合并方块，凑到 2048！</p>
     </div>
 
     <div class="scores-section">
       <div class="score-container">
-        <div class="score-label">SCORE</div>
+        <div class="score-label">分数</div>
         <div class="score-value">{{ score }}</div>
       </div>
 
       <div class="score-container">
-        <div class="score-label">BEST</div>
+        <div class="score-label">最高分</div>
         <div class="score-value">{{ bestScore }}</div>
       </div>
 
       <div class="score-container" v-if="highestTile > 0">
-        <div class="score-label">HIGHEST</div>
+        <div class="score-label">最大方块</div>
         <div class="score-value">{{ highestTile }}</div>
       </div>
     </div>
 
     <div class="controls-section">
       <div class="moves-counter">
-        Moves: {{ moves }}
+        步数：{{ moves }}
       </div>
       <button class="restart-btn" @click="onRestart">
-        {{ gameStatus === 'playing' ? 'New Game' : 'Try Again' }}
+        {{ gameStatus === 'playing' ? '新游戏' : '再来一局' }}
       </button>
       <button class="undo-btn" @click="onUndo" :disabled="!canUndo">
-        Undo
+        撤回 ({{ undoCount }})
       </button>
     </div>
   </div>
@@ -46,6 +46,7 @@ interface Props {
   moves: number;
   gameStatus: GameStatus;
   canUndo: boolean;
+  undoCount: number;
 }
 
 interface Emits {

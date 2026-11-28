@@ -7,7 +7,8 @@
         :highest-tile="highestTile"
         :moves="moves"
         :game-status="gameStatus"
-        :can-undo="false"
+        :can-undo="canUndo"
+        :undo-count="undoCount"
         @restart="restart"
         @undo="handleUndo"
       />
@@ -21,15 +22,15 @@
         >
           <div class="game-status-message" v-if="gameStatus !== 'playing'">
             <div v-if="gameStatus === 'won'" class="message won">
-              <h2>You Win!</h2>
-              <p>You reached 2048! Keep playing to get a higher score.</p>
+              <h2>你赢了！</h2>
+              <p>你凑到了 2048！继续挑战更高分。</p>
               <button @click="continuePlaying" class="continue-btn">
-                Continue Playing
+                继续游戏
               </button>
             </div>
             <div v-if="gameStatus === 'lost'" class="message lost">
-              <h2>Game Over!</h2>
-              <p>No more moves available.</p>
+              <h2>游戏结束！</h2>
+              <p>没有可移动的方块了。</p>
             </div>
           </div>
 
@@ -39,8 +40,8 @@
           />
 
           <div class="instructions">
-            <p><strong>How to play:</strong> Use your <strong>arrow keys</strong> or <strong>swipe</strong> to move the tiles.</p>
-            <p>When two tiles with the same number touch, they merge into one!</p>
+            <p><strong>玩法：</strong>使用<strong>方向键</strong>或<strong>滑动</strong>来移动方块。</p>
+            <p>两个相同数字的方块相碰会合并成一个！</p>
           </div>
         </div>
 
@@ -59,16 +60,16 @@
       <div class="game-info">
         <div class="stats">
           <div class="stat">
-            <span class="stat-label">Empty Cells:</span>
+            <span class="stat-label">空格数：</span>
             <span class="stat-value">{{ emptyCellsCount }}</span>
           </div>
           <div class="stat">
-            <span class="stat-label">Last Move:</span>
-            <span class="stat-value">{{ lastMove || 'None' }}</span>
+            <span class="stat-label">上一步：</span>
+            <span class="stat-value">{{ lastMoveText }}</span>
           </div>
           <div class="stat">
-            <span class="stat-label">Status:</span>
-            <span class="stat-value">{{ gameStatus.toUpperCase() }}</span>
+            <span class="stat-label">状态：</span>
+            <span class="stat-value">{{ statusText }}</span>
           </div>
         </div>
       </div>
@@ -99,6 +100,9 @@ const {
   move: gameMove,
   restart,
   handleKeydown,
+  undo,
+  canUndo,
+  undoCount,
 } = useGameState();
 
 // Best score persistence
@@ -150,11 +154,22 @@ const continuePlaying = () => {
   restart();
 };
 
-// Undo functionality (stub)
+// Undo functionality
 const handleUndo = () => {
-  // TODO: Implement undo functionality
-  console.log('Undo requested');
+  undo();
 };
+
+// 中文文案
+const statusText = computed(() => {
+  if (gameStatus.value === 'won') return '胜利';
+  if (gameStatus.value === 'lost') return '失败';
+  return '进行中';
+});
+
+const lastMoveText = computed(() => {
+  const dirNames: Record<Direction, string> = { up: '上', down: '下', left: '左', right: '右' };
+  return lastMove.value ? dirNames[lastMove.value] : '无';
+});
 
 // Initialize
 onMounted(() => {
