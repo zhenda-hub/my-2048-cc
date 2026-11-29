@@ -5,36 +5,36 @@
       <h1 class="lib-title">星图与尘埃的游戏库</h1>
       <p class="lib-sub">Starchart &amp; Dust Game Library</p>
       <div class="game-grid">
-        <button class="game-card" @click="open('2048')">
-          <div class="card-icon">🔢</div>
-          <div class="card-title">2048</div>
-          <div class="card-desc">经典数字合成益智游戏</div>
-        </button>
-        <button class="game-card" @click="open('neon-runner')">
-          <div class="card-icon">🏃</div>
-          <div class="card-title">霓虹跑酷 3D</div>
-          <div class="card-desc">无尽跑酷 · 跳跃 / 滑铲 · 收集金币</div>
+        <button
+          v-for="game in GAMES"
+          :key="game.id"
+          class="game-card"
+          @click="open(game.id)"
+        >
+          <div class="card-icon">{{ game.icon }}</div>
+          <div class="card-title">{{ game.name }}</div>
+          <div class="card-desc">{{ game.desc }}</div>
         </button>
       </div>
     </div>
 
     <!-- 游戏视图 -->
     <div
-      v-else
+      v-else-if="activeGame"
       class="game-view"
-      :class="{ parkour: currentGame === 'neon-runner' }"
+      :class="{ parkour: activeGame.fullscreen }"
     >
       <div class="game-bar">
         <button class="back-btn" @click="currentGame = 'home'">← 返回游戏库</button>
-        <span class="game-name">{{ currentGame === '2048' ? '2048' : '霓虹跑酷 3D' }}</span>
+        <span class="game-name">{{ activeGame.name }}</span>
       </div>
 
-      <Game2048 v-if="currentGame === '2048'" />
+      <component :is="activeGame.component" v-if="activeGame.kind === 'component'" />
       <iframe
-        v-else-if="currentGame === 'neon-runner'"
+        v-else
         class="game-frame"
-        :src="neonRunnerSrc"
-        title="霓虹跑酷 3D"
+        :src="iframeSrc"
+        :title="activeGame.name"
         allow="gamepad"
       ></iframe>
     </div>
@@ -42,16 +42,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import Game2048 from '@/components/Game2048.vue';
+import { computed, ref } from 'vue';
+import { GAMES, getGame } from '@/games/registry';
+import type { GameId } from '@/games/registry';
 
-type GameId = 'home' | '2048' | 'neon-runner';
-const currentGame = ref<GameId>('home');
+/** 'home' = 游戏库列表；其余为注册表里的游戏 id */
+const currentGame = ref<GameId | 'home'>('home');
+
+const activeGame = computed(() => (currentGame.value === 'home' ? undefined : getGame(currentGame.value)));
 
 // 用 BASE_URL 拼接，兼容 base 前缀（如 GitHub Pages 的 /my-2048-cc/）
-const neonRunnerSrc = `${import.meta.env.BASE_URL}games/neon-runner.html`;
+const iframeSrc = computed(() =>
+  activeGame.value?.entry ? `${import.meta.env.BASE_URL}${activeGame.value.entry}` : ''
+);
 
-function open(id: Exclude<GameId, 'home'>) {
+function open(id: GameId) {
   currentGame.value = id;
 }
 </script>

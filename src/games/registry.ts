@@ -1,0 +1,47 @@
+import type { Component } from 'vue';
+import Game2048 from '@/components/Game2048.vue';
+
+export type GameId = '2048' | 'neon-runner';
+
+export interface GameEntry {
+  id: GameId;
+  /** 卡片标题 / 顶栏游戏名 */
+  name: string;
+  desc: string;
+  icon: string;
+  /**
+   * component: 直接渲染 Vue 组件（状态和 2048 共享一套工具链）
+   * iframe:    加载 public/games 下的独立 HTML 游戏（自带引擎，互不污染）
+   */
+  kind: 'component' | 'iframe';
+  component?: Component;
+  /** iframe 游戏入口，相对 BASE_URL */
+  entry?: string;
+  /** iframe 游戏全屏：隐藏页面滚动，把可视区整个让给游戏 */
+  fullscreen?: boolean;
+}
+
+/** 加新游戏：往这里加一条 + 放好文件即可，App.vue 不用改 */
+export const GAMES: GameEntry[] = [
+  {
+    id: '2048',
+    name: '2048',
+    desc: '经典数字合成益智游戏',
+    icon: '🔢',
+    kind: 'component',
+    component: Game2048,
+  },
+  {
+    id: 'neon-runner',
+    name: '霓虹跑酷 3D',
+    desc: '无尽跑酷 · 跳跃 / 滑铲 · 收集金币',
+    icon: '🏃',
+    kind: 'iframe',
+    entry: 'games/neon-runner.html',
+    fullscreen: true,
+  },
+];
+
+export function getGame(id: string): GameEntry | undefined {
+  return GAMES.find((game) => game.id === id);
+}
