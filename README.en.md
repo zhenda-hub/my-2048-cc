@@ -1,0 +1,124 @@
+[中文](README.md) · **English**
+
+# Starchart & Dust — Game Library
+
+A small browser game library. Every game ships with a **bot that plays it for you** — press nothing, just watch it clear the game.
+
+Play online: <https://zhenda-hub.github.io/my-2048-cc/>
+
+## Games
+
+| Game | How it plays | Built-in bot |
+|---|---|---|
+| **2048** | 4×4 tile merging; arrow keys / swipe / on-screen pad | expectimax search, **26 ms per move**, **~1000 moves to 2048** measured, best run reached **16384** |
+| **Neon Runner 3D** | Endless three-lane runner: jump / double jump / slide / collect coins | decides **every 12 ms**: picks the empty lane, jumps low blocks, slides under bars |
+
+Hit **🤖** in a game's top bar to hand over to the bot; hit it again (🛑) to take back control. The 2048 bot does not stop at 2048 — it keeps going for 4096 / 8192 / 16384.
+
+## How the bots work
+
+**2048** — 16-bit row lookup tables for moves + expectimax (probability pruning at `1e-4`, transposition table, iterative deepening inside a 30 ms budget) with the classic heuristic (empty cells 270 / merge chances 700 / monotonicity 47 / sum penalty 11). Details: [docs/2048-bot.md](docs/2048-bot.md).
+
+Measured locally (headless, 30 ms budget):
+
+| Metric | Value |
+|---|---|
+| Moves to reach 2048 | 959 / 964 / 971 / 1000 (4 of 4 games) |
+| Theoretical floor | ≈950 moves (one new tile per move) |
+| Best single game | **16384**, 14456 moves |
+| Time per decision | 26 ms |
+
+**Neon Runner 3D** — reads internal state (obstacle type/position/lane, player lane/height/speed) every 12 ms: move to the empty lane first, always dodge walls, jump low blocks, slide under bars, and a landing-aware check decides whether a double jump is worth it. Details: [docs/neon-runner-bot.md](docs/neon-runner-bot.md).
+
+## Getting started
+
+Requires Node.js 20+.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite (the path is prefixed with `/my-2048-cc/`).
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` | Type-check + production build into `dist/` |
+| `npm run preview` | Preview the production build |
+| `npm run test:run` | Run the test suite once |
+| `npm run test` | Watch mode |
+| `npm run type-check` | Type-check only |
+
+## Project layout
+
+```
+src/
+├── App.vue                   # Library shell: home grid + game view
+├── games/registry.ts         # Game registry — adding a game means editing only this
+├── components/
+│   ├── Game2048.vue          # Full 2048 game (state, bot loop, layout)
+│   ├── GameBoard.vue         # 4×4 board
+│   ├── GameHeader.vue        # Score, moves, buttons
+│   └── Tile.vue              # A single tile
+├── composables/
+│   ├── useGameState.ts       # 2048 state machine (move / undo / win / keep playing)
+│   └── useSwipe.ts           # Touch gestures
+├── utils/
+│   ├── gameHelpers.ts        # Core rules (slide / merge / game over)
+│   ├── gameBot.ts            # 2048 bot (row-table expectimax)
+│   ├── constants.ts          # Tile colors, probabilities, sizes
+│   └── sound.ts              # Sound effects
+├── types/game.types.ts
+└── styles/global.css         # Global reset and utilities
+
+public/games/
+└── neon-runner.html          # Neon Runner 3D: self-contained single file (Three.js), embedded via iframe
+
+docs/
+├── 2048-bot.md               # Bot algorithm and parameters (Chinese)
+└── neon-runner-bot.md        # Runner bot decision logic (Chinese)
+```
+
+## Adding a game
+
+Add one entry to `src/games/registry.ts`; `App.vue` needs no changes:
+
+```ts
+// Standalone HTML (like the runner): drop it in public/games/
+{ id: 'snake', name: 'Snake', desc: 'Classic snake', icon: '🐍',
+  kind: 'iframe', entry: 'games/snake.html', fullscreen: true }
+
+// Vue component (like 2048)
+{ id: 'gomoku', name: 'Gomoku', desc: 'Play against the computer', icon: '⚫',
+  kind: 'component', component: Gomoku }
+```
+
+Home cards, the top-bar title and view switching are all driven by the registry.
+
+## Tests
+
+`vitest` + `happy-dom`, **78 cases** covering the rules, the state machine (including "keep playing after 2048" and "no repeated win popup"), and bot legality.
+
+```bash
+npm run test:run
+```
+
+## Stack
+
+Vue 3 (Composition API + `<script setup>`) · TypeScript · Vite 5 · Vitest.
+2048 is pure CSS; the runner is a single file plus Three.js (r128, loaded from a CDN — needs network).
+
+## Deployment
+
+Pushing to `main` publishes to GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`). `base` in `vite.config.ts` is `/my-2048-cc/`.
+
+## Credits
+
+- Original 2048 by [Gabriele Cirulli](https://github.com/gabrielecirulli/2048)
+- The 2048 bot's heuristic and search structure follow [nneonneo/2048-ai](https://github.com/nneonneo/2048-ai)
+- Three.js · Vue · Vite
+
+## License
+
+MIT

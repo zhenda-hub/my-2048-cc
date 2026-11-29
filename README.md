@@ -1,143 +1,124 @@
-# 游戏库 Game Library (Vue 3 + TypeScript)
+[English](README.en.md) · **中文**
 
-A small web game library built with Vue 3, TypeScript, and Vite. Currently contains two games:
+# 星图与尘埃的游戏库
 
-- **2048** — 经典数字合成益智游戏（键盘方向键 + 移动端滑动/按钮）
-- **霓虹跑酷 3D** — 无尽 3D 跑酷（三跑道切换 / 跳跃 / 二段跳 / 滑铲 / 收集金币，桌面键盘 + 移动触控，含程序化背景乐与音效）
+浏览器小游戏合集。每个游戏都内置一个**会自己玩的机器人**——不按键，看它打通关。
 
-## 🎮 Features
+在线玩：<https://zhenda-hub.github.io/my-2048-cc/>
 
-- **Full 2048 Gameplay**: Classic 4×4 board with tile merging mechanics
-- **Keyboard Controls**: Use arrow keys to move tiles
-- **Touch Support**: Swipe gestures for mobile devices
-- **Responsive Design**: Works on desktop, tablet, and mobile
-- **Visual Polish**: Smooth animations and 2048-style colors
-- **Score Tracking**: Best score saved in localStorage
-- **Game States**: Win/lose detection with status messages
+## 游戏
 
-## 🚀 Getting Started
+| 游戏 | 玩法 | 内置机器人 |
+|---|---|---|
+| **2048** | 4×4 合并方块，方向键 / 滑动 / 手机方向键 | expectimax 搜索，**26ms 一步**，实测 **~1000 步合成 2048**，单局最高做到 **16384** |
+| **霓虹跑酷 3D** | 三跑道无尽跑酷：跳跃 / 二段跳 / 滑铲 / 收集金币 | **12ms 一次决策**，空车道定位 + 跳滑分工，自动躲到跑不动为止 |
 
-### Prerequisites
-- Node.js 20+ and npm
+每局顶栏点 **🤖** 交给机器人，再点一次（变成 🛑）交回手动。2048 机器人破 2048 后不会停，会继续冲 4096 / 8192 / 16384。
 
-### Installation
+## 机器人是怎么做到的
+
+**2048** — 16bit 行表预计算走子 + expectimax（概率剪枝 `1e-4`、置换表、30ms 时间预算的迭代加深）+ 经典启发式（空格 270 / 合并机会 700 / 单调性 47 / 总和惩罚 11）。细节见 [docs/2048-bot.md](docs/2048-bot.md)。
+
+实测（本机，无头运行，30ms 预算）：
+
+| 指标 | 数值 |
+|---|---|
+| 到达 2048 的步数 | 959 / 964 / 971 / 1000（4 局全部达成） |
+| 步数理论下限 | ≈950（每步只刷一个新块） |
+| 单局最高 | **16384**，14456 步 |
+| 单步决策耗时 | 26ms |
+
+**霓虹跑酷 3D** — 每 12ms 读一次内部状态（障碍类型/位置/车道、玩家车道/高度/速度）：优先换到空车道，墙必躲，矮墩跳过，横杆滑过，落地感知决定用不用二段跳。细节见 [docs/neon-runner-bot.md](docs/neon-runner-bot.md)。
+
+## 快速开始
+
+需要 Node.js 20+。
+
 ```bash
 npm install
-```
-
-### Development
-```bash
 npm run dev
 ```
-Then open http://localhost:5173 in your browser.
 
-### Build for Production
-```bash
-npm run build
-```
+打开终端里打印的地址（路径前缀是 `/my-2048-cc/`）。
 
-### Type Checking
-```bash
-npm run type-check
-```
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 开发服务器 |
+| `npm run build` | 类型检查 + 生产构建到 `dist/` |
+| `npm run preview` | 预览生产构建 |
+| `npm run test:run` | 跑一次测试 |
+| `npm run test` | 监听模式跑测试 |
+| `npm run type-check` | 只做类型检查 |
 
-### Preview Production Build
-```bash
-npm run preview
-```
-
-## 🧪 Testing
-
-This project uses **Vitest** for unit testing with **happy-dom** as the test environment.
-
-### Run Tests
-```bash
-# Run tests in watch mode
-npm run test
-
-# Run tests once
-npm run test:run
-
-# Run tests with UI
-npm run test:ui
-
-# Run tests with coverage
-npm run test:coverage
-```
-
-### Test Coverage
-- **72 tests** covering core game logic and state management
-- `src/utils/gameHelpers.test.ts` - Tests for tile movement, merging, win/lose detection
-- `src/composables/useGameState.test.ts` - Tests for game state composable
-
-## 🏗️ Project Structure
+## 项目结构
 
 ```
 src/
-├── App.vue               # 游戏库外壳（首页 + 游戏切换）
-├── components/           # Vue components
-│   ├── Game2048.vue     # 2048 游戏
-│   ├── GameBoard.vue    # 4×4 game board
-│   ├── GameHeader.vue   # Score and controls
-│   └── Tile.vue         # Individual tile
-├── composables/         # Vue composables
-│   ├── useGameState.ts  # Game state management
-│   └── useSwipe.ts      # Touch gesture handling
-├── utils/               # Utility functions
-│   ├── gameHelpers.ts   # Core game logic
-│   └── constants.ts     # Game constants
-├── types/               # TypeScript definitions
-│   └── game.types.ts    # Game-related types
-└── styles/              # Global styles
+├── App.vue                   # 游戏库外壳（首页 + 游戏切换）
+├── games/registry.ts         # 游戏注册表：加游戏只改这里
+├── components/
+│   ├── Game2048.vue          # 2048 整局（状态 / 机器人循环 / 布局）
+│   ├── GameBoard.vue         # 4×4 棋盘
+│   ├── GameHeader.vue        # 分数、步数、按钮
+│   └── Tile.vue              # 单个方块
+├── composables/
+│   ├── useGameState.ts       # 2048 状态机（移动 / 撤回 / 胜利 / 机器人续玩）
+│   └── useSwipe.ts           # 触控滑动
+├── utils/
+│   ├── gameHelpers.ts        # 落子规则（滑动 / 合并 / 判负）
+│   ├── gameBot.ts            # 2048 机器人（行表 expectimax）
+│   ├── constants.ts          # 方块颜色、概率、尺寸
+│   └── sound.ts              # 音效
+├── types/game.types.ts
+└── styles/global.css         # 全局重置与工具类
 
-public/
-└── games/
-    └── neon-runner.html  # 霓虹跑酷 3D（自包含单文件，iframe 嵌入）
+public/games/
+└── neon-runner.html          # 霓虹跑酷 3D：自包含单文件（Three.js），用 iframe 嵌入
+
+docs/
+├── 2048-bot.md               # 2048 机器人的算法与参数
+└── neon-runner-bot.md        # 跑酷机器人的决策逻辑
 ```
 
-## ➕ 添加新游戏
+## 加新游戏
 
-1. 若新游戏是自包含单文件：放进 `public/games/`，在 `src/App.vue` 的首页 `game-grid` 加一张卡片，并把对应的 `GameId` 与 iframe 分支接上即可。
-2. 若新游戏是 Vue 组件：在 `src/components/` 建组件，按 `Game2048.vue` 的方式接入。
+往 `src/games/registry.ts` 加一条记录就行，`App.vue` 不用动：
 
-## 🎯 How to Play
+```ts
+// 独立 HTML（像跑酷）：放进 public/games/
+{ id: 'snake', name: '贪吃蛇', desc: '经典贪吃蛇', icon: '🐍',
+  kind: 'iframe', entry: 'games/snake.html', fullscreen: true }
 
-1. **Goal**: Combine tiles to reach the 2048 tile!
-2. **Controls**:
-   - Desktop: Use arrow keys (↑, ↓, ←, →)
-   - Mobile: Swipe in any direction or use on-screen buttons
-3. **Game Rules**:
-   - Tiles with the same number merge when they touch
-   - Each move generates a new tile (2 or 4)
-   - Game ends when no more moves are possible
+// Vue 组件（像 2048）
+{ id: 'gomoku', name: '五子棋', desc: '人机对弈', icon: '⚫',
+  kind: 'component', component: Gomoku }
+```
 
-## 📱 Responsive Design
+首页卡片、顶栏标题、视图切换全部由注册表驱动。
 
-- Desktop: Full game with keyboard controls
-- Tablet: Optimized layout with touch support
-- Mobile: Compact layout with on-screen direction buttons
+## 测试
 
-## 🛠️ Technology Stack
+`vitest` + `happy-dom`，共 **78 个用例**，覆盖落子规则、状态机（含破 2048 后继续、不再重复弹胜利）、机器人合法性。
 
-- **Vue 3** with Composition API
-- **TypeScript** for type safety
-- **Vite** for build tooling
-- **CSS3** with animations and flexbox/grid
+```bash
+npm run test:run
+```
 
-## 🤝 Contributing
+## 技术栈
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run tests and build
-5. Submit a pull request
+Vue 3（Composition API + `<script setup>`） · TypeScript · Vite 5 · Vitest
+2048 为纯 CSS 实现；跑酷为单文件 + Three.js（r128，CDN 加载，需联网）。
 
-## 📄 License
+## 部署
 
-This project is open source and available under the MIT License.
+推送到 `main` 由 GitHub Actions（`.github/workflows/deploy.yml`）自动发布到 GitHub Pages，`vite.config.ts` 里的 `base` 已设为 `/my-2048-cc/`。
 
-## 🙏 Acknowledgments
+## 致谢
 
-- Original 2048 game by Gabriele Cirulli
-- Vue.js team for the amazing framework
-- Vite team for the fast build tool
+- 2048 原版 by [Gabriele Cirulli](https://github.com/gabrielecirulli/2048)
+- 2048 机器人的启发式与搜索结构参考 [nneonneo/2048-ai](https://github.com/nneonneo/2048-ai)
+- Three.js · Vue · Vite
+
+## 许可证
+
+MIT
