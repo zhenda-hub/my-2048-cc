@@ -22,7 +22,7 @@
           @keydown="handleKeydown"
           tabindex="0"
         >
-          <div class="game-status-message" v-if="gameStatus !== 'playing'">
+          <div class="game-status-message" v-if="gameStatus !== 'playing' && !botRunning">
             <div v-if="gameStatus === 'won'" class="message won">
               <h2>你赢了！</h2>
               <p>你凑到了 2048！继续挑战更高分。</p>

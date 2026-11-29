@@ -28,6 +28,8 @@ export function useGameState() {
   const score = ref(0);
   const gameOver = ref(false);
   const won = ref(false);
+  // 已经点过（或被机器人自动跳过）"继续游戏"，之后不再弹胜利框
+  const winAcknowledged = ref(false);
   const moves = ref(0);
   const lastMove = ref<Direction>();
   const lastGeneratedTile = ref<{ row: number; col: number; value: number } | null>(null);
@@ -83,7 +85,7 @@ export function useGameState() {
     lastMove.value = direction;
 
     // Check for win
-    if (!won.value && checkWin(board.value)) {
+    if (!won.value && !winAcknowledged.value && checkWin(board.value)) {
       won.value = true;
       sounds.win();
     }
@@ -114,6 +116,7 @@ export function useGameState() {
     score.value = 0;
     gameOver.value = false;
     won.value = false;
+    winAcknowledged.value = false;
     moves.value = 0;
     lastMove.value = undefined;
     lastGeneratedTile.value = null;
@@ -123,6 +126,8 @@ export function useGameState() {
   /** 破 2048 之后继续玩：只清掉胜利状态，棋盘/分数/步数全部保留 */
   function continueAfterWin() {
     won.value = false;
+    // 盘面上那个 2048 一直都在，不记住“已经继续过”的话每一步都会重新弹框
+    winAcknowledged.value = true;
   }
 
   function resetGame() {
