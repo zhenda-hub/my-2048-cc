@@ -76,7 +76,7 @@
 
 <div id="topbar">
   <button class="iconbtn" id="mute" title="静音">🔊</button>
-  <button class="iconbtn" id="pause" title="暂停">⏸</button>
+  <button class="iconbtn" id="pauseBtn" title="暂停">⏸</button>
 </div>
 
 <div id="hud">
@@ -582,7 +582,7 @@
 
   el('startBtn').addEventListener('click', start);
   el('mute').addEventListener('click', e => { A.muted = !A.muted; e.currentTarget.textContent = A.muted ? '🔇' : '🔊'; });
-  el('pause').addEventListener('click', togglePause);
+  el('pauseBtn').addEventListener('click', togglePause);
   el('resume').addEventListener('click', () => { A.resume(); setState(ST.PLAY); });
   el('restart').addEventListener('click', start);
 
@@ -719,12 +719,12 @@
       while (G.distance >= G.nextSpawn) { spawnGroup(SPAWN_Z); G.nextSpawn += Math.max(13, 22 - G.tier * 1.5) + Math.random() * 7; }
     }
 
-    // 世界滚动（始终，但非 PLAY 时慢速）
-    const spd = state === ST.PLAY ? G.speed : BASE_SPEED * 0.3;
+    // 世界滚动（PLAY 全速，MENU/DEAD 慢速，PAUSED 冻结）
+    const spd = state === ST.PLAY ? G.speed : (state === ST.PAUSED ? 0 : BASE_SPEED * 0.3);
     const scroll = spd * dt;
     for (const d of dashes) { d.position.z += scroll; if (d.position.z > RECYCLE_Z) d.position.z -= (RECYCLE_Z - SPAWN_Z); }
     for (const t of towers) { t.position.z += scroll; if (t.position.z > 24) t.position.z = -290 - Math.random() * 60; }
-    moon.position.y = 30 + Math.sin(G.time * 0.3) * 0.8;
+    if (state !== ST.PAUSED) moon.position.y = 30 + Math.sin(G.time * 0.3) * 0.8;
 
     // 粒子
     let k = 0;
