@@ -2,8 +2,8 @@
   <div class="game-library">
     <!-- 游戏库首页 -->
     <div v-if="currentGame === 'home'" class="home">
-      <h1 class="lib-title">游戏库</h1>
-      <p class="lib-sub">GAME LIBRARY</p>
+      <h1 class="lib-title">星图与尘埃的游戏库</h1>
+      <p class="lib-sub">Starchart &amp; Dust Game Library</p>
       <div class="game-grid">
         <button class="game-card" @click="open('2048')">
           <div class="card-icon">🔢</div>
@@ -76,16 +76,18 @@ function open(id: Exclude<GameId, 'home'>) {
 }
 
 .lib-title {
-  font-size: clamp(34px, 7vw, 60px);
-  letter-spacing: 0.12em;
+  font-size: clamp(24px, 6vw, 52px);
+  letter-spacing: 0.04em;
+  line-height: 1.2;
   color: #00e5ff;
   text-shadow: 0 0 28px rgba(0, 229, 255, 0.55);
 }
 
 .lib-sub {
-  margin-top: 6px;
-  font-size: 13px;
-  letter-spacing: 0.4em;
+  margin-top: 8px;
+  font-size: clamp(11px, 1.5vw, 13px);
+  letter-spacing: 0.22em;
+  line-height: 1.6;
   color: #7fa8c8;
 }
 
