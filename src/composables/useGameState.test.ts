@@ -90,8 +90,8 @@ describe('useGameState', () => {
       const api = useGameState();
       const initialMoves = api.moves.value;
 
-      // Set up a board that allows movement
-      api.board.value[0][0] = { id: 1, value: 2 as any, row: 0, col: 0 };
+      // 固定盘面：一块在右边，向左一定能走（原来依赖随机初始盘，会偶尔不成立）
+      api.board.value = createTestBoard([{ value: 2, row: 0, col: 3 }]);
 
       api.move('left');
       await nextTick();
@@ -167,6 +167,29 @@ describe('useGameState', () => {
 
       expect(api.won.value).toBe(true);
       expect(api.gameStatus.value).toBe('won');
+    });
+
+    it('继续游戏后盘面上还有 2048，但不应重复弹胜利', async () => {
+      const api = useGameState();
+      const halfWin = WIN_VALUE / 2;
+      api.board.value = createTestBoard([
+        { value: halfWin, row: 0, col: 0 },
+        { value: halfWin, row: 0, col: 1 },
+      ]);
+
+      api.move('left');
+      await nextTick();
+      expect(api.won.value).toBe(true);
+
+      api.continueAfterWin();
+      await nextTick();
+      expect(api.won.value).toBe(false);
+
+      // 2048 还在盘上，再走一步不能把胜利框又弹回来
+      expect(api.move('right')).toBe(true);
+      await nextTick();
+      expect(api.won.value).toBe(false);
+      expect(api.gameStatus.value).toBe('playing');
     });
   });
 
