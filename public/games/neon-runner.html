@@ -39,7 +39,11 @@
   .speedbox .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg,#2ea8ff,#5ef2ff); box-shadow: 0 0 12px rgba(94,242,255,.9); }
   .speedbox .lv { margin-top: 7px; font-size: 11px; letter-spacing: .24em; color: #7fc7e6; }
   #powers { position: absolute; right: 18px; top: calc(104px + env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 13px; }
-  #powers .pw { padding: 4px 10px; border-radius: 6px; background: rgba(11,15,26,.62); border: 1px solid rgba(94,242,255,.3); color: #d6f7ff; }
+  #powers .pw { position: relative; padding: 4px 10px 4px 18px; border-radius: 6px; background: rgba(11,15,26,.62); border: 1px solid rgba(94,242,255,.3); color: #d6f7ff; }
+  #powers .pw::before { content: ''; position: absolute; left: 7px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; }
+  #powers .pw.g-common::before { background: #8fa3b8; }
+  #powers .pw.g-uncommon::before { background: #ffb545; box-shadow: 0 0 6px rgba(255,181,69,.85); }
+  #powers .pw.g-rare::before { background: #ff3b7f; box-shadow: 0 0 9px rgba(255,59,127,.95); }
 
   /* ---------- 覆盖层（菜单/暂停/结算） ---------- */
   .ov { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -341,13 +345,34 @@
   const OBS_MAT = {};
   for (const k in OBS) OBS_MAT[k] = new T.MeshStandardMaterial({ color: OBS[k].color, emissive: OBS[k].color, emissiveIntensity: 0.5, roughness: 0.4, metalness: 0.2 });
 
+  // 道具稀有度档位（与难度 G.tier 无关）
+  // 出率：普通 50% / 中等 30% / 高级 20%
+  const GRADE = {
+    common:   { weight: 50, name: '普通', glow: 0.55, scale: 1.7 },
+    uncommon: { weight: 30, name: '中等', glow: 0.85, scale: 2.1 },
+    rare:     { weight: 20, name: '高级', glow: 1.00, scale: 2.7 },
+  };
   // 道具类型
   const POWER = {
-    magnet: { color: 0xff3b7f, dur: 6, emoji: '🧲' },
-    shield: { color: 0x37c8ff, dur: 0, emoji: '🛡️' },
-    double: { color: 0xffd54a, dur: 8, emoji: '✨' },
-    fly:    { color: 0x9be8ff, dur: 8, emoji: '☂️' },
+    magnet: { grade: 'common',   color: 0xff3b7f, dur: 6, emoji: '🧲' },
+    double: { grade: 'common',   color: 0xffd54a, dur: 8, emoji: '✨' },
+    shield: { grade: 'uncommon', color: 0x37c8ff, dur: 0, emoji: '🛡️' },
+    fly:    { grade: 'rare',     color: 0x9be8ff, dur: 8, emoji: '☂️' },
   };
+  // 按档位分桶 + 抽取：先按权重抽档，再在该档内等概率抽道具
+  const POWER_BY_GRADE = { common: [], uncommon: [], rare: [] };
+  for (const k in POWER) POWER_BY_GRADE[POWER[k].grade].push(k);
+  const GRADE_TOTAL = GRADE.common.weight + GRADE.uncommon.weight + GRADE.rare.weight;
+  function rollPowerup() {
+    let r = Math.random() * GRADE_TOTAL;
+    for (const g in GRADE) {
+      if ((r -= GRADE[g].weight) < 0) {
+        const pool = POWER_BY_GRADE[g];
+        return pool[(Math.random() * pool.length) | 0];
+      }
+    }
+    return POWER_BY_GRADE.common[0];
+  }
   const obsPool = [], obstacles = [];
   for (let i = 0; i < 24; i++) {
     const m = new T.Mesh(OBS.low.geo, OBS_MAT.low); m.visible = false; m.castShadow = !isTouch; m.receiveShadow = !isTouch;
@@ -374,14 +399,24 @@
   const powerPool = [], powerups = [];
   (function () {
     for (const type in POWER) {
-      const iconTex = emojiTexture(POWER[type].emoji);
-      const glowMat = new T.SpriteMaterial({ map: TEX_GLOW, color: POWER[type].color, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false });
+      const def = POWER[type], grade = GRADE[def.grade];
+      const iconTex = emojiTexture(def.emoji);
+      const glowMat = new T.SpriteMaterial({ map: TEX_GLOW, color: def.color, transparent: true, opacity: grade.glow, blending: T.AdditiveBlending, depthWrite: false });
       for (let i = 0; i < 3; i++) {
         const icon = new T.Sprite(new T.SpriteMaterial({ map: iconTex, transparent: true, depthWrite: false }));
         icon.scale.set(1.0, 1.0, 1);
-        const glow = new T.Sprite(glowMat); glow.scale.set(1.9, 1.9, 1); icon.add(glow);
+        const glow = new T.Sprite(glowMat); glow.scale.set(grade.scale, grade.scale, 1); icon.add(glow);
+        // 高级道具额外一圈自转的光环（一眼看出是稀有的）
+        let ring = null;
+        if (def.grade === 'rare') {
+          ring = new T.Mesh(
+            new T.TorusGeometry(0.66, 0.028, 8, 32),
+            new T.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false })
+          );
+          icon.add(ring);
+        }
         icon.visible = false; scene.add(icon);
-        powerPool.push({ mesh: icon, active: false, type: type, phase: 0 });
+        powerPool.push({ mesh: icon, active: false, type: type, phase: 0, ring: ring });
       }
     }
   })();
@@ -445,10 +480,9 @@
     // 金币（放在可通过道）
     const lane = free[(Math.random() * free.length) | 0];
     for (let i = 0; i < 5; i++) spawnCoin(lane, baseZ - 6 - i * 2.2);
-    // 偶尔生成道具
+    // 偶尔生成道具（先按档位权重抽档，再档内等概率抽道具）
     if (Math.random() < 0.3) {
-      const pt = Object.keys(POWER)[(Math.random() * 4) | 0];
-      spawnPowerup(free[(Math.random() * free.length) | 0], baseZ - 2, pt);
+      spawnPowerup(free[(Math.random() * free.length) | 0], baseZ - 2, rollPowerup());
     }
     // 偶尔生成跳板
     if (G.tier >= 1 && Math.random() < 0.25) {
@@ -534,6 +568,7 @@
   }
 
   function applyPowerup(type) {
+    if (POWER[type].grade === 'rare') G.flash = Math.max(G.flash, 0.55); // 捡到高级道具闪一下
     if (type === 'magnet') { G.magnetT = POWER.magnet.dur; A.level(); }
     else if (type === 'shield') { G.shield = true; A.level(); }
     else if (type === 'double') { G.doubleT = POWER.double.dur; A.level(); }
@@ -812,6 +847,7 @@
       for (let i = powerups.length - 1; i >= 0; i--) {
         const p = powerups[i]; p.mesh.position.z += scroll;
         p.mesh.position.y = 1.1 + Math.sin(G.time * 4 + p.phase) * 0.15;
+        if (p.ring) p.ring.rotation.z = G.time * 1.8;
         if (p.mesh.position.z > RECYCLE_Z) { releasePowerup(p); continue; }
         if (Math.abs(p.mesh.position.x - P.x) < 0.9 && Math.abs(p.mesh.position.z) < 0.9 && P.y < 1.8) {
           applyPowerup(p.type);
@@ -895,12 +931,13 @@
       if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = '连击 ×' + G.combo + ' · 得分加成'; } else cbEl.classList.remove('on');
       spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * 0.85)) * 100) + '%';
       lvEl.textContent = 'SPEED LV.' + (G.tier + 1);
-      // 道具状态（文字描述）
+      // 道具状态（文字描述 + 档位色点）
+      const pw = (type, text) => '<div class="pw g-' + POWER[type].grade + '">' + text + '</div>';
       let pwHtml = '';
-      if (G.magnetT > 0) pwHtml += '<div class="pw">🧲 磁铁 ' + Math.ceil(G.magnetT) + 's</div>';
-      if (G.shield) pwHtml += '<div class="pw">🛡️ 护盾</div>';
-      if (G.doubleT > 0) pwHtml += '<div class="pw">✨ 双倍分 ' + Math.ceil(G.doubleT) + 's</div>';
-      if (G.flyT > 0) pwHtml += '<div class="pw">☂️ 飘伞 ' + Math.ceil(G.flyT) + 's</div>';
+      if (G.magnetT > 0) pwHtml += pw('magnet', '🧲 磁铁 ' + Math.ceil(G.magnetT) + 's');
+      if (G.shield) pwHtml += pw('shield', '🛡️ 护盾');
+      if (G.doubleT > 0) pwHtml += pw('double', '✨ 双倍分 ' + Math.ceil(G.doubleT) + 's');
+      if (G.flyT > 0) pwHtml += pw('fly', '☂️ 飘伞 ' + Math.ceil(G.flyT) + 's');
       powersEl.innerHTML = pwHtml;
     }
   }
