@@ -48,8 +48,6 @@
   .ov .keys { margin-top: 30px; display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; font-size: 13px; color: #a8d8ef; }
   .ov .keys b { display: inline-block; min-width: 52px; padding: 5px 10px; margin-right: 7px; border-radius: 7px;
     border: 1px solid rgba(94,242,255,.42); background: rgba(94,242,255,.09); color: #d6f7ff; }
-  .ov .cta { margin-top: 36px; font-size: 14px; letter-spacing: .3em; color: #ffd54a; animation: br 1.6s ease-in-out infinite; }
-  @keyframes br { 0%,100%{opacity:.4} 50%{opacity:1} }
   .big { font-size: clamp(26px, 5vw, 46px); font-weight: 800; letter-spacing: .16em; color: #ff2bd6; filter: drop-shadow(0 0 24px rgba(255,45,120,.6)); }
   .stats { margin-top: 22px; display: flex; gap: 40px; }
   .stats div { font-size: 12px; letter-spacing: .2em; color: #7fa8c8; }
@@ -97,7 +95,7 @@
     <div><b>空格</b>跳（可二段）</div><div><b>S / ↓</b>下滑</div>
     <div><b>P</b>暂停</div>
   </div>
-  <div class="cta">点按 / 任意键开始</div>
+  <button class="btn" id="startBtn">开始游戏</button>
 </div>
 
 <div id="pause" class="ov hidden">
@@ -537,13 +535,11 @@
 
   /* ================= 输入 ================= */
   function moveLane(dir) {
-    if (state === ST.MENU) { start(); return; }
     if (state !== ST.PLAY) return;
     P.lane = Math.max(0, Math.min(2, P.lane + dir));
     A.sfx(560 + dir * 60, 400, 0.05, 'sine', 0.07);
   }
   function jump() {
-    if (state === ST.MENU) { start(); return; }
     if (state !== ST.PLAY) return;
     if (G.flyT > 0) return;
     if (P.jumps < 2) {
@@ -554,7 +550,6 @@
     }
   }
   function slideStart() {
-    if (state === ST.MENU) { start(); return; }
     if (state !== ST.PLAY) return;
     if (G.flyT > 0) return;
     if (!P.sliding) { A.slide(); }
@@ -576,16 +571,16 @@
       case 'KeyS': case 'ArrowDown': e.preventDefault(); slideStart(); break;
       case 'KeyP': case 'Escape': togglePause(); break;
       case 'KeyR': if (state === ST.DEAD) start(); break;
-      default: if (state === ST.MENU) start();
     }
   });
   window.addEventListener('keyup', e => { if (e.code === 'KeyS' || e.code === 'ArrowDown') slideEnd(); });
   window.addEventListener('pointerdown', e => {
-    if (e.target === renderer.domElement) { A.init(); A.resume(); if (state === ST.MENU) start(); else if (state === ST.DEAD) start(); else if (e.clientY > window.innerHeight * 0.66) slideStart(); else jump(); }
+    if (e.target === renderer.domElement) { A.init(); A.resume(); if (e.clientY > window.innerHeight * 0.66) slideStart(); else jump(); }
   });
   window.addEventListener('pointerup', slideEnd);
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === ST.PLAY) setState(ST.PAUSED); });
 
+  el('startBtn').addEventListener('click', start);
   el('mute').addEventListener('click', e => { A.muted = !A.muted; e.currentTarget.textContent = A.muted ? '🔇' : '🔊'; });
   el('pause').addEventListener('click', togglePause);
   el('resume').addEventListener('click', () => { A.resume(); setState(ST.PLAY); });
