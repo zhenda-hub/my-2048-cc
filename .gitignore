@@ -55,3 +55,5 @@ Thumbs.db
 # Claude Code specific
 .claude/
 CLAUDE.md
+# 计划文件（pi plan 输出）
+.agents/
