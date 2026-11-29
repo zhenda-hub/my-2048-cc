@@ -61,7 +61,7 @@ function open(id: GameId) {
 }
 </script>
 
-<style>
+<style scoped>
 .game-library {
   font-family: 'Clear Sans', 'Helvetica Neue', Arial, sans-serif;
 }

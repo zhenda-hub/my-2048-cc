@@ -250,7 +250,7 @@ onUnmounted(() => {
 });
 </script>
 
-<style>
+<style scoped>
 .game-2048 {
   font-family: 'Clear Sans', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -481,10 +481,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 480px) {
-  .game-title {
-    font-size: 36px;
-  }
-
   .dir-btn {
     width: 50px;
     height: 50px;
