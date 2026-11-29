@@ -9,8 +9,10 @@
         :game-status="gameStatus"
         :can-undo="canUndo"
         :undo-count="undoCount"
+        :bot-running="botRunning"
         @restart="restart"
         @undo="handleUndo"
+        @bot="toggleBot"
       />
 
       <div class="game-container">
@@ -84,6 +86,7 @@ import { useSwipe } from '@/composables/useSwipe';
 import GameHeader from '@/components/GameHeader.vue';
 import GameBoard from '@/components/GameBoard.vue';
 import type { Direction } from '@/types/game.types';
+import { getBestMove } from '@/utils/gameBot';
 
 // Game state
 const {
@@ -99,6 +102,7 @@ const {
   highestTile,
   move: gameMove,
   restart,
+  continueAfterWin,
   handleKeydown,
   undo,
   canUndo,
@@ -149,9 +153,7 @@ useSwipe(gameBoardRef, {
 
 // Continue playing after win
 const continuePlaying = () => {
-  // In a real implementation, you would set won.value = false
-  // For now, we'll just reset the game
-  restart();
+  continueAfterWin();
 };
 
 // Undo functionality
@@ -159,6 +161,45 @@ const handleUndo = () => {
   undo();
 };
 
+// 机器人自动演示
+const botRunning = ref(false);
+let botTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopBot() {
+  botRunning.value = false;
+  if (botTimer) {
+    clearInterval(botTimer);
+    botTimer = null;
+  }
+}
+
+function botLoop() {
+  // 走不动了 = 到极限，停表并把棋盘留在屏幕上
+  if (gameOver.value) {
+    stopBot();
+    return;
+  }
+
+  // 破 2048 不再停：清掉胜利状态继续冲更高
+  if (won.value) continueAfterWin();
+
+  const dir = getBestMove(board.value);
+  if (!dir) {
+    stopBot();
+    return;
+  }
+  gameMove(dir);
+}
+
+function toggleBot() {
+  if (botRunning.value) {
+    stopBot();
+  } else {
+    botRunning.value = true;
+    botLoop(); // 立即走一步
+    botTimer = setInterval(botLoop, 130);
+  }
+}
 // 中文文案
 const statusText = computed(() => {
   if (gameStatus.value === 'won') return '胜利';
@@ -185,6 +226,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', checkIsMobile);
+  if (botTimer) {
+    clearInterval(botTimer);
+    botTimer = null;
+  }
 });
 </script>
 

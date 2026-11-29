@@ -120,6 +120,11 @@ export function useGameState() {
     history.value = [];
   }
 
+  /** 破 2048 之后继续玩：只清掉胜利状态，棋盘/分数/步数全部保留 */
+  function continueAfterWin() {
+    won.value = false;
+  }
+
   function resetGame() {
     restart();
   }
@@ -217,6 +222,7 @@ export function useGameState() {
     // Actions
     move,
     restart,
+    continueAfterWin,
     resetGame,
     newGame,
     undo,

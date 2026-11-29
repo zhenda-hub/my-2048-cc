@@ -32,6 +32,9 @@
       <button class="undo-btn" @click="onUndo" :disabled="!canUndo">
         撤回 ({{ undoCount }})
       </button>
+      <button class="bot-btn" :class="{ on: botRunning }" @click="onBot">
+        {{ botRunning ? '🛑 停止自动' : '🤖 自动演示' }}
+      </button>
     </div>
   </div>
 </template>
@@ -47,11 +50,13 @@ interface Props {
   gameStatus: GameStatus;
   canUndo: boolean;
   undoCount: number;
+  botRunning: boolean;
 }
 
 interface Emits {
   (e: 'restart'): void;
   (e: 'undo'): void;
+  (e: 'bot'): void;
 }
 
 const props = defineProps<Props>();
@@ -63,6 +68,10 @@ const onRestart = () => {
 
 const onUndo = () => {
   emit('undo');
+};
+
+const onBot = () => {
+  emit('bot');
 };
 </script>
 
@@ -161,6 +170,28 @@ const onUndo = () => {
   opacity: 0.6;
 }
 
+.bot-btn {
+  background-color: #2ea8a8;
+  color: white;
+  border: none;
+  border-radius: 3px;
+  padding: 10px 20px;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  min-width: 120px;
+}
+
+.bot-btn:hover {
+  background-color: #238f8f;
+}
+
+.bot-btn.on {
+  background-color: #e05a5a;
+  box-shadow: 0 0 8px rgba(224, 90, 90, 0.6);
+}
+
 /* Responsive design */
 @media (max-width: 768px) {
   .game-header {
@@ -186,7 +217,8 @@ const onUndo = () => {
   }
 
   .restart-btn,
-  .undo-btn {
+  .undo-btn,
+  .bot-btn {
     width: 100%;
   }
 }
