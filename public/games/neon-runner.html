@@ -18,6 +18,7 @@
   .iconbtn { width: 44px; height: 44px; border-radius: 10px; border: 1px solid rgba(94,242,255,.4);
     background: rgba(11,15,26,.6); color: #9feaff; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
   .iconbtn:active { background: rgba(94,242,255,.25); }
+  .iconbtn.on { background: rgba(0,229,255,.35); color: #fff; box-shadow: 0 0 12px rgba(0,229,255,.65); }
 
   /* ---------- HUD ---------- */
   #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -77,6 +78,7 @@
 <div id="topbar">
   <button class="iconbtn" id="mute" title="静音">🔊</button>
   <button class="iconbtn" id="pauseBtn" title="暂停">⏸</button>
+  <button class="iconbtn" id="botBtn" title="机器人演示">🤖</button>
 </div>
 
 <div id="hud">
@@ -591,6 +593,90 @@
     function bind(id, fn) { const b = el(id); const go = ev => { ev.preventDefault(); A.init(); A.resume(); fn(); }; b.addEventListener('pointerdown', go); b.addEventListener('pointerup', id === 'tSlide' ? slideEnd : () => {}); }
     bind('tL', () => moveLane(-1)); bind('tR', () => moveLane(1)); bind('tJump', jump); bind('tSlide', slideStart);
   }
+
+  /* ================= 机器人演示（自动游玩） ================= */
+  const botBtn = el('botBtn');
+  let botRunning = false, botTimer = null, botDeathAt = 0;
+
+  function botTick() {
+    // 撞死后停留 1.5s 再自动重开，让结算界面可见
+    if (state === ST.DEAD) {
+      if (!botDeathAt) botDeathAt = performance.now();
+      else if (performance.now() - botDeathAt > 1500) { botDeathAt = 0; start(); }
+      return;
+    }
+    botDeathAt = 0;
+    if (state !== ST.PLAY) return;
+
+    const speed = G.speed;
+    const ahead = [];
+    for (const o of obstacles) { const z = o.mesh.position.z; if (z > -80 && z < 2.5) ahead.push(o); }
+    if (ahead.length === 0) {
+      if (P.sliding) slideEnd();
+      if (P.lane > 1) moveLane(-1); else if (P.lane < 1) moveLane(1);
+      return;
+    }
+
+    // 最近障碍 + 近处窗口（12 格，覆盖"先滑后跳"组合段）
+    let nearest = ahead[0]; for (const o of ahead) if (o.mesh.position.z > nearest.mesh.position.z) nearest = o;
+    const nz = nearest.mesh.position.z;
+    const near = ahead.filter(o => o.mesh.position.z >= nz - 12);
+    const movings = near.filter(o => o.type === 'moving').sort((a, b) => b.mesh.position.z - a.mesh.position.z);
+    const blocked = new Set(); const wallLanes = new Set();
+    for (const o of near) { if (o.type === 'moving') continue; blocked.add(o.lane); if (o.type === 'wall') wallLanes.add(o.lane); }
+
+    // 空车道定位：优先无障道，其次非墙道
+    const free = [0, 1, 2].filter(l => !blocked.has(l));
+    const nonWall = [0, 1, 2].filter(l => !wallLanes.has(l));
+    let target = P.lane;
+    if (free.length) { if (!free.includes(P.lane)) target = free.includes(1) ? 1 : free[0]; }
+    else if (nonWall.length) { if (!nonWall.includes(P.lane)) target = nonWall.includes(1) ? 1 : nonWall[0]; }
+    if (P.lane > target) moveLane(-1);
+    else if (P.lane < target) moveLane(1);
+
+    const JLO = -speed * 0.45, JHI = -speed * 0.12;
+    function wantJump(needed, onz) {
+      const tC = -onz / speed;
+      if (P.onGround) return true;
+      if (P.vy >= 0) { const predY = P.y + P.vy * tC - 15 * tC * tC; return predY < needed; }
+      const tLand = (P.vy + Math.sqrt(P.vy * P.vy + 60 * P.y)) / 30;
+      if (tLand < tC - 0.18) return false; // 会先落地，落地后从地面起跳
+      const predY = P.y + P.vy * tC - 15 * tC * tC; return predY < needed;
+    }
+
+    // 移动障碍横扫车道 → 跳
+    if (movings.length) {
+      const m = movings[0], mz = m.mesh.position.z;
+      if (mz >= JLO && mz < JHI && wantJump(m.y1 - 0.06, mz) && P.jumps < 2) jump();
+    }
+
+    // 目标车道上的最近障碍：bar/spin 下滑，low 跳
+    let nr = null;
+    for (const o of ahead) { if (o.type === 'moving') continue; if (o.lane === target) { if (!nr || o.mesh.position.z > nr.mesh.position.z) nr = o; } }
+    if (nr) {
+      const oz = nr.mesh.position.z, type = nr.type, y1 = nr.y1;
+      if (type === 'bar' || type === 'spin') {
+        if (P.onGround) { if (oz > -speed * 0.35 && oz < 1.0) slideStart(); else if (oz >= 1.0) slideEnd(); }
+        else { if (oz >= JLO && oz < JHI && wantJump(y1 - 0.06, oz) && P.jumps < 2) jump(); }
+      } else {
+        if (oz >= JLO && oz < JHI && wantJump(y1 - 0.06, oz) && P.jumps < 2) jump();
+      }
+    }
+    if (P.sliding && (!nr || (nr.type !== 'bar' && nr.type !== 'spin') || nr.mesh.position.z >= 1.0)) slideEnd();
+  }
+
+  function toggleBot() {
+    if (botRunning) {
+      botRunning = false; clearInterval(botTimer); botTimer = null;
+      botBtn.textContent = '🤖'; botBtn.classList.remove('on');
+    } else {
+      botRunning = true;
+      botBtn.textContent = '🛑'; botBtn.classList.add('on');
+      if (state !== ST.PLAY) start();
+      botTimer = setInterval(botTick, 12);
+    }
+  }
+  botBtn.addEventListener('click', toggleBot);
 
   /* ================= 主更新（固定步长） ================= */
   let last = performance.now(), acc = 0; const STEP = 1 / 120;
