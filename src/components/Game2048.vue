@@ -41,6 +41,16 @@
             :last-generated-tile="lastGeneratedTile"
           />
 
+          <!-- 方向指示：最近一步走的是哪个方向，机器人和手动都适用 -->
+          <div class="move-direction" aria-hidden="true">
+            <span
+              v-for="(glyph, dir) in DIRECTION_GLYPHS"
+              :key="dir"
+              class="direction-arrow"
+              :class="{ active: lastMove === dir }"
+            >{{ glyph }}</span>
+          </div>
+
           <div class="instructions">
             <p><strong>玩法：</strong>使用<strong>方向键</strong>或<strong>滑动</strong>来移动方块。</p>
             <p>两个相同数字的方块相碰会合并成一个！</p>
@@ -207,6 +217,13 @@ const statusText = computed(() => {
   return '进行中';
 });
 
+const DIRECTION_GLYPHS: Record<Direction, string> = {
+  up: '↑',
+  down: '↓',
+  left: '←',
+  right: '→',
+};
+
 const lastMoveText = computed(() => {
   const dirNames: Record<Direction, string> = { up: '上', down: '下', left: '左', right: '右' };
   return lastMove.value ? dirNames[lastMove.value] : '无';
@@ -332,6 +349,35 @@ onUnmounted(() => {
 
 .instructions p {
   margin: 5px 0;
+}
+
+/* 方向指示：4 个箭头，最近一步常亮 */
+.move-direction {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.direction-arrow {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background-color: rgba(238, 228, 218, 0.35);
+  color: #b9ada1;
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 1;
+  transition: background-color 0.1s ease, color 0.1s ease, transform 0.1s ease;
+}
+
+.direction-arrow.active {
+  background-color: #8f7a66;
+  color: #ffffff;
+  transform: scale(1.08);
 }
 
 .mobile-controls {
