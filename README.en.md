@@ -30,6 +30,32 @@ Measured locally (headless, 30 ms budget):
 
 **Neon Runner 3D** — reads internal state (obstacle type/position/lane, player lane/height/speed) every 12 ms: move to the empty lane first, always dodge walls, jump low blocks, slide under bars, and a landing-aware check decides whether a double jump is worth it. Details: [docs/neon-runner-bot.md](docs/neon-runner-bot.md).
 
+## Two audiences: agents read the code, players play the games
+
+This library is built along two lines — **code written for agents to maintain, experience designed for people to play** — and the trade-offs are stated rather than hidden.
+
+**For agents (maintainability)**
+
+- Zero coupling between games: 2048 is a Vue component, the runner is a self-contained single file under `public/games/`; one breaking cannot affect the other
+- Adding a game means one entry in `src/games/registry.ts`; `App.vue` never changes
+- Bots are pure functions (`getBestMove(board)`, the runner's "state → decision"), with explicit inputs and outputs, so they are directly testable
+- All component styles are `scoped`; no implicit cross-component style dependencies
+- Each file is divided by `/* ===== section ===== */` markers, so a change lands in a contiguous block — edits stay atomic
+- 78 test cases cover the rules, the state machine and bot legality; `npm run test:run` is the gatekeeper
+- Known trade-off: the 964-line runner is still one file with no unit tests, deliberately. Without tests, splitting only spreads risk from "one file" to "a contract across files" — an agent then has more ways to break it. If it is ever split, split by testability (collision, empty-lane choice, jump/slide decision into a DOM-free module), not by layer (render/input/audio).
+- Second known gap: motion is limited to "new tile appears" and "merge pops" — there is **no slide transition and no `prefers-reduced-motion` support**; do both together when picking it up.
+
+**For players (playability)**
+
+- Three input paths: keyboard arrows / swipe / on-screen pad
+- The bot is a **demo**, not a replacement: one tap to hand over, a direction indicator under the board makes every move readable, and passing 2048 keeps going
+- Immediate feedback: new tiles scale in, merges pop, the direction arrow stays lit, so every bot move is readable
+- No accounts, no loading flow: the best score lives in localStorage, refresh and play
+- The only network dependency is Three.js for the runner (CDN); 2048 still works offline
+- Responsive: no horizontal scroll down to 320px wide
+
+**When the two lines conflict**: bot logic favours "testable and explainable" (pure functions, writable tests); interface detail favours "never interrupt play" — no loading animation, no confirm dialogs, no blocking input.
+
 ## Getting started
 
 Requires Node.js 20+.
