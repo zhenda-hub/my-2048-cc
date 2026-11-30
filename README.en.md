@@ -2,7 +2,7 @@
 
 # Starchart & Dust — Game Library
 
-A small browser game library. 2048 and Neon Runner ship with a **bot that plays them for you** — press nothing, just watch it clear the game.
+A small browser game library. All three games ship with a **bot that plays them for you** — press nothing, just watch it clear the game.
 
 Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 
@@ -12,7 +12,7 @@ Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 |---|---|---|
 | **2048** | 4×4 tile merging; arrow keys / swipe / on-screen pad | expectimax search, **26 ms per move**, **~1000 moves to 2048** measured, best run reached **16384** |
 | **Neon Runner 3D** | Endless three-lane runner: jump / double jump / slide / collect coins | decides **every 12 ms**: picks the empty lane, jumps low blocks, slides under bars |
-| **Snake** | Neon snake, arrow keys / swipe (pointer gestures, continuous turning) | — (no bot yet) |
+| **Snake** | Neon snake, arrow keys / swipe, in-game 📖 level/ability panel; **nine tiers, all passive abilities**: greedy / dash / scale shield / combo / molt / magnet / double food / immortal. At L9 you become a dragon: food rain, whole-body eating, pass-through — a ~60s devour finale | **Two bots**: 🤖 cycle (Hamiltonian on 22×22, never dies, fills all 484 cells in ~12 min), 🧠 human-like (beelines for food, chases its tail when cornered) |
 
 Hit **🤖** in a game's top bar to hand over to the bot; hit it again (🛑) to take back control. The 2048 bot does not stop at 2048 — it keeps going for 4096 / 8192 / 16384.
 
@@ -105,7 +105,8 @@ public/games/
 
 docs/
 ├── 2048-bot.md               # Bot algorithm and parameters (Chinese)
-└── neon-runner-bot.md        # Runner bot decision logic (Chinese)
+├── neon-runner-bot.md        # Runner bot decision logic (Chinese)
+└── snake-bot.md              # Snake bot: Hamiltonian cycle + the two traps hit (Chinese)
 ```
 
 ## Adding a game

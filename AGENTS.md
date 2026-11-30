@@ -13,7 +13,7 @@
 | 库壳（首页 / 游戏切换） | `src/App.vue` + `src/games/registry.ts` | Vue | 无 |
 | 2048 | `src/components/Game2048.vue` + `composables/` + `utils/` | Vue 组件，逻辑纯函数化 | **78 用例** |
 | 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(CDN)，iframe 嵌入 | 无 |
-| 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，iframe 嵌入 | 无 |
+| 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，iframe 嵌入 | 无（机器人用 Node 镜像模拟验证） |
 
 ## 硬约束（改代码前先读）
 
@@ -79,6 +79,27 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - 抽取必须走 `rollPowerup()`（先抽档再抽道具）。**不要再写 `Object.keys(POWER)[(Math.random()*N)|0]`** —— 曾经硬编码过 `4`，加道具后新档位永远抽不到
 - 单一档位权重改动后，抽样验证：把文件里 `GRADE/POWER/POWER_BY_GRADE/rollPowerup` 那段原样 `new Function` 跑 20 万次看比例
 
+## 跑酷 / 贪吃蛇的机器人约定
+
+- 跑酷：12ms 一次决策，空车道优先、墙必躲、low 跳 / bar 滑（`docs/neon-runner-bot.md`）
+- 贪吃蛇：**网格必须是偶数行**（当前 22×22）才能在哈密顿回路上永不死亡；改成奇数会直接没环可走。
+  捷径只能指向食物，不能指向“环上更前的位置”——后者会让身体在环上散开，随后卡死（已踩过，见 `docs/snake-bot.md`）
+- 贪吃蛇有两套机器人：`botChooseDir`（回路，能跑满）、`humanChooseDir`（拟人，直奔食物）。改其中一套**不要动另一套**
+- 贪吃蛇的等级表 `TIERS`（三档九级，按蛇长）在同文件内，分数倍率在 `eat()` 里乘；`food` 在满屏时为 `null`，任何用到它的地方都要判空
+- **等级能力只有一个出口 `tierAbility(len)`**：`step()` / `eat()` / `frame()` 都只读它，不要把 `len >= N` 散落到各处
+- 软鳞/鳞甲的范围是"含尾巴"的计数（2 / 6 节）——因为**尾巴那一格每 tick 本来就会让位**，只写"能撞最后一节"等于没能力
+- 拟人机器人 `humanChooseDir(cells, food, canWrap, curDir)`：`canWrap` 由调用方按等级传入，候选生成与 BFS 都要穿墙感知
+- 能力之间不要重复维度：4 保命（鳞盾）、5 收益（连击）、6 抗压（定鳞）、7 收益（食磁）、8 成长（双食）、9 全免疫（不死）
+- **等级与能力的唯一数据源是 `TIER_INFO`**：游戏内 📖 面板和 HUD 的能力名都从它渲染，改能力/文案只改这一处
+- 破壁（穿墙）已删除：撞墙在 L1–L7 是死，L8 不再免死（改成了双食），只有 L9 不死
+- 食物是**数组** `foods = [{x, y, sub}]`（L8=2 颗，L9 食物雨最多 16 颗）；机器人用 `pickFood()` 选最近的一颗
+- 龙级（L9）：`dragonForm` **变身不可逆**（缩尾也不会掉级）；身体任意节都能吃；撞身体=穿身（不扣身体）；撞墙免罚；龙级满 60 秒或剩余空格 ≤2 触发「吞噬一空」
+- **面积判定必须用 `occupiedCount()` / `freeCellCount()`**，不能用 `cells.length`：穿身会产生重复坐标
+- 机器人决策里有 A→B→A 振荡检测，否则龙级重叠身体下会原地来回走
+- 贪吃蛇的界面规范在 `docs/snake-ui.md`（token / 底栏 / 说明书 / 验收清单）；**UI 强调色 = 当前等级色 `--accent`**，改界面先读那份
+- 改规则后**必须同步更新验证用模拟器**（`snake-bot.md` 里那套镜像规则），否则会拿旧规则得出假死因（踩过）
+- 调试钩子：`games/snake.html?debug=1` 暴露 `window.__snake`（`setLen` / `setCells` / `setFood` / `steer` / `play` / `state`），用来验证高阶能力，不要在生产逻辑里依赖它
+
 ## 禁区 / 已否决的方案（别再提）
 
 | 事项 | 结论 | 原因 |
@@ -88,7 +109,6 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 | 首页改布局风格 | **不做** | 用户明确说过原来的霓虹卡片式更好，别再重构 |
 | 给 2048 加滑动动画 / reduced-motion | 没做，可选 | 现在只有「新块出现」「合并弹出」两段动画；要做两件一起做 |
 | 把 2048 挪进 `src/games/2048/` | 缓 | 游戏数到 5 个以上再说 |
-| 给贪吃蛇写机器人 | 待办（可选） | 现在它没有机器人，README 已如实标注。要做就走 BFS 追食物 + 安全格检查，约 60–100 行 |
 
 ## 环境坑（本仓库踩过的）
 
@@ -96,6 +116,7 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - **`base`**：`vite.config.ts` 固定 `/my-2048-cc/`，所有静态路径都要拼 `import.meta.env.BASE_URL`
 - **跑酷需要联网**：Three.js 从 cdnjs 加载 r128，断网时该游戏会显示"加载失败"，2048 不受影响
 - **iframe 游戏**：`public/games/*` 不会被 Vite 处理，改完刷新即可，别指望 HMR
+- **iframe 游戏不要用 `window` 的 `blur` 暂停**：点在顶栏、切窗口、鼠标移出都会触发 `blur`，表现为“鼠标一离开就暂停”。只用 `visibilitychange` + `document.hidden`（贪吃蛇踩过，已修）
 - **`@vitest/coverage-v8` 没装**：`npm run test:coverage` 会失败，别在文档里宣传它
 
 ## 提交约定
