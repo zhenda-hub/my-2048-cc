@@ -153,6 +153,17 @@
   .lvl.lock{opacity:.45}
   .lvl.lock .ab{color:#7f93a6}
   .sheet-tip{margin:10px 4px 0;font-size:12px;line-height:1.6;color:#6d879b}
+  .sheet-toggle{
+    display:flex;align-items:center;justify-content:space-between;width:100%;height:48px;
+    margin-top:10px;padding:0 14px;border-radius:12px;cursor:pointer;font-family:inherit;
+    font-size:13px;font-weight:600;color:#cfe9f5;
+    background:rgba(255,255,255,.04);border:1px solid var(--line);
+  }
+  .sheet-toggle .sw{
+    min-width:44px;height:26px;display:grid;place-items:center;border-radius:999px;
+    font-size:12px;font-weight:700;color:#06121a;background:var(--accent);
+  }
+  .sheet-toggle .sw.off{background:rgba(148,168,186,.35);color:#b8cbd8}
   /* 手机：整屏说明书，顶部不留空白 */
   @media (max-width:639px){
     .sheet-card{
@@ -289,6 +300,10 @@
         </div>
         <ol class="sheet-list" id="sheetList"></ol>
         <p class="sheet-tip">吃食物变长，蛇长达到阈值自动解锁能力（全部被动，无需按键）</p>
+        <button class="sheet-toggle" id="musicToggle">
+          <span>背景音乐 / 音效</span>
+          <span class="sw" id="musicSwitch">开</span>
+        </button>
       </div>
     </div>
 
@@ -349,8 +364,10 @@
   let stuckTicks = 0;    // 龙级连续撞不出路的 tick 数（超阈值自动蜕皮腾空间）
   let dragonForm = false; // 一旦变龙就永久保持（否则龙蜕皮缩短后会掉出等级、立刻死亡）
   let devoured = false;   // 龙级"吞噬完成"（满屏或计时到）
+  let deathReason = "";   // 调试用：最后一次死亡原因
   let lastFxAt = 0;       // 上次"撞击/穿身"反馈的时间（节流用，避免长蛇重叠时音效刷屏）
   const headHist = [];    // 最近几次蛇头位置，用来检测来回振荡
+  const flesh = new Set(); // 龙级"已铺实"的格子：龙身走过的地方会留下来，最后铺满全屏
   let score = 0, chain = 0, lastEatAt = -1e9;
   let tickMs = 150, acc = 0, p = 0;
   let shake = 0, flash = 0;
@@ -390,6 +407,53 @@
   // ---- audio / haptics ----
   let ac = null, muted = false;
 
+  // ---- 背景音乐：程序化 chiptune（无素材、零依赖）----
+  // Am - F - C - G 四小节循环；八分音符一步；低音 + 琶音
+  const MUSIC_STEP = 60 / 108 / 2;      // 108 BPM 的八分音符
+  const PROG = [
+    { bass: 110.00, arp: [220.00, 261.63, 329.63] },   // Am
+    { bass: 87.31,  arp: [174.61, 220.00, 261.63] },   // F
+    { bass: 130.81, arp: [261.63, 329.63, 392.00] },   // C
+    { bass: 98.00,  arp: [196.00, 246.94, 293.66] },   // G
+  ];
+  let musicTimer = null, musicStep = 0, musicNextAt = 0, musicOn = false;
+
+  function musicTick() {
+    if (!ac || !musicOn) return;
+    while (musicNextAt < ac.currentTime + 0.25) {
+      const bar = Math.floor(musicStep / 8) % 4;
+      const st = musicStep % 8;
+      const ch = PROG[bar];
+      const delay = Math.max(0, musicNextAt - ac.currentTime);
+      if (st === 0 || st === 4) tone(ch.bass, 0.42, 'sine', 0.05, 1, delay);          // 低音
+      tone(ch.arp[st % 3], 0.12, 'triangle', 0.022, 1, delay);                        // 琶音
+      if (st === 2 || st === 6) tone(ch.arp[2] * 2, 0.07, 'sine', 0.012, 1, delay);   // 高音点缀
+      musicNextAt += MUSIC_STEP;
+      musicStep++;
+    }
+  }
+
+  function startMusic() {
+    if (muted || musicOn) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+    } catch (e) { return; }
+    musicOn = true;
+    if (musicNextAt < ac.currentTime) musicNextAt = ac.currentTime + 0.06;
+    if (!musicTimer) musicTimer = setInterval(musicTick, 60);
+  }
+
+  function stopMusic() {
+    musicOn = false;
+    if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  }
+
+  function syncMusicToggle() {
+    const sw = $('musicSwitch');
+    if (sw) { sw.textContent = muted ? '关' : '开'; sw.classList.toggle('off', muted); }
+  }
+
   function buzz(pattern) {
     if (muted || !navigator.vibrate) return;
     try { navigator.vibrate(pattern); } catch (e) { /* iOS 不支持，静默降级 */ }
@@ -423,12 +487,13 @@
   }
 
   /** 补足食物数量；已被身体压住的自动清掉（那就是被吃掉了） */
-  /** 身体实际占据了几个不同格子（穿身会有重叠，不能用 cells.length 当面积） */
-  function occupiedCount() {
-    const s = new Set();
+  /** 身体 + 已铺实区 一起算作"占据"（龙的填充会写进 flesh） */
+  function filledSet() {
+    const s = new Set(flesh);
     for (const c of cells) s.add(c.x + ',' + c.y);
-    return s.size;
+    return s;
   }
+  function occupiedCount() { return filledSet().size; }
 
   /** 还剩几个空格（穿身会让 cells 有重叠，必须按不同格子算） */
   function freeCellCount() { return COLS * ROWS - occupiedCount(); }
@@ -461,7 +526,7 @@
     const want = foodCountFor(cells.length);
     let guard = 0;
     while (foods.length < want && guard++ < 300) {
-      const occ = new Set(cells.map(c => c.x + ',' + c.y));
+      const occ = filledSet();
       for (const f of foods) occ.add(f.x + ',' + f.y);
       // 优先刷在蛇头能走到的格子：否则龙级的食物雨会全落在够不到的区域，看起来像卡死
       let free = reachableFromHead().filter(p => !occ.has(p.x + ',' + p.y));
@@ -482,6 +547,7 @@
         cells = [];
         for (let i = 0; i < n; i++) cells.push({ x: i % COLS, y: Math.floor(i / COLS) });
         prev = cells.map(c => ({ ...c }));
+        flesh.clear(); for (const c of cells) flesh.add(c.x + "," + c.y);
         foods = []; refillFoods(); hud();
         return { len: cells.length, ability: tierAbility(cells.length), tier: tierOf(cells.length).name };
       },
@@ -489,12 +555,31 @@
         return { len: cells.length, head: { ...cells[0] }, dir: { ...dir }, score, mode,
           dashT, slowT, shieldCharges, sinceShield, eatenTotal,
           dragonT: Math.round(dragonT * 10) / 10, foods: foods.map(x => ({ ...x })),
+          flesh: flesh.size, filled: filledSet().size, free: freeCellCount(), music: musicOn, deathReason,
           ability: tierAbility(cells.length) };
+      },
+      botDebug() {
+        const head = cells[0], food = pickFood(cells, foods);
+        const list = [];
+        for (const d of [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}]) {
+          const nb = botStep(head.x, head.y, d);
+          if (!nb) { list.push({ d, why: "wall" }); continue; }
+          const grows = !!food && nb.x === food.x && nb.y === food.y;
+          const body = grows ? cells : cells.slice(0, -1);
+          const blockedMove = body.some(c => c.x === nb.x && c.y === nb.y);
+          const after = [{ x: nb.x, y: nb.y }, ...body];
+          const tail = after[after.length - 1];
+          const r = botReach(nb.x, nb.y, botBlocked(after, !grows), tail.x, tail.y);
+          list.push({ d, grows, blockedMove, safe: r.hit, area: r.area });
+        }
+        return { head: { ...head }, food, cells: cells.map(c => ({ ...c })), cand: list,
+                 choose: humanChooseDir(cells, foods, dir, tierAbility(cells.length).immortal) };
       },
       steer(x, y) { dirQueue = [{ x, y }]; dir = { x, y }; },
       setCells(list) {
         cells = list.map(c => ({ x: c.x, y: c.y }));
         prev = cells.map(c => ({ ...c }));
+        flesh.clear(); for (const c of cells) flesh.add(c.x + "," + c.y);
         foods = []; refillFoods(); hud();
         return cells.length;
       },
@@ -534,7 +619,7 @@
     tickMs = 150; acc = 0; p = 0; shake = 0; flash = 0;
     particles.length = 0; floats.length = 0; ripples.length = 0; celebrated = false;
     shieldCharges = 0; sinceShield = 0; eatenTotal = 0;
-    dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0;
+    dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0; flesh.clear(); deathReason = "";
     refillFoods();
     hud();
   }
@@ -738,21 +823,24 @@
     mode = 'play';
     syncPauseBtn();
     if (ac && ac.state === 'suspended') ac.resume();
+    startMusic();
   }
   function pause() {
     if (mode !== 'play') return;
     mode = 'paused';
+    stopMusic();
     ovTitle.textContent = '已暂停';
     ovText.innerHTML = '休息一下 · 点继续或按空格';
     ovBtn.textContent = '继续';
     ov.classList.remove('hide');
     syncPauseBtn();
   }
-  function resume() { ov.classList.add('hide'); mode = 'play'; syncPauseBtn(); }
-  function restart() { reset(); ov.classList.add('hide'); mode = 'play'; syncPauseBtn(); }
+  function resume() { ov.classList.add('hide'); mode = 'play'; syncPauseBtn(); startMusic(); }
+  function restart() { reset(); ov.classList.add('hide'); mode = 'play'; syncPauseBtn(); startMusic(); }
 
   function gameOver() {
     mode = 'over';
+    stopMusic();
     shake = 1; flash = 1;
     buzz([40, 40, 90]);
     tone(300, .45, 'sawtooth', .08, .3);
@@ -801,10 +889,11 @@
   const CYCLE_IDX = new Int32Array(COLS * ROWS);
   CYCLE.forEach((c, i) => { CYCLE_IDX[c.y * COLS + c.x] = i; });
 
-  /** body 中除最后一节（尾巴会让位）以外的占用格 */
-  function botBlocked(body) {
+  /** body 的占用格。tailMoves=true 表示尾巴会让位（不吃食物时），可以当成可通行 */
+  function botBlocked(body, tailMoves = true) {
     const s = new Set();
-    for (let i = 0; i < body.length - 1; i++) s.add(botKey(body[i].x, body[i].y));
+    const n = tailMoves ? body.length - 1 : body.length;
+    for (let i = 0; i < n; i++) s.add(botKey(body[i].x, body[i].y));
     return s;
   }
 
@@ -817,6 +906,7 @@
 
   /** 从 (sx,sy) 在 blocked 之外能走多大面积，以及能不能到 (tx,ty) */
   function botReach(sx, sy, blocked, tx, ty) {
+    const targetKey = botKey(tx, ty);
     const seen = new Set([botKey(sx, sy)]);
     const q = [[sx, sy]];
     let hit = false;
@@ -827,13 +917,14 @@
         const nb = botStep(x, y, d);
         if (!nb) continue;
         const k = botKey(nb.x, nb.y);
-        if (blocked.has(k) || seen.has(k)) continue;
+        // 目标格（尾巴）本身就可能是障碍：它是"终点"，必须允许抵达，
+        // 否则"吃完还能不能回到尾巴"永远判 false → 机器人不敢吃任何食物
+        if ((blocked.has(k) && k !== targetKey) || seen.has(k)) continue;
         seen.add(k); q.push([nb.x, nb.y]);
       }
     }
     return { area: seen.size, hit };
   }
-
   /** 反向 BFS 距离场：key -> 到 (tx,ty) 的最少步数，blocked 不可通行 */
   function botDistField(tx, ty, blocked) {
     const dist = new Map([[botKey(tx, ty), 0]]);
@@ -897,7 +988,7 @@
         const body = cells;
         const after = [{ x: food.x, y: food.y }, ...body];
         const tail = after[after.length - 1];
-        if (botReach(food.x, food.y, botBlocked(after), tail.x, tail.y).hit) return dist;
+        if (botReach(food.x, food.y, botBlocked(after, false), tail.x, tail.y).hit) return dist;
       }
     }
 
@@ -914,7 +1005,7 @@
         if (body.some(c => c.x === nx && c.y === ny)) continue;
         const after = [{ x: nx, y: ny }, ...body];
         const tail = after[after.length - 1];
-        const r = botReach(nx, ny, botBlocked(after), tail.x, tail.y);
+        const r = botReach(nx, ny, botBlocked(after, !grows), tail.x, tail.y);
         if (r.hit && r.area > bestArea) { bestArea = r.area; best = d; }
       }
       if (best) return best;
@@ -944,7 +1035,7 @@
       if (body.some(c => c.x === nx && c.y === ny)) continue;
       const after = [{ x: nx, y: ny }, ...body];
       const tail = after[after.length - 1];
-      const r = botReach(nx, ny, botBlocked(after), tail.x, tail.y);
+      const r = botReach(nx, ny, botBlocked(after, !grows), tail.x, tail.y);
       cand.push({ d, nx, ny, grows, safe: r.hit, area: r.area });
     }
     if (!cand.length) {
@@ -1020,21 +1111,9 @@
       // 机器人自己已做安全校验；这里直接设方向，绕开 pushDir 的 180° 限制（否则死角里唯一的出口是身后，会被拦掉→原地卡死）
       if (d) { dir = { x: d.x, y: d.y }; }
 
-      // 防抖：A→B→A 来回振荡时随机换一个能走的方向（龙级身体重叠后很容易发生）
-      const hk = cells[0].x + ',' + cells[0].y;
-      if (headHist.length >= 2 && headHist[headHist.length - 2] === hk) {
-        const occ = new Set(cells.map(c => c.x + ',' + c.y));
-        const free = [];
-        for (const dd of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
-          const nx = cells[0].x + dd.x, ny = cells[0].y + dd.y;
-          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
-          if (!A.immortal && occ.has(nx + ',' + ny)) continue;
-          free.push(dd);
-        }
-        if (free.length) dir = free[(Math.random() * free.length) | 0];
-      }
-      headHist.push(hk);
-      if (headHist.length > 4) headHist.shift();
+      // 注意：这里曾经有一段"随机换向"的防抖补丁。它在 A→B→A 时随机改方向，
+      // 而随机方向很可能又指回上一格 → 形成永久 A↔B 循环，机器人再也吃不到食物。
+      // 龙级的"卡住"已由穿身 + 铺实 + stuckTicks 蜕皮解决，不要再加回随机抖动。
     }
     prev = cells.map(c => ({ ...c }));
     if (dirQueue.length) dir = dirQueue.shift();
@@ -1047,6 +1126,7 @@
     if (outside) {
       if (A.immortal) { bumpPenalty('撞墙'); return; }
       if (shieldCharges > 0) { shieldBreak(); return; }
+      deathReason = 'wall';
       return gameOver();
     }
 
@@ -1078,11 +1158,27 @@
           tone(320, .07, 'sine', .028, .8);
         }
       } else if (shieldCharges > 0) { shieldBreak(); return; }
-      else return gameOver();
+      else { deathReason = 'body@' + hitIdx + '/' + cells.length; return gameOver(); }
     }
 
     stuckTicks = 0;
     cells.unshift(head);
+
+    // 龙级：身体所在处 + 周围 1 格随机"铺实"，让盘面被一格一格填满
+    if (A.immortal) {
+      flesh.add(head.x + ',' + head.y);
+      let spread = 2;
+      for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+        if (spread <= 0) break;
+        const nx = head.x + d.x, ny = head.y + d.y;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const k = nx + ',' + ny;
+        if (flesh.has(k)) continue;
+        if (cells.some(c => c.x === nx && c.y === ny)) continue;
+        if (Math.random() < 0.6) { flesh.add(k); spread--; }
+      }
+    }
+
     if (grows) {
       for (let i = 0; i < eaten.length; i++) {
         prev.push({ ...prev[prev.length - 1] });
@@ -1268,6 +1364,7 @@
     const hintEl = document.querySelector('.hint');
     if (hintEl) hintEl.style.visibility = 'hidden';
     renderSheet();
+    syncMusicToggle();
     sheetEl.hidden = false;
     sheetListEl.scrollTop = 0;
     const curEl = sheetListEl.querySelector('.lvl.cur');
@@ -1283,6 +1380,7 @@
 
   $('infoBtn').addEventListener('click', openSheet);
   $('sheetClose').addEventListener('click', closeSheet);
+  $('musicToggle').addEventListener('click', () => { toggleMute(); });
   sheetEl.addEventListener('click', (e) => { if (e.target === sheetEl) closeSheet(); });
 
   const botBtn = $('botBtn'), brainBtn = $('brainBtn');
@@ -1318,6 +1416,9 @@
     muted = !muted;
     const el = $('mute');
     if (el) el.textContent = muted ? '🔇' : '🔊';
+    if (muted) stopMusic();
+    else if (mode === 'play') startMusic();
+    syncMusicToggle();
   }
   const muteEl = $('mute');
   if (muteEl) muteEl.addEventListener('click', toggleMute);   // 键盘 M 仍可静音
@@ -1464,6 +1565,22 @@
     }
   }
 
+  function drawFlesh() {
+    if (!flesh.size) return;
+    const tt = performance.now() / 1000;
+    const base = (tt * 90) % 360;
+    for (const k of flesh) {
+      const [x, y] = k.split(',').map(Number);
+      const px = (x + .5) * cell, py = (y + .5) * cell;
+      const s = cell * .86;
+      ctx.fillStyle = 'hsla(' + ((base + ((x * 7 + y * 13) % 60)) % 360) + ',95%,60%,.42)';
+      ctx.beginPath();
+      const r = Math.max(2, cell * .18);
+      ctx.roundRect ? ctx.roundRect(px - s / 2, py - s / 2, s, s, r) : ctx.rect(px - s / 2, py - s / 2, s, s);
+      ctx.fill();
+    }
+  }
+
   function drawSnake() {
     const pts = [];
     for (let i = 0; i < cells.length; i++) {
@@ -1583,6 +1700,7 @@
       ctx.translate((Math.random() - .5) * m, (Math.random() - .5) * m);
     }
     drawBoard();
+    drawFlesh();
     drawFood(t);
     drawSnake();
     drawFx();
