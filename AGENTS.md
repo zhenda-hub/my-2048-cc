@@ -95,7 +95,11 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - 食物是**数组** `foods = [{x, y, sub}]`（L8=2 颗，L9 食物雨最多 16 颗）；机器人用 `pickFood()` 选最近的一颗
 - 龙级（L9）：`dragonForm` **变身不可逆**（缩尾也不会掉级）；身体任意节都能吃；撞身体=穿身（不扣身体）；撞墙免罚；龙级满 60 秒或剩余空格 ≤2 触发「吞噬一空」
 - **面积判定必须用 `occupiedCount()` / `freeCellCount()`**，不能用 `cells.length`：穿身会产生重复坐标
-- 机器人决策里有 A→B→A 振荡检测，否则龙级重叠身体下会原地来回走
+- **不要给机器人加"随机换向"的防抖**：A→B→A 时随机改向，很容易又指回上一格 → 永久 A↔B 循环，
+  机器人再也吃不到东西（踩过，表现为分数一直 0、长度一直 3）
+- **`botReach` 的目标格（尾巴）不能被 `blocked` 拦住**：它是终点，必须允许抵达。
+  否则"吃完还能不能回尾"永远判 false → 所有吃食物的走法都被判不安全 → 机器人不敢吃
+- 排查机器人问题用 `?debug=1` 里的 `__snake.botDebug()`（吐出四个候选的 grows/blockedMove/safe/area 与最终选择）
 - 贪吃蛇的界面规范在 `docs/snake-ui.md`（token / 底栏 / 说明书 / 验收清单）；**UI 强调色 = 当前等级色 `--accent`**，改界面先读那份
 - 改规则后**必须同步更新验证用模拟器**（`snake-bot.md` 里那套镜像规则），否则会拿旧规则得出假死因（踩过）
 - 调试钩子：`games/snake.html?debug=1` 暴露 `window.__snake`（`setLen` / `setCells` / `setFood` / `steer` / `play` / `state`），用来验证高阶能力，不要在生产逻辑里依赖它
