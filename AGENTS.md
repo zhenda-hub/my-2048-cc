@@ -86,6 +86,9 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 ## 跑酷 / 贪吃蛇的机器人约定
 
 - 跑酷：12ms 一次决策，空车道优先、墙必躲、low 跳 / bar 滑（`docs/neon-runner-bot.md`）
+- 跑酷飞行道具：飞行时**人形整组隐藏**（`humanoid.visible=false`）换 `flyForm`（梭形+尾焰），
+  避免人形挡住前方视线；悬停高度由 `FLY_H` 控制（7.0 → 机身中心在屏幕 25% 处）。
+  调参用 `?debug=1` 的 `__nr.setFlyH(v)` / `__nr.formBox()`（量世界尺寸与屏幕百分比）
 - 贪吃蛇：**网格必须是偶数行**（当前 22×22）才能在哈密顿回路上永不死亡；改成奇数会直接没环可走。
   捷径只能指向食物，不能指向“环上更前的位置”——后者会让身体在环上散开，随后卡死（已踩过，见 `docs/snake-bot.md`）
 - 贪吃蛇有两套机器人：`botChooseDir`（回路，能跑满）、`humanChooseDir`（拟人，直奔食物）。改其中一套**不要动另一套**
