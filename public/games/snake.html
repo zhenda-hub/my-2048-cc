@@ -14,6 +14,9 @@
   :root{
     --bg:#05070d; --mint:#7ef9d0; --cyan:#22d3ee; --violet:#6b6bf5; --pink:#ff7aa8;
     --ink:#e8f4ff; --dim:#7c8ba6;
+    /* 唯一强调色：跟随当前等级（JS 会改写） */
+    --accent:#5ef2ff;
+    --line:rgba(94,242,255,.18);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{height:100%;
@@ -70,6 +73,103 @@
   }
   canvas{display:block;width:100%;height:100%;border-radius:0;touch-action:none}
 
+  /* 全屏庆祝：三层动画——光晕扩散、大字弹入、彩带粒子由 canvas 负责 */
+  .finale{
+    position:absolute;inset:0;display:grid;place-items:center;gap:10px;z-index:3;
+    pointer-events:none;opacity:0;visibility:hidden;
+    background:radial-gradient(circle at 50% 50%,rgba(255,94,196,.22),rgba(10,14,26,.55) 60%,rgba(6,8,16,.72));
+  }
+  .finale.on{animation:finIn 3.4s ease forwards}
+  @keyframes finIn{
+    0%{opacity:0;visibility:visible}
+    8%{opacity:1}
+    72%{opacity:1}
+    100%{opacity:0;visibility:hidden}
+  }
+  .fin-glow{
+    position:absolute;width:70vmax;height:70vmax;border-radius:50%;
+    background:conic-gradient(from 0deg,#ff5ec4,#ffcf4a,#5ef2ff,#7b8cff,#ff5ec4);
+    filter:blur(60px);opacity:.5;
+  }
+  .finale.on .fin-glow{animation:finSpin 3.4s linear}
+  @keyframes finSpin{from{transform:rotate(0) scale(.6);opacity:.25}to{transform:rotate(180deg) scale(1.15);opacity:.6}}
+  .fin-text{
+    position:relative;font-size:clamp(34px,10vw,84px);font-weight:800;letter-spacing:.18em;text-indent:.18em;
+    background:linear-gradient(100deg,#fff,#ffd9f4 30%,#ffcf4a 55%,#5ef2ff 80%,#fff);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 34px rgba(255,94,196,.8));
+  }
+  .finale.on .fin-text{animation:finPop .9s cubic-bezier(.2,1.5,.4,1)}
+  @keyframes finPop{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
+  .fin-sub{
+    position:relative;font-size:clamp(12px,2.4vw,16px);letter-spacing:.28em;color:#ffd9f4;
+    text-shadow:0 0 18px rgba(255,94,196,.7);
+  }
+
+  /* 等级与能力抽屉：手机上从底部滑出、可滚动、避开安全区 */
+  .sheet{
+    position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;
+    background:rgba(4,6,12,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  }
+  .sheet[hidden]{display:none}
+  .sheet-card{
+    width:100%;max-height:86vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
+    background:linear-gradient(180deg,#0d1526,#0a101c);
+    border-top:1px solid rgba(94,242,255,.25);
+    border-radius:18px 18px 0 0;
+    padding:12px 12px calc(14px + env(safe-area-inset-bottom));
+  }
+  .sheet-head{
+    display:flex;align-items:center;justify-content:space-between;
+    font-size:15px;font-weight:700;letter-spacing:.1em;color:#bfefff;
+    padding:2px 4px 10px;position:sticky;top:-12px;background:linear-gradient(180deg,#0d1526 70%,rgba(13,21,38,0));
+  }
+  .sheet-head .head-right{display:flex;align-items:center;gap:8px}
+  .sheet-head button{
+    width:44px;height:44px;border-radius:12px;border:1px solid rgba(94,242,255,.28);
+    background:rgba(16,30,44,.7);color:#9fe8ff;font-size:18px;cursor:pointer;
+  }
+  .sheet-progress{
+    display:flex;align-items:center;gap:10px;padding:2px 6px 10px;
+    font-size:13px;font-weight:700;letter-spacing:.06em;color:#a8c6d8;font-variant-numeric:tabular-nums;
+  }
+  .sheet-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .grp{
+    margin:10px 2px 2px;font-size:12px;font-weight:700;letter-spacing:.08em;color:#6d879b;
+    list-style:none;
+  }
+  .lvl{
+    display:grid;grid-template-columns:40px 1fr auto;gap:2px 10px;align-items:baseline;
+    min-height:52px;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.035);
+    border:1px solid var(--line);
+  }
+  .lvl .nm{font-size:15px;font-weight:700;color:#e8f7ff;line-height:1.25}
+  .lvl .need{font-size:12px;color:#6d879b;justify-self:end;white-space:nowrap}
+  .lvl .ds{grid-column:1 / -1;font-size:12.5px;line-height:1.45;color:#93aec2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lvl .ab{font-weight:700;color:var(--accent);margin-right:8px}
+  .lvl .tag{font-size:12px;letter-spacing:.04em;color:#7fa8c0;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .lvl.cur{border-color:var(--accent);background:rgba(94,242,255,.10)}
+  .lvl.cur .nm{color:var(--accent)}
+  .lvl.lock{opacity:.45}
+  .lvl.lock .ab{color:#7f93a6}
+  .sheet-tip{margin:10px 4px 0;font-size:12px;line-height:1.6;color:#6d879b}
+  /* 手机：整屏说明书，顶部不留空白 */
+  @media (max-width:639px){
+    .sheet-card{
+      max-height:100%;height:100%;border-radius:0;border-top:none;
+      padding-top:calc(8px + env(safe-area-inset-top));
+      display:flex;flex-direction:column;
+    }
+    .sheet-head{position:static;margin-bottom:6px}
+    .sheet-list{flex:1 1 auto;overflow-y:auto;min-height:0}
+    .sheet-tip{flex:0 0 auto}
+  }
+  @media (min-width:640px){
+    .sheet{align-items:center;padding:20px}
+    .sheet-card{max-width:460px;border-radius:18px;border:1px solid rgba(94,242,255,.25)}
+    .sheet-head{top:-12px}
+  }
+
   .overlay{
     position:absolute;inset:0;display:grid;place-items:center;border-radius:0;
     background:radial-gradient(circle at 50% 45%,rgba(6,10,20,.72),rgba(4,6,12,.92));
@@ -96,11 +196,15 @@
   button:hover{transform:translateY(-2px);box-shadow:0 14px 34px -6px rgba(126,249,208,.9);filter:brightness(1.06)}
   button:active{transform:translateY(0) scale(.97)}
 
+  .tierbar{display:flex;align-items:center;gap:10px;justify-content:center;width:var(--w,90vw);margin:6px auto 0;
+    font-size:13px;font-weight:700;letter-spacing:.06em;color:#a8c6d8;font-variant-numeric:tabular-nums}
+  .tierp{width:110px;height:4px;border-radius:2px;background:rgba(126,249,208,.16);overflow:hidden;flex:0 0 110px}
+  .tierp i{display:block;height:100%;width:0;border-radius:2px;background:var(--accent);transition:width .25s ease,background-color .25s ease}
   .hint{
     width:var(--w,90vw);margin:0 auto;flex:0 0 auto;
-    display:flex;justify-content:center;align-items:center;gap:14px;
+    display:flex;justify-content:center;align-items:center;gap:8px;
     /* 固定行高：暂停键出现/隐藏不再改变布局高度，避免棋盘被压出轨 */
-    height:64px;
+    height:56px;
     font-size:11px;letter-spacing:.1em;color:#5d6b84;
   }
 
@@ -120,20 +224,29 @@
     .hud .stat.right{align-items:flex-start}
     .hint{grid-area:hint; width:auto; align-self:start; justify-content:flex-start}
   }
-  .mute{cursor:pointer;font-size:32px;padding:6px;opacity:.85;transition:opacity .15s,transform .15s}
-  .mute:hover{opacity:1;transform:scale(1.12)}
 
   /* 暂停键：棋盘外，底部提示行内的大胶囊（手指好点） */
   .icon-btn{
-    width:auto; min-width:120px; height:64px; padding:0 40px; display:grid; place-items:center;
-    font-size:24px; letter-spacing:0; border-radius:999px; color:#9fe8d8;
-    background:rgba(10,18,30,.6); border:1px solid rgba(126,249,208,.22);
-    box-shadow:none; cursor:pointer; transition:background .15s, transform .12s;
+    flex:1 1 0; min-width:0; max-width:84px; height:56px; padding:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    font-family:inherit; letter-spacing:0; border-radius:14px; color:#cfe9f5;
+    background:rgba(10,18,30,.66); border:1px solid var(--line);
+    box-shadow:none; cursor:pointer; transition:background .15s, transform .12s, border-color .15s;
+    -webkit-tap-highlight-color:transparent;
   }
+  .icon-btn .bi{font-size:20px;line-height:1}
+  .icon-btn .bl{font-size:11px;font-weight:600;letter-spacing:.06em;color:#8fb2c6}
+  .icon-btn.on{border-color:var(--accent);background:rgba(94,242,255,.14)}
+  .icon-btn.on .bl{color:var(--accent)}
   .icon-btn:hover{transform:none; box-shadow:none; background:rgba(16,30,44,.75)}
   .icon-btn:active{transform:scale(.94)}
   .icon-btn[hidden]{display:none}
   @media (max-width:520px){ .hint .kb{display:none} }
+  /* 320~360：按钮再收一点，保证 4 个按钮 + 静音一行放下且不溢出 */
+  @media (max-width:360px){
+    .icon-btn{height:44px;font-size:19px;border-radius:12px}
+    .hint{gap:6px;height:52px}
+  }
 </style>
 </head>
 <body>
@@ -144,13 +257,45 @@
     <div class="stat right"><span class="k">BEST</span><span class="v" id="best">0</span></div>
   </div>
 
+  <div class="tierbar">
+    <span id="tierName">LV.1 幼蛇</span>
+    <span class="tierp"><i id="tierFill"></i></span>
+    <span id="tierLen">3 节</span>
+  </div>
+
   <div class="stage-box" id="stageBox">
     <div class="stage" id="stage">
     <canvas id="c"></canvas>
+    <!-- 抵达 LV.9 不死：全屏庆祝 -->
+    <div class="finale" id="finale" aria-hidden="true">
+      <div class="fin-glow"></div>
+      <div class="fin-text">不 死 之 身</div>
+      <div class="fin-sub">LV.9 龙 · 从此撞不死</div>
+    </div>
+
+    <!-- 等级与能力：移动端底部抽屉，桌面端居中卡片 -->
+    <div class="sheet" id="sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-label="等级与能力">
+        <div class="sheet-head">
+          <span>等级 · 能力</span>
+          <span class="head-right">
+            <button id="sheetClose" aria-label="关闭">✕</button>
+          </span>
+        </div>
+        <div class="sheet-progress">
+          <span id="sheetTierName">LV.1 幼蛇</span>
+          <span class="tierp"><i id="sheetTierFill"></i></span>
+          <span id="sheetTierLen">3 节</span>
+        </div>
+        <ol class="sheet-list" id="sheetList"></ol>
+        <p class="sheet-tip">吃食物变长，蛇长达到阈值自动解锁能力（全部被动，无需按键）</p>
+      </div>
+    </div>
+
     <div class="overlay" id="ov">
       <div class="card">
         <h1 id="ovTitle">贪吃蛇</h1>
-        <p id="ovText">方向键 / WASD 移动 · 空格暂停 · R 重开<br>手机上直接滑动屏幕</p>
+        <p id="ovText">方向键 / WASD 移动 · 空格暂停 · R 重开<br>手机上直接滑动屏幕<br>点 🤖 看机器人自动把地图跑满<br>长到 9 级（221 节）后不再死亡</p>
         <button id="ovBtn">开始游戏</button>
       </div>
     </div>
@@ -158,20 +303,30 @@
   </div>
 
   <div class="hint">
-    <span class="kb">吃越快连击越高分</span>
-    <button id="pauseBtn" class="icon-btn" hidden aria-label="暂停">❚❚</button>
-    <span class="mute" id="mute" title="音效开关">🔊</span>
+    <button id="pauseBtn" class="icon-btn" hidden aria-label="暂停">
+      <span class="bi">❚❚</span><span class="bl">暂停</span>
+    </button>
+    <button id="infoBtn" class="icon-btn" aria-label="等级与能力">
+      <span class="bi">📖</span><span class="bl">说明</span>
+    </button>
+    <button id="botBtn" class="icon-btn" aria-label="回路机器人演示">
+      <span class="bi">🤖</span><span class="bl">回路</span>
+    </button>
+    <button id="brainBtn" class="icon-btn" aria-label="拟人机器人演示">
+      <span class="bi">🧠</span><span class="bl">拟人</span>
+    </button>
   </div>
 </div>
 
 <script>
 (() => {
-  const COLS = 21, ROWS = 21;
+  const COLS = 22, ROWS = 22;
   const cv = document.getElementById('c');
   const ctx = cv.getContext('2d');
   const $ = id => document.getElementById(id);
   const ov = $('ov'), ovTitle = $('ovTitle'), ovText = $('ovText'), ovBtn = $('ovBtn');
   const scoreEl = $('score'), bestEl = $('best');
+  const tierNameEl = $('tierName'), tierLenEl = $('tierLen'), tierFillEl = $('tierFill');
   const pauseBtn = $('pauseBtn');
 
   // 低配设备降级：像素比和发光都收敛，避免发烫掉帧
@@ -188,13 +343,20 @@
   let mode = 'ready';            // ready | play | paused | over
   let cells = [], prev = [];
   let dir = { x: 1, y: 0 }, dirQueue = [];
-  let food = { x: 15, y: 10 };
+  let foods = [];        // [{ x, y, sub }]，sub=true 表示副果实（分数 ×0.5）
+  let dragonT = 0;       // 进入龙级后的秒数（食物雨按它递增）
+  let lastRain = 0;      // 上次刷食物的时间点
+  let stuckTicks = 0;    // 龙级连续撞不出路的 tick 数（超阈值自动蜕皮腾空间）
+  let dragonForm = false; // 一旦变龙就永久保持（否则龙蜕皮缩短后会掉出等级、立刻死亡）
+  let devoured = false;   // 龙级"吞噬完成"（满屏或计时到）
+  let lastFxAt = 0;       // 上次"撞击/穿身"反馈的时间（节流用，避免长蛇重叠时音效刷屏）
+  const headHist = [];    // 最近几次蛇头位置，用来检测来回振荡
   let score = 0, chain = 0, lastEatAt = -1e9;
   let tickMs = 150, acc = 0, p = 0;
   let shake = 0, flash = 0;
   let best = +(localStorage.getItem('neon-snake-best') || 0);
 
-  const particles = [], floats = [];
+  const particles = [], floats = [], ripples = [];
 
   // ---- size ----
   const stageBox = document.getElementById('stageBox');
@@ -250,13 +412,118 @@
   }
 
   // ---- setup ----
-  function placeFood() {
-    const free = [];
-    const occ = new Set(cells.map(c => c.x + ',' + c.y));
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++)
-      if (!occ.has(x + ',' + y)) free.push({ x, y });
-    if (!free.length) return;             // 满屏，赢麻了
-    food = free[(Math.random() * free.length) | 0];
+
+  /** 场上第二颗食物（L8 双食）；占一个空格，不能与主食物/身体重叠 */
+  /** 当前等级应该有几颗食物：L1-7 = 1，L8 = 2，L9 从 2 起步每 2 秒 +1，上限 16 */
+  function foodCountFor(len) {
+    const A = tierAbility(len);
+    if (A.immortal) return Math.min(16, 2 + Math.floor(dragonT / 2));
+    if (A.doubleFood) return 2;
+    return 1;
+  }
+
+  /** 补足食物数量；已被身体压住的自动清掉（那就是被吃掉了） */
+  /** 身体实际占据了几个不同格子（穿身会有重叠，不能用 cells.length 当面积） */
+  function occupiedCount() {
+    const s = new Set();
+    for (const c of cells) s.add(c.x + ',' + c.y);
+    return s.size;
+  }
+
+  /** 还剩几个空格（穿身会让 cells 有重叠，必须按不同格子算） */
+  function freeCellCount() { return COLS * ROWS - occupiedCount(); }
+
+  /** 蛇头当前能走到的空格（BFS，尾巴视为可通行） */
+  function reachableFromHead() {
+    const blocked = new Set();
+    for (let i = 0; i < cells.length - 1; i++) blocked.add(cells[i].x + ',' + cells[i].y);
+    const head = cells[0];
+    const seen = new Set([head.x + ',' + head.y]);
+    const q = [[head.x, head.y]];
+    const out = [];
+    for (let qi = 0; qi < q.length; qi++) {
+      const x = q[qi][0], y = q[qi][1];
+      for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+        const nx = x + d.x, ny = y + d.y, k = nx + ',' + ny;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        if (blocked.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        q.push([nx, ny]);
+        out.push({ x: nx, y: ny });
+      }
+    }
+    return out;
+  }
+
+  function refillFoods() {
+    foods = foods.filter(f => !cells.some(c => c.x === f.x && c.y === f.y));
+    if (freeCellCount() <= 0) { foods = []; return; }
+    const want = foodCountFor(cells.length);
+    let guard = 0;
+    while (foods.length < want && guard++ < 300) {
+      const occ = new Set(cells.map(c => c.x + ',' + c.y));
+      for (const f of foods) occ.add(f.x + ',' + f.y);
+      // 优先刷在蛇头能走到的格子：否则龙级的食物雨会全落在够不到的区域，看起来像卡死
+      let free = reachableFromHead().filter(p => !occ.has(p.x + ',' + p.y));
+      if (!free.length) {
+        free = [];
+        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const k = x + ',' + y; if (!occ.has(k)) free.push({ x, y }); }
+      }
+      if (!free.length) break;
+      const p = free[(Math.random() * free.length) | 0];
+      foods.push({ x: p.x, y: p.y, sub: foods.length > 0 });
+    }
+    if (foods.length) foods[0].sub = false;
+  }
+  // 调试钩子：?debug=1（验证高阶能力用，生产逻辑不依赖）
+  if (typeof location !== 'undefined' && location.search.includes('debug')) {
+    window.__snake = {
+      setLen(n) {
+        cells = [];
+        for (let i = 0; i < n; i++) cells.push({ x: i % COLS, y: Math.floor(i / COLS) });
+        prev = cells.map(c => ({ ...c }));
+        foods = []; refillFoods(); hud();
+        return { len: cells.length, ability: tierAbility(cells.length), tier: tierOf(cells.length).name };
+      },
+      state() {
+        return { len: cells.length, head: { ...cells[0] }, dir: { ...dir }, score, mode,
+          dashT, slowT, shieldCharges, sinceShield, eatenTotal,
+          dragonT: Math.round(dragonT * 10) / 10, foods: foods.map(x => ({ ...x })),
+          ability: tierAbility(cells.length) };
+      },
+      steer(x, y) { dirQueue = [{ x, y }]; dir = { x, y }; },
+      setCells(list) {
+        cells = list.map(c => ({ x: c.x, y: c.y }));
+        prev = cells.map(c => ({ ...c }));
+        foods = []; refillFoods(); hud();
+        return cells.length;
+      },
+      setFood(x, y) { foods = [{ x, y, sub: false }]; return { ...foods[0] }; },
+      setFood2(x, y) { if (foods[0]) foods[0].sub = false; foods.push({ x, y, sub: true }); return { ...foods[foods.length - 1] }; },
+      setShield(n) { shieldCharges = n; return shieldCharges; },
+      setDragonT(t) { dragonT = t; refillFoods(); return dragonT; },
+      play() { ov.classList.add('hide'); mode = 'play'; syncPauseBtn(); },
+      feed(n) {
+        let ok = 0;
+        for (let i = 0; i < n; i++) {
+          if (mode !== 'play') break;
+          const head = cells[0];
+          const occ = new Set(cells.slice(0, -1).map(c => c.x + ',' + c.y));
+          const dirs = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+          const safe = dirs.filter(d => {
+            const nx = head.x + d.x, ny = head.y + d.y;
+            return nx >= 0 && ny >= 0 && nx < COLS && ny < ROWS && !occ.has(nx + ',' + ny);
+          });
+          if (!safe.length) break;
+          const d = safe[i % safe.length];
+          dir = { ...d }; dirQueue = [];
+          foods = [{ x: head.x + d.x, y: head.y + d.y, sub: false }];
+          step();
+          ok++;
+        }
+        return { eaten: ok, len: cells.length, score, eatenTotal };
+      },
+    };
   }
 
   function reset() {
@@ -265,14 +532,193 @@
     dir = { x: 1, y: 0 }; dirQueue = [];
     score = 0; chain = 0; lastEatAt = -1e9;
     tickMs = 150; acc = 0; p = 0; shake = 0; flash = 0;
-    particles.length = 0; floats.length = 0;
-    placeFood();
+    particles.length = 0; floats.length = 0; ripples.length = 0; celebrated = false;
+    shieldCharges = 0; sinceShield = 0; eatenTotal = 0;
+    dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0;
+    refillFoods();
     hud();
+  }
+
+  // 等级与能力（唯一数据源：面板与 HUD 都从这里取）
+  const TIER_INFO = [
+    { len: 3,   name: '幼蛇', abil: '基础', desc: '还没有能力，先活下来' },
+    { len: 9,   name: '小青', abil: '贪食', desc: '每颗食物 +5 分' },
+    { len: 17,  name: '花蛇', abil: '短冲', desc: '吃完 0.8 秒内 ×1.6 速' },
+    { len: 29,  name: '成蛇', abil: '鳞盾', desc: '吃 10 颗攒 1 层，撞击免死' },
+    { len: 46,  name: '铁鳞', abil: '连击', desc: '窗口 6 秒 · 每层 +4 分' },
+    { len: 71,  name: '玄鳞', abil: '定鳞', desc: '步速不再攀升（最快 95ms）' },
+    { len: 101, name: '蛟',   abil: '食磁', desc: '3 格内食物自动吸来' },
+    { len: 151, name: '螭',   abil: '双食', desc: '场上同时 2 颗食物' },
+    { len: 221, name: '龙',   abil: '不死', desc: '穿身 + 食物雨 + 全身进食' },
+  ];
+
+  // ---- 蛇的等级：三档九级，按蛇长 ----
+  const TIERS = [
+    { name: '幼蛇', len: 3,   head: '#f2fffb', mid: '#8bfbe0', tail: '#2fd8ea', glow: '140,250,220', mult: 1    },
+    { name: '小青', len: 9,   head: '#f0ffff', mid: '#5ef2ff', tail: '#1fa8d8', glow: '94,242,255',  mult: 1    },
+    { name: '花蛇', len: 17,  head: '#f4f2ff', mid: '#7b8cff', tail: '#4b52d8', glow: '123,140,255', mult: 1.1  },
+    { name: '成蛇', len: 29,  head: '#efebff', mid: '#4f6bff', tail: '#2b3bd8', glow: '79,107,255',  mult: 1.2  },
+    { name: '铁鳞', len: 46,  head: '#ffffff', mid: '#cfd8e6', tail: '#8b98ab', glow: '207,216,230', mult: 1.35 },
+    { name: '玄鳞', len: 71,  head: '#f7f0ff', mid: '#9c6bff', tail: '#5a2bcc', glow: '156,107,255', mult: 1.5  },
+    { name: '蛟',   len: 101, head: '#fffaf0', mid: '#ffcf4a', tail: '#c98a10', glow: '255,207,74',  mult: 1.7  },
+    { name: '螭',   len: 151, head: '#fff3ea', mid: '#ff8a3d', tail: '#c94a10', glow: '255,138,61',  mult: 2    },
+    { name: '龙',   len: 221, head: '#ffffff', mid: '#ff5ec4', tail: '#7a2bff', glow: '255,94,196',  mult: 2.5  },
+  ];
+  function tierIndex(len) {
+    let i = 0;
+    for (let k = 0; k < TIERS.length; k++) if (len >= TIERS[k].len) i = k;
+    return i;
+  }
+  function tierOf(len) { return TIERS[tierIndex(len)]; }
+
+  /** 等级能力：唯一出口，step()/eat()/frame() 都只读这个对象 */
+  function tierAbility(len) {
+    return {
+      bonusScore: len >= 9 ? 5 : 0,              // L2 贪食
+      dashAfterEat: len >= 17,                   // L3 短冲
+      shield: len >= 29,                         // L4 成蛇·鳞盾：吃 10 个攒 1 层，撞击免死
+      chainWindow: len >= 46 ? 6000 : 3500,      // L5 铁鳞：连击窗口
+      chainStep: len >= 46 ? 4 : 2,              // L5 铁鳞：每层加成
+      chainMax: len >= 46 ? 15 : 10,             // L5 铁鳞：连击上限
+      steady: len >= 71,                         // L6 玄鳞·定鳞：速度不再继续攀升（下限 70ms → 95ms）
+      magnet: len >= 101 ? 3 : 0,                // L7 蛟：食磁半径
+      doubleFood: len >= 151,                    // L8 螭·双食：场上同时两颗食物
+      immortal: len >= 221 || dragonForm,        // L9 龙：不死（变身不可逆）
+    };
+  }
+
+  // 鳞盾 / 蜕皮 的累计计数
+  let shieldCharges = 0, sinceShield = 0, eatenTotal = 0;
+
+  /** L7 食磁：食物在半径内时，被吸到蛇头旁边最近的空格 */
+  function applyMagnet(A) {
+    if (!A.magnet) return;
+    for (const fd of foods) magnetOne(fd);
+  }
+
+  function magnetOne(tgt) {
+    if (!tgt) return;
+    const head = cells[0];
+    const dist = Math.abs(tgt.x - head.x) + Math.abs(tgt.y - head.y);
+    if (dist > 3 || dist <= 1) return;
+    const occupied = new Set(cells.map(c => c.x + ',' + c.y));
+    let best = null, bestScore = Infinity;
+    for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+      const nx = head.x + d.x, ny = head.y + d.y;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      if (occupied.has(nx + ',' + ny)) continue;
+      const sc = Math.abs(tgt.x - nx) + Math.abs(tgt.y - ny);
+      if (sc < bestScore) { bestScore = sc; best = { x: nx, y: ny }; }
+    }
+    if (!best) return;
+    ripples.push({ x: (tgt.x + .5) * cell, y: (tgt.y + .5) * cell, life: 1 });
+    tgt.x = best.x; tgt.y = best.y;      // 就地移动（foods 里的对象引用）
+  }
+
+  // 撞击惩罚：不死时的代价（扣分 + 减速 + 震屏）
+  let slowT = 0;
+  let dashT = 0;   // L3 短冲：吃完后短暂提速
+  /** LV.9 不死：全屏庆祝（彩带 + 大字 + 和弦） */
+  let celebrated = false, celebratedWin = false;
+  function celebrate(title, sub) {
+    celebrated = true;
+    flash = 1; shake = 1;
+    const fin = $('finale');
+    fin.querySelector('.fin-text').textContent = title || '不 死 之 身';
+    fin.querySelector('.fin-sub').textContent = sub || 'LV.9 龙 · 从此撞不死';
+    fin.classList.remove('on');
+    void fin.offsetWidth;              // 强制重排，保证动画能重播
+    fin.classList.add('on');
+    setTimeout(() => fin.classList.remove('on'), 3400);
+    // 彩带：从屏幕中央爆一圈，用现有粒子系统（带 hue）
+    const cx = COLS * cell / 2, cy = ROWS * cell / 2;
+    for (let i = 0; i < 220; i++) {
+      const a = Math.random() * Math.PI * 2, sp = cell * (.08 + Math.random() * .55);
+      particles.push({
+        x: cx, y: cy, vx: Math.cos(a) * sp * 3, vy: Math.sin(a) * sp * 3,
+        life: 1, r: cell * (.08 + Math.random() * .16), hue: Math.floor(Math.random() * 360)
+      });
+    }
+    floats.push({ x: cx, y: cy - cell * 3, text: '不死之身', life: 2.2, big: true });
+    tone(523, .18, 'triangle', .09, 1.02);
+    tone(659, .18, 'triangle', .09, 1.02, .12);
+    tone(784, .26, 'sine', .10, 1.0, .24);
+    tone(1046, .4, 'sine', .09, .98, .36);
+    buzz([25, 40, 25, 40, 60]);
+  }
+
+  /** 破盾：消耗一层并自动转向空方向（否则下一 tick 还会撞同一处） */
+  function shieldBreak() {
+    shieldCharges--;
+    const occ = new Set(cells.map(c => c.x + ',' + c.y));
+    const head = cells[0];
+    const cands = [{ x: -dir.y, y: dir.x }, { x: dir.y, y: -dir.x }, { x: -dir.x, y: -dir.y }];
+    for (const c of cands) {
+      const nx = head.x + c.x, ny = head.y + c.y;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+      if (occ.has(nx + ',' + ny)) continue;
+      dir = c; dirQueue = [];
+      break;
+    }
+    bumpPenalty('破盾');
+  }
+
+  function bumpPenalty(why) {
+    const immortal = tierAbility(cells.length).immortal;
+    if (!immortal) score = Math.max(0, score - 10);
+    if (!immortal) slowT = 1.5;
+    shake = Math.min(.9, shake + (immortal ? .18 : .5));
+    flash = Math.max(flash, immortal ? .18 : .45);
+    if (!immortal) floats.push({ x: (cells[0].x + .5) * cell, y: (cells[0].y + .5) * cell, text: '−10 ' + why, life: 1.1, big: false });
+    const nowBump = performance.now();
+    if (nowBump - lastFxAt > 240) {          // 节流：连续撞击不刷音效
+      lastFxAt = nowBump;
+      tone(180, .14, 'sawtooth', .05, .6);
+      buzz(12);
+    }
+    hud(true);
+
+    // 不死时：撞了就自动换向，否则会卡在同一个方向反复撞（永久不动）
+    if (immortal) {
+      stuckTicks++;
+      // 连撞 20 tick 说明被自己彻底围死：自动蜕皮（缩尾 5 节）把空间腾出来
+      if (stuckTicks >= 20 && cells.length > 12) {
+        stuckTicks = 0;
+        const cut = Math.min(5, cells.length - 9);
+        cells.length -= cut;
+        prev.length = cells.length;
+        burst((cells[cells.length - 1].x + .5) * cell, (cells[cells.length - 1].y + .5) * cell);
+        floats.push({ x: (cells[0].x + .5) * cell, y: (cells[0].y + .5) * cell, text: '龙蜕皮 −' + cut, life: 1.3, big: true });
+        flash = Math.max(flash, .5);
+        tone(260, .22, 'sine', .08, .5);
+      }
+      const occ = new Set(cells.map(c => c.x + ',' + c.y));
+      const head = cells[0];
+      const cands = [{ x: -dir.y, y: dir.x }, { x: dir.y, y: -dir.x }, { x: -dir.x, y: -dir.y }];
+      for (const c of cands) {
+        const nx = head.x + c.x, ny = head.y + c.y;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        if (occ.has(nx + ',' + ny)) continue;
+        dir = c; dirQueue = [];
+        break;
+      }
+    }
   }
 
   function hud(bump) {
     scoreEl.textContent = score;
     bestEl.textContent = best;
+    // 等级条
+    const ti = tierIndex(cells.length), TT = TIERS[ti], tNext = TIERS[ti + 1];
+    let latest = '';
+    for (const t of TIER_INFO) if (t.abil !== '—' && cells.length >= t.len) latest = t.abil;
+    tierNameEl.textContent = 'LV.' + (ti + 1) + ' ' + TT.name + (latest ? ' · ' + latest : '');
+    tierLenEl.textContent = cells.length + ' 节';
+    const tFrom = TT.len, tTo = tNext ? tNext.len : COLS * ROWS;
+    const tPct = Math.max(0, Math.min(1, (cells.length - tFrom) / Math.max(1, tTo - tFrom)));
+      tierFillEl.style.width = (tPct * 100).toFixed(1) + '%';
+      tierFillEl.style.background = TT.mid;
+    document.documentElement.style.setProperty('--accent', TT.mid);   // 整个 UI 跟着等级变色
     if (bump) {
       scoreEl.classList.add('pop');
       setTimeout(() => scoreEl.classList.remove('pop'), 130);
@@ -283,7 +729,7 @@
   function syncPauseBtn() {
     const show = mode === 'play' || mode === 'paused';
     pauseBtn.hidden = !show;
-    pauseBtn.textContent = mode === 'paused' ? '▶' : '❚❚';
+    setBtnFace(pauseBtn, mode === 'paused' ? '▶' : '❚❚', mode === 'paused' ? '继续' : '暂停');
     pauseBtn.setAttribute('aria-label', mode === 'paused' ? '继续' : '暂停');
   }
 
@@ -313,58 +759,398 @@
     tone(150, .6, 'triangle', .07, .4, .08);
     if (score > best) { best = score; localStorage.setItem('neon-snake-best', best); }
     hud();
-    ovTitle.textContent = '撞车了';
-    ovText.innerHTML = `本局得分 <span class="big">${score}</span><br>最高 ${best}`;
+    const filled = devoured || freeCellCount() <= 2;    // 吞噬完成：计时到 或 只剩 ≤2 格
+    if (filled && !celebratedWin) { celebratedWin = true; celebrate('吞 噬 一 空', '整块盘面都是你 · ' + cells.length + ' 节'); }
+    ovTitle.textContent = filled ? '跑满了！' : '撞车了';
+    ovText.innerHTML = filled
+      ? `整张地图全是蛇 <span class="big">${cells.length}/${COLS * ROWS}</span><br>得分 ${score}`
+      : `本局得分 <span class="big">${score}</span><br>最高 ${best}`;
     ovBtn.textContent = '再来一局';
     ov.classList.remove('hide');
     syncPauseBtn();
+    if (botOn && !filled) setTimeout(() => { if (botOn && mode === 'over') restart(); }, 1200);
   }
 
   // ---- logic ----
+  // ---- 机器人（自动游玩）----
+  // 22×22（偶数行）存在哈密顿回路：沿环走永远不会死，也必然吃遍全图。
+  // 机器人默认沿环前进；当沿环前方的格子安全且更靠近食物时走捷径，加快吃满。
+  let botOn = false;
+  let botHuman = false;   // false=回路算法（能跑满），true=拟人算法
+
+  const BOT_DIRS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+
+  function botKey(x, y) { return x + ',' + y; }
+
+  /** 生成哈密顿回路：列 1..COLS-1 蛇形铺满前 ROWS-1 行，最后一行从右往左，再沿第 0 列回到起点 */
+  const CYCLE = (() => {
+    const p = [];
+    const push = (x, y) => p.push({ x, y });
+    push(0, 0);
+    for (let y = 0; y < ROWS - 1; y++) {
+      if (y % 2 === 0) { for (let x = 1; x < COLS; x++) push(x, y); }
+      else { for (let x = COLS - 1; x >= 1; x--) push(x, y); }
+    }
+    push(COLS - 1, ROWS - 1);
+    for (let x = COLS - 2; x >= 1; x--) push(x, ROWS - 1);
+    push(0, ROWS - 1);
+    for (let y = ROWS - 2; y >= 1; y--) push(0, y);
+    return p;
+  })();
+  const CYCLE_N = CYCLE.length;
+  const CYCLE_IDX = new Int32Array(COLS * ROWS);
+  CYCLE.forEach((c, i) => { CYCLE_IDX[c.y * COLS + c.x] = i; });
+
+  /** body 中除最后一节（尾巴会让位）以外的占用格 */
+  function botBlocked(body) {
+    const s = new Set();
+    for (let i = 0; i < body.length - 1; i++) s.add(botKey(body[i].x, body[i].y));
+    return s;
+  }
+
+  /** 走一步（越界返回 null） */
+  function botStep(x, y, d) {
+    const nx = x + d.x, ny = y + d.y;
+    if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return null;
+    return { x: nx, y: ny };
+  }
+
+  /** 从 (sx,sy) 在 blocked 之外能走多大面积，以及能不能到 (tx,ty) */
+  function botReach(sx, sy, blocked, tx, ty) {
+    const seen = new Set([botKey(sx, sy)]);
+    const q = [[sx, sy]];
+    let hit = false;
+    for (let qi = 0; qi < q.length; qi++) {
+      const x = q[qi][0], y = q[qi][1];
+      if (x === tx && y === ty) hit = true;
+      for (const d of BOT_DIRS) {
+        const nb = botStep(x, y, d);
+        if (!nb) continue;
+        const k = botKey(nb.x, nb.y);
+        if (blocked.has(k) || seen.has(k)) continue;
+        seen.add(k); q.push([nb.x, nb.y]);
+      }
+    }
+    return { area: seen.size, hit };
+  }
+
+  /** 反向 BFS 距离场：key -> 到 (tx,ty) 的最少步数，blocked 不可通行 */
+  function botDistField(tx, ty, blocked) {
+    const dist = new Map([[botKey(tx, ty), 0]]);
+    const q = [[tx, ty]];
+    for (let qi = 0; qi < q.length; qi++) {
+      const x = q[qi][0], y = q[qi][1], dd = dist.get(botKey(x, y));
+      for (const d of BOT_DIRS) {
+        const nb = botStep(x, y, d);
+        if (!nb) continue;
+        const k = botKey(nb.x, nb.y);
+        if (blocked.has(k) || dist.has(k)) continue;
+        dist.set(k, dd + 1); q.push([nb.x, nb.y]);
+      }
+    }
+    return dist;
+  }
+
+  /** 有多颗食物时，选离蛇头曼哈顿最近的那颗 */
+  function pickFood(cells, foods) {
+    const list = Array.isArray(foods) ? foods.filter(Boolean) : (foods ? [foods] : []);
+    if (!list.length) return null;
+    const head = cells[0];
+    return list.reduce((a, b) =>
+      (Math.abs(a.x - head.x) + Math.abs(a.y - head.y) <= Math.abs(b.x - head.x) + Math.abs(b.y - head.y)) ? a : b);
+  }
+
+  /** 沿环前进的第 k 格 */
+  function cycleAt(i) { return CYCLE[(i % CYCLE_N + CYCLE_N) % CYCLE_N]; }
+
+  /** 从 hidx 到 toIdx 的环形区间内是否没有身体（不含两端） */
+  function intervalClear(hidx, toIdx, bodySet) {
+    const span = (toIdx - hidx + CYCLE_N) % CYCLE_N;
+    for (let k = 1; k < span; k++) {
+      const c = cycleAt(hidx + k);
+      if (bodySet.has(botKey(c.x, c.y))) return false;
+    }
+    return true;
+  }
+
+  /** 返回下一步方向 {x,y}；无可走方向返回 null */
+  function botChooseDir(cells, foods, botCanBite) {
+    const food = pickFood(cells, foods);
+    const head = cells[0];
+    const hidx = CYCLE_IDX[head.y * COLS + head.x];
+    const bodySet = new Set(cells.map(c => botKey(c.x, c.y)));
+
+    // 1) 严格沿环走：环上下一格永远安全（身体总在身后）
+    const nextCell = cycleAt(hidx + 1);
+    const dNext = { x: nextCell.x - head.x, y: nextCell.y - head.y };
+    const nextIdx = (hidx + 1) % CYCLE_N;
+    const nextOccupied = bodySet.has(botKey(nextCell.x, nextCell.y));
+
+    // 2) 安全捷径：只允许直接跳到食物那一格（跳过区间内不能有身体）
+    if (food) {
+      const fidx = CYCLE_IDX[food.y * COLS + food.x];
+      const dist = { x: food.x - head.x, y: food.y - head.y };
+      if (Math.abs(dist.x) + Math.abs(dist.y) === 1
+          && (fidx - hidx + CYCLE_N) % CYCLE_N > 0
+          && intervalClear(hidx, fidx, bodySet)) {
+        const grows = true;
+        const body = cells;
+        const after = [{ x: food.x, y: food.y }, ...body];
+        const tail = after[after.length - 1];
+        if (botReach(food.x, food.y, botBlocked(after), tail.x, tail.y).hit) return dist;
+      }
+    }
+
+    // 3) 兜底：环上下一格被占（理论上不该发生）→ 选可活动面积最大的安全步
+    if (nextOccupied && botCanBite) return dNext;      // 龙级直接咬过去
+    if (nextOccupied || Math.abs(dNext.x) + Math.abs(dNext.y) !== 1) {
+      const blocked = botBlocked(cells);
+      let best = null, bestArea = -1;
+      for (const d of BOT_DIRS) {
+        const nx = head.x + d.x, ny = head.y + d.y;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const grows = !!food && nx === food.x && ny === food.y;
+        const body = grows ? cells : cells.slice(0, -1);
+        if (body.some(c => c.x === nx && c.y === ny)) continue;
+        const after = [{ x: nx, y: ny }, ...body];
+        const tail = after[after.length - 1];
+        const r = botReach(nx, ny, botBlocked(after), tail.x, tail.y);
+        if (r.hit && r.area > bestArea) { bestArea = r.area; best = d; }
+      }
+      if (best) return best;
+      void blocked;
+      return null;
+    }
+
+    return dNext;
+  }
+  // ---- 拟人算法：直奔食物 + 安全校验（不扫格子）----
+  // 1) 食物可达 → 走最短路
+  // 2) 走完这步后必须还能回到尾巴（否则等于把自己关起来）
+  // 3) 食物不可达 → 追尾巴保命
+  let humanStuck = 0;      // 连续够不到食物的 tick 数
+  function humanChooseDir(cells, foods, curDir, canBite) {   // canBite = 龙级可以咬断自己
+    const food = pickFood(cells, foods);
+    const head = cells[0];
+    const blocked = botBlocked(cells);          // 尾巴会让位，不算障碍
+    const bodySet = new Set(cells.map(c => botKey(c.x, c.y)));
+    const cand = [];
+    for (const d of BOT_DIRS) {
+      const nb = botStep(head.x, head.y, d);
+      if (!nb) continue;
+      const nx = nb.x, ny = nb.y;
+      const grows = !!food && nx === food.x && ny === food.y;
+      const body = grows ? cells : cells.slice(0, -1);
+      if (body.some(c => c.x === nx && c.y === ny)) continue;
+      const after = [{ x: nx, y: ny }, ...body];
+      const tail = after[after.length - 1];
+      const r = botReach(nx, ny, botBlocked(after), tail.x, tail.y);
+      cand.push({ d, nx, ny, grows, safe: r.hit, area: r.area });
+    }
+    if (!cand.length) {
+      // 龙级：四个方向都是身体 → 咬断穿过去
+      if (canBite) {
+        for (const d of BOT_DIRS) {
+          const nb = botStep(head.x, head.y, d);
+          if (nb) return d;
+        }
+      }
+      return null;
+    }
+    const safe = cand.filter(c => c.safe);
+    if (!safe.length) {                          // 已经无路可逃，选空地最大的
+      cand.sort((a, b) => b.area - a.area);
+      return cand[0].d;
+    }
+
+    // 食物方向优先，但吃之前要保证吃完还有足够的活动空间
+    if (food) {
+      const dist = botDistField(food.x, food.y, blocked);
+      // 像人一样"贪但不送死"：吃完后剩余活动空间至少要能装下身子 1.5 倍
+      const needArea = Math.min(cells.length * 1.5 + 4, COLS * ROWS);
+      const eatSteps = safe.filter(c => c.grows && c.area >= needArea);
+      const poolEat = eatSteps.length ? eatSteps : [];
+      const pool = poolEat.length ? poolEat : safe;
+      let best = null, bestD = Infinity;
+      for (const c of pool) {
+        const dd = dist.get(botKey(c.nx, c.ny));
+        if (dd !== undefined && dd < bestD) { bestD = dd; best = c; }
+      }
+      if (best) { humanStuck = 0; return best.d; }
+    }
+
+    // 食物够不到：连续 8 tick 进入"沿墙走"脱困（右转 → 直行 → 左转），把身体形状带开
+    humanStuck++;
+    if (humanStuck > 8) {
+      const right = { x: -curDir.y, y: curDir.x };      // 顺时针转 90°
+      const left = { x: curDir.y, y: -curDir.x };       // 逆时针转 90°
+      const order = [right, curDir, left];
+      for (const want of order) {
+        const c = safe.find(k => k.d.x === want.x && k.d.y === want.y);
+        if (c) return c.d;
+      }
+    }
+
+    // 食物不可达：绕远路追尾（走外圈，形状才会变，贴尾直追会死锁）
+    const tailCell = cells[cells.length - 1];
+    const td = botDistField(tailCell.x, tailCell.y, blocked);
+    let best = null, bestD = -Infinity;
+    for (const c of safe) {
+      const dd = td.get(botKey(c.nx, c.ny));
+      if (dd === undefined) continue;
+      const score = dd + c.area * 0.5;          // 距离为主，空间面积为辅
+      if (score > bestD) { bestD = score; best = c; }
+    }
+    if (best) return best.d;
+
+    safe.sort((a, b) => b.area - a.area);
+    return safe[0].d;
+  }
+
+  // ---- 机器人结束 ----
+
+
   function step() {
+    // 满屏：整块盘面都是蛇 → 直接结算（触发「吞噬一空」）
+    if (freeCellCount() <= 2) { gameOver(); return; }
+    const A = tierAbility(cells.length);
+    if (botOn) {
+      dirQueue = [];
+      const d = botHuman ? humanChooseDir(cells, foods, dir, A.immortal) : botChooseDir(cells, foods, A.immortal);
+      // 机器人自己已做安全校验；这里直接设方向，绕开 pushDir 的 180° 限制（否则死角里唯一的出口是身后，会被拦掉→原地卡死）
+      if (d) { dir = { x: d.x, y: d.y }; }
+
+      // 防抖：A→B→A 来回振荡时随机换一个能走的方向（龙级身体重叠后很容易发生）
+      const hk = cells[0].x + ',' + cells[0].y;
+      if (headHist.length >= 2 && headHist[headHist.length - 2] === hk) {
+        const occ = new Set(cells.map(c => c.x + ',' + c.y));
+        const free = [];
+        for (const dd of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+          const nx = cells[0].x + dd.x, ny = cells[0].y + dd.y;
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          if (!A.immortal && occ.has(nx + ',' + ny)) continue;
+          free.push(dd);
+        }
+        if (free.length) dir = free[(Math.random() * free.length) | 0];
+      }
+      headHist.push(hk);
+      if (headHist.length > 4) headHist.shift();
+    }
     prev = cells.map(c => ({ ...c }));
     if (dirQueue.length) dir = dirQueue.shift();
 
-    const head = { x: cells[0].x + dir.x, y: cells[0].y + dir.y };
-    if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS) return gameOver();
+    applyMagnet(A);
+    let head = { x: cells[0].x + dir.x, y: cells[0].y + dir.y };
 
-    const grows = head.x === food.x && head.y === food.y;
-    const limit = grows ? cells.length : cells.length - 1;   // 尾巴让位
+    // 墙：L9 不死 → 只震屏；有鳞盾 → 破盾；否则死
+    const outside = head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS;
+    if (outside) {
+      if (A.immortal) { bumpPenalty('撞墙'); return; }
+      if (shieldCharges > 0) { shieldBreak(); return; }
+      return gameOver();
+    }
+
+    // 这一步会吃到哪些食物：L9 起身体任意一节都算
+    const bodyEat = A.immortal;
+    const eaten = [];
+    for (let i = foods.length - 1; i >= 0; i--) {
+      const fd = foods[i];
+      const hit = bodyEat
+        ? (fd.x === head.x && fd.y === head.y) || cells.some(c => c.x === fd.x && c.y === fd.y)
+        : (fd.x === head.x && fd.y === head.y);
+      if (hit) eaten.push(foods.splice(i, 1)[0]);
+    }
+    const grows = eaten.length > 0;
+    const limit = grows ? cells.length : cells.length - 1;
+    let hitIdx = -1;
     for (let i = 0; i < limit; i++)
-      if (cells[i].x === head.x && cells[i].y === head.y) return gameOver();
+      if (cells[i].x === head.x && cells[i].y === head.y) { hitIdx = i; break; }
 
+    if (hitIdx >= 0) {
+      if (A.immortal) {
+        // 龙：穿身。最多咬掉尾部 8 节（有余量），其余直接穿过去，不截断整条身体
+        // 纯穿身：不扣身体。音效/粒子做节流——长蛇重叠时每 tick 都撞，否则会变成"异响"
+        score += 2;
+        const nowFx = performance.now();
+        if (nowFx - lastFxAt > 220) {
+          lastFxAt = nowFx;
+          burst((head.x + .5) * cell, (head.y + .5) * cell);
+          tone(320, .07, 'sine', .028, .8);
+        }
+      } else if (shieldCharges > 0) { shieldBreak(); return; }
+      else return gameOver();
+    }
+
+    stuckTicks = 0;
     cells.unshift(head);
     if (grows) {
-      prev.push({ ...prev[prev.length - 1] });               // 新尾巴原地待命
-      eat();
+      for (let i = 0; i < eaten.length; i++) {
+        prev.push({ ...prev[prev.length - 1] });
+        if (i > 0) cells.push({ ...cells[cells.length - 1] });
+      }
+      for (const fd of eaten) eat(fd);
+      refillFoods();
     } else cells.pop();
-  }
+    while (prev.length < cells.length) prev.push({ ...(prev.length ? prev[prev.length - 1] : head) });
+    if (prev.length > cells.length) prev.length = cells.length;
 
-  function eat() {
+  }
+  function eat(fd) {
+    const sub = !!fd.sub;
     const now = performance.now();
-    chain = (now - lastEatAt < 3500) ? chain + 1 : 0;
+    const cw = tierAbility(cells.length).chainWindow;
+    chain = (now - lastEatAt < cw) ? chain + 1 : 0;
     lastEatAt = now;
-    const gain = 10 + Math.min(chain, 10) * 2;
+    const beforeTier = tierIndex(cells.length - 1);
+    const nowTier = tierIndex(cells.length);
+    const A2 = tierAbility(cells.length);
+    eatenTotal++;
+    const rawGain = (10 + A2.bonusScore + Math.min(chain, A2.chainMax) * A2.chainStep) * TIERS[nowTier].mult;
+    const gain = Math.round(sub ? rawGain * .5 : rawGain);
+
+    if (A2.dashAfterEat) dashT = .8;
+
+    if (A2.shield) {
+      sinceShield++;
+      if (sinceShield >= 10) {
+        sinceShield = 0;
+        if (shieldCharges < 1) {
+          shieldCharges++;
+          floats.push({ x: (cells[0].x + .5) * cell, y: (cells[0].y + .5) * cell, text: '鳞盾 +1', life: 1.2, big: false });
+          tone(560, .12, 'sine', .05, 1.3);
+        }
+      }
+    }
+
     score += gain;
 
-    burst((food.x + .5) * cell, (food.y + .5) * cell);
+    burst((fd.x + .5) * cell, (fd.y + .5) * cell);
     floats.push({
-      x: (food.x + .5) * cell, y: (food.y + .5) * cell,
-      text: (chain >= 2 ? `连击 ×${chain + 1}  ` : '') + '+' + gain,
+      x: (fd.x + .5) * cell, y: (fd.y + .5) * cell,
+      text: (chain >= 2 ? '连击 ×' + (chain + 1) + '  ' : '') + '+' + gain,
       life: 1, big: chain >= 2
     });
 
     shake = Math.min(.9, shake + .35);
-    tickMs = Math.max(70, 152 - (cells.length - 3) * 2.2);
-    placeFood();
+    const tickFloor = A2.steady ? 95 : 70;   // L6 定鳞：最快只到 95ms
+    tickMs = Math.max(tickFloor, 152 - (cells.length - 3) * 2.2);
     hud(true);
 
     const base = 520 + Math.min(chain, 8) * 45;
     tone(base, .10, 'triangle', .07, 1.5);
     tone(base * 1.5, .09, 'sine', .045, 1.4, .055);
     buzz(chain >= 2 ? [10, 25, 12] : 10);
-  }
 
+    if (nowTier >= 8) dragonForm = true;
+    if (nowTier >= 8 && beforeTier < 8 && !celebrated) celebrate();
+    if (nowTier > beforeTier) {
+      flash = Math.max(flash, .65);
+      shake = Math.max(shake, .5);
+      floats.push({ x: (cells[0].x + .5) * cell, y: (cells[0].y + .5) * cell, text: 'LV.' + (nowTier + 1) + ' ' + TIERS[nowTier].name, life: 1.6, big: true });
+      tone(660, .12, 'triangle', .08, 1.25);
+      tone(990, .16, 'sine', .06, 1.2, .08);
+    }
+  }
   function burst(x, y) {
     for (let i = 0; i < 16; i++) {
       const a = Math.random() * Math.PI * 2, sp = cell * (.06 + Math.random() * .2);
@@ -437,6 +1223,91 @@
 
   pauseBtn.addEventListener('click', () => { mode === 'paused' ? resume() : pause(); });
 
+  // ---- 等级与能力面板 ----
+  const sheetEl = $('sheet'), sheetListEl = $('sheetList');
+  let sheetPaused = false;
+
+  function renderSheet() {
+    const cur = tierIndex(cells.length);
+    const GROUPS = [
+      { title: '幼蛇', from: 0, to: 2 },
+      { title: '成蛇', from: 3, to: 5 },
+      { title: '巨蛇', from: 6, to: 8 },
+    ];
+    let html = '';
+    for (const g of GROUPS) {
+      html += '<li class="grp">' + g.title + '</li>';
+      for (let i = g.from; i <= g.to; i++) {
+        const t = TIER_INFO[i];
+        const unlocked = cells.length >= t.len;
+        const cls = 'lvl' + (i === cur ? ' cur' : '') + (unlocked ? '' : ' lock');
+        const abil = unlocked ? t.abil : '🔒 未解锁';
+        html += '<li class="' + cls + '">' +
+          '<span class="tag">LV.' + (i + 1) + '</span>' +
+          '<span class="nm">' + t.name + '</span>' +
+          '<span class="need">≥' + t.len + ' 节</span>' +
+          '<span class="ds"><b class="ab">' + abil + '</b>' + t.desc + '</span>' +
+        '</li>';
+      }
+    }
+    sheetListEl.innerHTML = html;
+
+    // 顶部进度（与底部 HUD 同一套）
+    const TT = TIERS[cur], next = TIERS[cur + 1];
+    const nEl = $('sheetTierName'), lEl = $('sheetTierLen'), fEl = $('sheetTierFill');
+    if (nEl) nEl.textContent = 'LV.' + (cur + 1) + ' ' + TT.name;
+    if (lEl) lEl.textContent = cells.length + ' 节';
+    if (fEl) {
+      const from = TT.len, to = next ? next.len : COLS * ROWS;
+      const pct = Math.max(0, Math.min(1, (cells.length - from) / Math.max(1, to - from)));
+      fEl.style.width = (pct * 100).toFixed(1) + '%';
+      fEl.style.background = TT.mid;
+    }
+  }  function openSheet() {
+    if (mode === 'play') { pause(); sheetPaused = true; }
+    const hintEl = document.querySelector('.hint');
+    if (hintEl) hintEl.style.visibility = 'hidden';
+    renderSheet();
+    sheetEl.hidden = false;
+    sheetListEl.scrollTop = 0;
+    const curEl = sheetListEl.querySelector('.lvl.cur');
+    if (curEl) curEl.scrollIntoView({ block: 'center' });
+  }
+  function closeSheet() {
+    sheetEl.hidden = true;
+    const hintEl = document.querySelector('.hint');
+    if (hintEl) hintEl.style.visibility = '';
+    if (sheetPaused && mode === 'paused') resume();
+    sheetPaused = false;
+  }
+
+  $('infoBtn').addEventListener('click', openSheet);
+  $('sheetClose').addEventListener('click', closeSheet);
+  sheetEl.addEventListener('click', (e) => { if (e.target === sheetEl) closeSheet(); });
+
+  const botBtn = $('botBtn'), brainBtn = $('brainBtn');
+  function setBtnFace(btn, icon, label) {
+    const bi = btn.querySelector('.bi'), bl = btn.querySelector('.bl');
+    if (bi) bi.textContent = icon;
+    if (bl && label) bl.textContent = label;
+  }
+  function syncBotButtons() {
+    const cycleOn = botOn && !botHuman, humanOn = botOn && botHuman;
+    setBtnFace(botBtn, cycleOn ? '🛑' : '🤖', cycleOn ? '停止' : '回路');
+    setBtnFace(brainBtn, humanOn ? '🛑' : '🧠', humanOn ? '停止' : '拟人');
+    botBtn.classList.toggle('on', cycleOn);
+    brainBtn.classList.toggle('on', humanOn);
+  }
+  function setBot(on, human) {
+    botOn = on; botHuman = human;
+    syncBotButtons();
+    if (!on) return;
+    if (mode === 'over' || mode === 'ready') { reset(); start(); }
+    else if (mode === 'paused') resume();
+  }
+  botBtn.addEventListener('click', () => setBot(!(botOn && !botHuman), false));   // 回路：能跑满
+  brainBtn.addEventListener('click', () => setBot(!(botOn && botHuman), true));   // 拟人：直奔食物
+
   ovBtn.addEventListener('click', () => {
     if (mode === 'paused') resume();
     else if (mode === 'ready') start();
@@ -445,11 +1316,14 @@
 
   function toggleMute() {
     muted = !muted;
-    $('mute').textContent = muted ? '🔇' : '🔊';
+    const el = $('mute');
+    if (el) el.textContent = muted ? '🔇' : '🔊';
   }
-  $('mute').addEventListener('click', toggleMute);
+  const muteEl = $('mute');
+  if (muteEl) muteEl.addEventListener('click', toggleMute);   // 键盘 M 仍可静音
 
-  addEventListener('blur', () => { if (mode === 'play') pause(); });
+  // 只在标签页真正不可见时暂停；窗口失焦（Alt+Tab、点顶栏、鼠标移出浏览器）不打断游戏
+  addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
   addEventListener('resize', queueResize);
   addEventListener('orientationchange', () => setTimeout(queueResize, 120));
   // iOS 地址栏伸缩：visualViewport 变高变矮都要重算
@@ -562,29 +1436,32 @@
   }
 
   function drawFood(t) {
-    const x = (food.x + .5) * cell, y = (food.y + .5) * cell;
-    const pulse = .5 + .5 * Math.sin(t / 260);
-    const r = cell * (.25 + .04 * pulse);
+    for (const fd of foods) {
+      const isMain = !fd.sub;
+      const x = (fd.x + .5) * cell, y = (fd.y + .5) * cell;
+      const pulse = .5 + .5 * Math.sin(t / (isMain ? 260 : 210) + (fd.x + fd.y));
+      const r = cell * (isMain ? .25 + .04 * pulse : .17 + .03 * pulse);
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, cell * (isMain ? 1.15 : .9));
+      halo.addColorStop(0, isMain ? 'rgba(255,120,170,.34)' : 'rgba(180,120,255,.28)');
+      halo.addColorStop(1, isMain ? 'rgba(255,120,170,0)' : 'rgba(180,120,255,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(x, y, cell * (isMain ? 1.15 : .9), 0, 6.2832); ctx.fill();
 
-    const halo = ctx.createRadialGradient(x, y, 0, x, y, cell * 1.15);
-    halo.addColorStop(0, 'rgba(255,120,170,.34)');
-    halo.addColorStop(1, 'rgba(255,120,170,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.arc(x, y, cell * 1.15, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = isMain
+        ? 'rgba(255,170,200,' + (.22 + .22 * pulse).toFixed(3) + ')'
+        : 'rgba(196,160,255,' + (.18 + .18 * pulse).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, cell * .05);
+      ctx.beginPath(); ctx.arc(x, y, cell * (isMain ? .44 + .07 * pulse : .30 + .05 * pulse), 0, 6.2832); ctx.stroke();
 
-    ctx.strokeStyle = `rgba(255,170,200,${.22 + .22 * pulse})`;
-    ctx.lineWidth = Math.max(1, cell * .05);
-    ctx.beginPath(); ctx.arc(x, y, cell * (.44 + .07 * pulse), 0, 6.2832); ctx.stroke();
-
-    const cg = ctx.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r);
-    cg.addColorStop(0, '#fff2f7');
-    cg.addColorStop(.45, '#ff7aa8');
-    cg.addColorStop(1, '#e2347a');
-    ctx.fillStyle = cg;
-    ctx.shadowColor = 'rgba(255,110,165,.95)';
-    ctx.shadowBlur = cell * .8 * GLOW;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
-    ctx.shadowBlur = 0;
+      const cg = ctx.createRadialGradient(x - r * .4, y - r * .4, r * .1, x, y, r);
+      if (isMain) { cg.addColorStop(0, '#fff2f7'); cg.addColorStop(.45, '#ff7aa8'); cg.addColorStop(1, '#e2347a'); }
+      else { cg.addColorStop(0, '#f6f0ff'); cg.addColorStop(.5, '#b06bff'); cg.addColorStop(1, '#6a2bd0'); }
+      ctx.fillStyle = cg;
+      ctx.shadowColor = isMain ? 'rgba(255,110,165,.95)' : 'rgba(176,107,255,.9)';
+      ctx.shadowBlur = cell * (isMain ? .8 : .55) * GLOW;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
   }
 
   function drawSnake() {
@@ -602,9 +1479,12 @@
 
     // 外发光
     ctx.save();
-    ctx.shadowColor = 'rgba(34,211,238,.9)';
+    const T = tierOf(cells.length);
+    const rainbow = tierAbility(cells.length).immortal;
+    const tt = performance.now() / 1000;
+    ctx.shadowColor = rainbow ? 'hsla(' + ((tt * 90) % 360) + ',100%,70%,.9)' : 'rgba(' + T.glow + ',.9)';
     ctx.shadowBlur = cell * .95 * GLOW;
-    ctx.strokeStyle = 'rgba(34,211,238,.5)';
+    ctx.strokeStyle = 'rgba(' + T.glow + ',.5)';
     ctx.lineWidth = W * .92;
     path(pts); ctx.stroke();
     ctx.restore();
@@ -612,9 +1492,14 @@
     // 主体渐变
     const h = pts[0], tl = pts[pts.length - 1];
     const g = ctx.createLinearGradient(h.x, h.y, tl.x, tl.y);
-    g.addColorStop(0, '#8bfbe0');
-    g.addColorStop(.45, '#2fd8ea');
-    g.addColorStop(1, '#6a6bf5');
+    if (rainbow) {
+      const base = (tt * 90) % 360;
+      for (let i = 0; i <= 5; i++) g.addColorStop(i / 5, 'hsl(' + ((base + i * 60) % 360) + ',100%,66%)');
+    } else {
+      g.addColorStop(0, T.mid);
+      g.addColorStop(.5, T.tail);
+      g.addColorStop(1, T.mid);
+    }
     ctx.strokeStyle = g;
     ctx.lineWidth = W;
     path(pts); ctx.stroke();
@@ -631,11 +1516,17 @@
     ctx.translate(h.x, h.y);
     ctx.rotate(ang);
     const hg = ctx.createRadialGradient(-r * .3, -r * .35, r * .08, 0, 0, r);
-    hg.addColorStop(0, '#f2fffb');
-    hg.addColorStop(.5, '#8bfbe0');
-    hg.addColorStop(1, '#1fc0d8');
+    if (rainbow) {
+      hg.addColorStop(0, '#ffffff');
+      hg.addColorStop(.5, 'hsl(' + ((tt * 90 + 180) % 360) + ',100%,72%)');
+      hg.addColorStop(1, 'hsl(' + ((tt * 90 + 300) % 360) + ',100%,60%)');
+    } else {
+      hg.addColorStop(0, T.head);
+      hg.addColorStop(.5, T.mid);
+      hg.addColorStop(1, T.tail);
+    }
     ctx.fillStyle = hg;
-    ctx.shadowColor = 'rgba(140,250,220,.95)';
+    ctx.shadowColor = 'rgba(' + T.glow + ',.95)';
     ctx.shadowBlur = cell * .85 * GLOW;
     ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fill();
     ctx.shadowBlur = 0;
@@ -647,6 +1538,19 @@
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  function drawRipples(dt) {
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.life -= dt / 520;
+      if (r.life <= 0) { ripples.splice(i, 1); continue; }
+      ctx.strokeStyle = 'rgba(255,255,255,' + (r.life * .5).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(1, cell * .06);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, cell * (1.2 - r.life), 0, 6.2832);
+      ctx.stroke();
+    }
   }
 
   function drawFx() {
@@ -682,6 +1586,7 @@
     drawFood(t);
     drawSnake();
     drawFx();
+    drawRipples(16);
     ctx.restore();
 
     if (flash > .01) {
@@ -698,8 +1603,19 @@
 
     if (mode === 'play') {
       acc += dt;
-      while (acc >= tickMs && mode === 'play') { acc -= tickMs; step(); }
-      if (mode === 'play') p = Math.min(1, acc / tickMs);
+      if (slowT > 0) slowT = Math.max(0, slowT - dt / 1000);
+      if (dashT > 0) dashT = Math.max(0, dashT - dt / 1000);
+      const slowMul = (slowT > 0 ? 1.9 : 1) * (dashT > 0 ? 1 / 1.6 : 1);
+      // L9 食物雨：dragonT 每 2 秒让目标食物数 +1，最多 16 颗
+      if (tierAbility(cells.length).immortal) {
+        dragonT += dt / 1000;
+        if (dragonT - lastRain > 0.5) { lastRain = dragonT; refillFoods(); }
+        // 吞噬计时：龙级 60 秒的狂欢后自动收尾（机器人/玩家都不一定能把最后几格填死）
+        if (dragonT >= 60 && mode === 'play') { devoured = true; gameOver(); }
+      }
+      const dtick = (botOn ? Math.min(tickMs, botHuman ? 45 : 12) : tickMs) * slowMul;
+      while (acc >= dtick && mode === 'play') { acc -= dtick; step(); }
+      if (mode === 'play') p = Math.min(1, acc / dtick);
     } else if (mode === 'over') {
       p = Math.min(1, p + dt / 70);
     }
