@@ -79,6 +79,10 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - 抽取必须走 `rollPowerup()`（先抽档再抽道具）。**不要再写 `Object.keys(POWER)[(Math.random()*N)|0]`** —— 曾经硬编码过 `4`，加道具后新档位永远抽不到
 - 单一档位权重改动后，抽样验证：把文件里 `GRADE/POWER/POWER_BY_GRADE/rollPowerup` 那段原样 `new Function` 跑 20 万次看比例
 
+- 2048 的背景音乐在 `src/utils/music.ts`（与 `sound.ts` 共用一个 AudioContext）：
+  **必须先有用户手势才能 `start()`**，静音状态存 localStorage `2048-muted`；组件卸载时 `music.stop()`
+- 做新玩法/改手感前先读 `docs/game-design-notes.md`（核心循环 / juice / 心流 / 最小要素清单 / 对照评估）
+
 ## 跑酷 / 贪吃蛇的机器人约定
 
 - 跑酷：12ms 一次决策，空车道优先、墙必躲、low 跳 / bar 滑（`docs/neon-runner-bot.md`）
