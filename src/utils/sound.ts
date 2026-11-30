@@ -1,7 +1,7 @@
 // 2048 音效（Web Audio 合成，懒加载，首次用户手势自动解锁）
 let ctx: AudioContext | null = null;
 
-function ensureCtx(): AudioContext | null {
+export function ensureCtx(): AudioContext | null {
   if (!ctx) {
     const AC =
       window.AudioContext ||

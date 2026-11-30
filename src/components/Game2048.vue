@@ -10,6 +10,8 @@
         :can-undo="canUndo"
         :undo-count="undoCount"
         :bot-running="botRunning"
+        :muted="muted"
+        @mute="toggleMute"
         @restart="restart"
         @undo="handleUndo"
         @bot="toggleBot"
@@ -97,6 +99,7 @@ import GameHeader from '@/components/GameHeader.vue';
 import GameBoard from '@/components/GameBoard.vue';
 import type { Direction } from '@/types/game.types';
 import { getBestMove } from '@/utils/gameBot';
+import { music } from '@/utils/music';
 
 // Game state
 const {
@@ -172,6 +175,24 @@ const handleUndo = () => {
 };
 
 // 机器人自动演示
+// 背景音乐：需要在用户手势后才能启动（浏览器自动播放策略）
+const muted = ref(music.muted);
+let musicStarted = false;
+
+function startMusicOnce() {
+  if (musicStarted || muted.value) return;
+  musicStarted = true;
+  music.start();
+}
+
+function toggleMute() {
+  muted.value = music.toggle();
+  if (!muted.value) {
+    musicStarted = true;
+    music.start();
+  }
+}
+
 const botRunning = ref(false);
 let botTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -231,6 +252,15 @@ const lastMoveText = computed(() => {
 
 // Initialize
 onMounted(() => {
+  // 首次交互（按键/点击）再启动音乐：没有手势的自动播放会被浏览器拦截
+  const kick = () => {
+    startMusicOnce();
+    window.removeEventListener('pointerdown', kick);
+    window.removeEventListener('keydown', kick);
+  };
+  window.addEventListener('pointerdown', kick);
+  window.addEventListener('keydown', kick);
+
   loadBestScore();
   checkIsMobile();
   window.addEventListener('resize', checkIsMobile);
@@ -242,6 +272,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  music.stop();
   window.removeEventListener('resize', checkIsMobile);
   if (botTimer) {
     clearInterval(botTimer);

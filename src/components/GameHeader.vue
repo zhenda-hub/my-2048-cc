@@ -35,6 +35,14 @@
       <button class="bot-btn" :class="{ on: botRunning }" @click="onBot">
         {{ botRunning ? '🛑 停止自动' : '🤖 自动演示' }}
       </button>
+      <button
+        class="mute-btn"
+        :class="{ off: muted }"
+        :aria-label="muted ? '开启声音' : '关闭声音'"
+        @click="onMute"
+      >
+        {{ muted ? '🔇 静音' : '🔊 声音' }}
+      </button>
     </div>
   </div>
 </template>
@@ -51,12 +59,14 @@ interface Props {
   canUndo: boolean;
   undoCount: number;
   botRunning: boolean;
+  muted: boolean;
 }
 
 interface Emits {
   (e: 'restart'): void;
   (e: 'undo'): void;
   (e: 'bot'): void;
+  (e: 'mute'): void;
 }
 
 const props = defineProps<Props>();
@@ -72,6 +82,10 @@ const onUndo = () => {
 
 const onBot = () => {
   emit('bot');
+};
+
+const onMute = () => {
+  emit('mute');
 };
 </script>
 
@@ -184,7 +198,36 @@ const onBot = () => {
 }
 
 .bot-btn:hover {
-  background-color: #238f8f;
+  background-color: #1f5595;
+}
+
+/* 声音开关：和自动演示同尺寸，静音时降为描边 */
+.mute-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 20px;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  min-width: 120px;
+  background-color: #2765ad;
+  color: #ffffff;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mute-btn:hover {
+  background-color: #1f5595;
+}
+
+.mute-btn.off {
+  background-color: #ffffff;
+  color: #5f7083;
+  box-shadow: inset 0 0 0 1px #dbe3ee;
+}
+
+.mute-btn.off:hover {
+  background-color: #f1f4f8;
 }
 
 .bot-btn.on {
