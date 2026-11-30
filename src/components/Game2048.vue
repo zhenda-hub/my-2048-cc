@@ -58,34 +58,6 @@
             <p>两个相同数字的方块相碰会合并成一个！</p>
           </div>
         </div>
-
-        <div class="mobile-controls" v-if="isMobile">
-          <div class="direction-buttons">
-            <button class="dir-btn up" @click="gameMove('up')">↑</button>
-            <div class="horizontal-buttons">
-              <button class="dir-btn left" @click="gameMove('left')">←</button>
-              <button class="dir-btn down" @click="gameMove('down')">↓</button>
-              <button class="dir-btn right" @click="gameMove('right')">→</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="game-info">
-        <div class="stats">
-          <div class="stat">
-            <span class="stat-label">空格数：</span>
-            <span class="stat-value">{{ emptyCellsCount }}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">上一步：</span>
-            <span class="stat-value">{{ lastMoveText }}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">状态：</span>
-            <span class="stat-value">{{ statusText }}</span>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -111,7 +83,6 @@ const {
   lastMove,
   lastGeneratedTile,
   gameStatus,
-  emptyCellsCount,
   highestTile,
   move: gameMove,
   restart,
@@ -147,11 +118,6 @@ watch(score, () => {
 });
 
 // Mobile detection
-const isMobile = ref(false);
-const checkIsMobile = () => {
-  isMobile.value = window.innerWidth <= 768;
-};
-
 // Game board ref for swipe detection
 const gameBoardRef = ref<HTMLElement | null>(null);
 
@@ -231,24 +197,13 @@ function toggleBot() {
     botTimer = setInterval(botLoop, 130);
   }
 }
-// 中文文案
-const statusText = computed(() => {
-  if (gameStatus.value === 'won') return '胜利';
-  if (gameStatus.value === 'lost') return '失败';
-  return '进行中';
-});
-
+// 中文文案（状态文字现在由结算浮层与顶栏分数表达）
 const DIRECTION_GLYPHS: Record<Direction, string> = {
   up: '↑',
   down: '↓',
   left: '←',
   right: '→',
 };
-
-const lastMoveText = computed(() => {
-  const dirNames: Record<Direction, string> = { up: '上', down: '下', left: '左', right: '右' };
-  return lastMove.value ? dirNames[lastMove.value] : '无';
-});
 
 // Initialize
 onMounted(() => {
@@ -262,8 +217,6 @@ onMounted(() => {
   window.addEventListener('keydown', kick);
 
   loadBestScore();
-  checkIsMobile();
-  window.addEventListener('resize', checkIsMobile);
 
   // Focus game area for keyboard input
   if (gameBoardRef.value) {
@@ -273,7 +226,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   music.stop();
-  window.removeEventListener('resize', checkIsMobile);
   if (botTimer) {
     clearInterval(botTimer);
     botTimer = null;
@@ -411,90 +363,12 @@ onUnmounted(() => {
   transform: scale(1.08);
 }
 
-.mobile-controls {
-  margin-top: 20px;
-  display: none;
-}
-
-.direction-buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.horizontal-buttons {
-  display: flex;
-  gap: 10px;
-}
-
-.dir-btn {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  border: none;
-  background-color: #8f7a66;
-  color: white;
-  font-size: 24px;
-  font-weight: bold;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.2s;
-  user-select: none;
-}
-
-.dir-btn:hover {
-  background-color: #7c6b5a;
-}
-
-.dir-btn.up {
-  order: -1;
-}
-
-.game-info {
-  margin-top: 20px;
-  padding: 15px;
-  background-color: #f0e8df;
-  border-radius: 6px;
-}
-
-.stats {
-  display: flex;
-  justify-content: space-around;
-  flex-wrap: wrap;
-  gap: 15px;
-}
-
-.stat {
-  text-align: center;
-}
-
-.stat-label {
-  display: block;
-  font-size: 12px;
-  font-weight: bold;
-  text-transform: uppercase;
-  opacity: 0.8;
-  margin-bottom: 5px;
-}
-
-.stat-value {
-  display: block;
-  font-size: 18px;
-  font-weight: bold;
-}
-
 /* Responsive design */
 @media (max-width: 768px) {
   .game-2048 {
     padding: 10px;
   }
 
-  .mobile-controls {
-    display: block;
-  }
 
   .game-status-message {
     position: fixed;
@@ -512,15 +386,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 480px) {
-  .dir-btn {
-    width: 50px;
-    height: 50px;
-    font-size: 20px;
-  }
 
-  .stats {
-    flex-direction: column;
-    gap: 10px;
-  }
 }
 </style>

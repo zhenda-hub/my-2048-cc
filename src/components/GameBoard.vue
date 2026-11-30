@@ -64,6 +64,9 @@ const handleTileClick = (row: number, col: number) => {
   border-radius: 6px;
   padding: 10px;
   position: relative;
+  /* 块级元素默认会被拉满容器，导致棋盘变成横向长条（右侧一条空褐色）；按内容收窄并居中 */
+  width: fit-content;
+  margin: 0 auto;
   touch-action: none; /* Prevent scrolling on mobile */
 }
 
