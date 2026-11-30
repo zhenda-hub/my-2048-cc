@@ -25,7 +25,7 @@
       :class="{ parkour: activeGame.fullscreen }"
     >
       <div class="game-bar">
-        <button class="back-btn" @click="currentGame = 'home'">← 返回游戏库</button>
+        <button class="back-btn" @click="goHome">← 返回游戏库</button>
         <span class="game-name">{{ activeGame.name }}</span>
       </div>
 
@@ -42,7 +42,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { GAMES, getGame } from '@/games/registry';
 import type { GameId } from '@/games/registry';
 
@@ -58,7 +58,30 @@ const iframeSrc = computed(() =>
 
 function open(id: GameId) {
   currentGame.value = id;
+  window.scrollTo(0, 0);
 }
+
+function goHome() {
+  currentGame.value = 'home';
+  window.scrollTo(0, 0);
+}
+
+// 手机上 100vh/100dvh 都可能与实际可视区不一致（地址栏伸缩、安全区）；用 JS 量真实高度兜底
+function syncViewportHeight() {
+  const h = window.visualViewport?.height ?? window.innerHeight;
+  document.documentElement.style.setProperty('--vh', h / 100 + 'px');
+}
+
+onMounted(() => {
+  syncViewportHeight();
+  window.addEventListener('resize', syncViewportHeight);
+  window.visualViewport?.addEventListener('resize', syncViewportHeight);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('resize', syncViewportHeight);
+  window.visualViewport?.removeEventListener('resize', syncViewportHeight);
+});
 </script>
 
 <style scoped>
@@ -142,19 +165,31 @@ function open(id: GameId) {
 }
 
 /* ---- 游戏视图 ---- */
+/* 100vh 在手机上含地址栏高度，会把内容顶出可视区；dvh 跟着可见区域变 */
 .game-view {
   min-height: 100vh;
+  min-height: 100dvh;
+  /* 兜底：JS 写入 --vh（真实可见高度/100），dvh 不生效的安卓/老 Safari 也能对齐 */
+  min-height: calc(var(--vh, 1vh) * 100);
+  /* 顶栏是 fixed，内容要让出它的高度（含刘海安全区） */
+  padding-top: calc(48px + env(safe-area-inset-top));
+  box-sizing: border-box;
 }
 
 .game-bar {
-  position: sticky;
+  /* 用 fixed 而不是 sticky：手机上地址栏伸缩会改变可视区，sticky 在真机上会被滚出屏幕 */
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 30;
   display: flex;
   align-items: center;
   gap: 14px;
   height: 48px;
   padding: 0 16px;
+  padding-top: env(safe-area-inset-top);
+  height: calc(48px + env(safe-area-inset-top));
   background: #0b0f1a;
   border-bottom: 1px solid rgba(94, 242, 255, 0.22);
 }
@@ -183,13 +218,18 @@ function open(id: GameId) {
 /* 跑酷全屏 */
 .game-view.parkour {
   height: 100vh;
+  height: 100dvh;
+  height: calc(var(--vh, 1vh) * 100);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  /* 固定顶栏占位：内容区从栏的下沿开始 */
+  padding-top: calc(48px + env(safe-area-inset-top));
+  box-sizing: border-box;
 }
 
 .game-view.parkour .game-bar {
-  position: static;
+  position: fixed;
   flex: 0 0 auto;
 }
 
