@@ -210,6 +210,7 @@
   .tierbar{display:flex;align-items:center;gap:10px;justify-content:center;width:var(--w,90vw);margin:6px auto 0;
     font-size:13px;font-weight:700;letter-spacing:.06em;color:#a8c6d8;font-variant-numeric:tabular-nums}
   .tierp{width:110px;height:4px;border-radius:2px;background:rgba(126,249,208,.16);overflow:hidden;flex:0 0 110px}
+  .tierbar.final .tierp{display:none}
   .tierp i{display:block;height:100%;width:0;border-radius:2px;background:var(--accent);transition:width .25s ease,background-color .25s ease}
   .hint{
     width:var(--w,90vw);margin:0 auto;flex:0 0 auto;
@@ -342,6 +343,7 @@
   const ov = $('ov'), ovTitle = $('ovTitle'), ovText = $('ovText'), ovBtn = $('ovBtn');
   const scoreEl = $('score'), bestEl = $('best');
   const tierNameEl = $('tierName'), tierLenEl = $('tierLen'), tierFillEl = $('tierFill');
+  const tierBarEl = tierNameEl.parentElement;
   const pauseBtn = $('pauseBtn');
 
   // 低配设备降级：像素比和发光都收敛，避免发烫掉帧
@@ -804,7 +806,6 @@
         life: 1, r: cell * (.08 + Math.random() * .16), hue: Math.floor(Math.random() * 360)
       });
     }
-    floats.push({ x: cx, y: cy - cell * 3, text: '不死之身', life: 2.2, big: true });
     tone(523, .18, 'triangle', .09, 1.02);
     tone(659, .18, 'triangle', .09, 1.02, .12);
     tone(784, .26, 'sine', .10, 1.0, .24);
@@ -887,8 +888,10 @@
     const ti = tierIndex(cells.length), TT = TIERS[ti], tNext = TIERS[ti + 1];
     let latest = '';
     for (const t of TIER_INFO) if (t.abil !== '—' && cells.length >= t.len) latest = t.abil;
-    tierNameEl.textContent = 'LV.' + (ti + 1) + ' ' + TT.name + (latest ? ' · ' + latest : '');
-    tierLenEl.textContent = cells.length + ' 节';
+    const isFinal = ti === TIERS.length - 1;
+    tierNameEl.textContent = isFinal ? 'LV.' + (ti + 1) + ' ' + TT.name + ' · 最终形态' : 'LV.' + (ti + 1) + ' ' + TT.name + (latest ? ' · ' + latest : '');
+    tierLenEl.textContent = isFinal ? '已满级' : cells.length + ' 节';
+    tierBarEl.classList.toggle('final', isFinal);
     const tFrom = TT.len, tTo = tNext ? tNext.len : COLS * ROWS;
     const tPct = Math.max(0, Math.min(1, (cells.length - tFrom) / Math.max(1, tTo - tFrom)));
       tierFillEl.style.width = (tPct * 100).toFixed(1) + '%';
@@ -938,7 +941,7 @@
     if (score > best) { best = score; localStorage.setItem('neon-snake-best', best); }
     hud();
     const filled = freeCellCount() <= 0;                // 吞噬完成：整块盘面都被占满（不再有倒计时）
-    if (filled && !celebratedWin) { celebratedWin = true; celebrate('吞 噬 一 空', '整块盘面都是你 · ' + cells.length + ' 节'); }
+    if (filled && !celebratedWin) { celebratedWin = true; floats.length = 0; celebrate('吞 噬 一 空', '整块盘面都是你 · ' + cells.length + ' 节'); }
     ovTitle.textContent = filled ? '跑满了！' : '撞车了';
     ovText.innerHTML = filled
       ? `整张地图全是蛇 <span class="big">${cells.length}/${COLS * ROWS}</span><br>得分 ${score}`
@@ -1369,34 +1372,49 @@
     if (e.code === 'KeyM') toggleMute();
   });
 
-  // touch / drag
-  let sx = 0, sy = 0, tracking = false, activeId = null;
+  // touch / drag + 点按转向
+  // 全部挂在 canvas 上（不再用 window + activeId 对账，那种写法在真机上容易丢事件）
+  let sx = 0, sy = 0, tracking = false, dragged = false;
+
+  /** 相对转向：ccw=true 左转（逆时针），否则右转（顺时针） */
+  function turnRelative(ccw) {
+    if (mode !== 'play') return;
+    const nx = ccw ? dir.y : -dir.y;
+    const ny = ccw ? -dir.x : dir.x;
+    pushDir(nx, ny);
+  }
+
   cv.addEventListener('pointerdown', e => {
-    // 只认第一根手指；鼠标只认左键
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (tracking) return;
-    activeId = e.pointerId;
-    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 不支持就算了 */ }
-    tracking = true; sx = e.clientX; sy = e.clientY;
+    tracking = true; dragged = false;
+    sx = e.clientX; sy = e.clientY;
     if (mode === 'ready') { start(); return; }
     if (mode === 'over') { restart(); return; }
     if (mode === 'paused') { resume(); return; }
   });
+
   cv.addEventListener('pointermove', e => {
-    if (!tracking || e.pointerId !== activeId || mode !== 'play') return;
+    if (!tracking || mode !== 'play') return;
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    const th = Math.max(14, cell * 2);   // 随棋盘缩放，约边长的 8%
+    // 阈值约一格（原来两格 ≈30px，划起来迟钝）
+    const th = Math.max(10, cell * 0.9);
     if (Math.abs(dx) < th && Math.abs(dy) < th) return;
+    dragged = true;
     if (Math.abs(dx) > Math.abs(dy)) pushDir(dx > 0 ? 1 : -1, 0);
     else pushDir(0, dy > 0 ? 1 : -1);
-    sx = e.clientX; sy = e.clientY;   // 连续滑动连续转向
+    sx = e.clientX; sy = e.clientY;
   });
-  const endPointer = e => {
-    if (e && activeId !== null && e.pointerId !== activeId) return;
-    tracking = false; activeId = null;
+
+  const endTouch = e => {
+    if (e && e.type === 'pointerup' && tracking && !dragged && mode === 'play') {
+      const r = cv.getBoundingClientRect();
+      turnRelative(e.clientX < r.left + r.width / 2);   // 点左半左转 / 右半右转
+    }
+    tracking = false; dragged = false;
   };
-  addEventListener('pointerup', endPointer);
-  addEventListener('pointercancel', endPointer);
+  cv.addEventListener('pointerup', endTouch);
+  cv.addEventListener('pointercancel', endTouch);
+  addEventListener('blur', () => { tracking = false; dragged = false; });
 
   pauseBtn.addEventListener('click', () => { mode === 'paused' ? resume() : pause(); });
 
