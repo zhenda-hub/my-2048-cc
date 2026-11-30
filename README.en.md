@@ -2,7 +2,7 @@
 
 # Starchart & Dust — Game Library
 
-A small browser game library. Every game ships with a **bot that plays it for you** — press nothing, just watch it clear the game.
+A small browser game library. 2048 and Neon Runner ship with a **bot that plays them for you** — press nothing, just watch it clear the game.
 
 Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 
@@ -12,6 +12,7 @@ Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 |---|---|---|
 | **2048** | 4×4 tile merging; arrow keys / swipe / on-screen pad | expectimax search, **26 ms per move**, **~1000 moves to 2048** measured, best run reached **16384** |
 | **Neon Runner 3D** | Endless three-lane runner: jump / double jump / slide / collect coins | decides **every 12 ms**: picks the empty lane, jumps low blocks, slides under bars |
+| **Snake** | Neon snake, arrow keys / swipe (pointer gestures, continuous turning) | — (no bot yet) |
 
 Hit **🤖** in a game's top bar to hand over to the bot; hit it again (🛑) to take back control. The 2048 bot does not stop at 2048 — it keeps going for 4096 / 8192 / 16384.
 
@@ -99,7 +100,8 @@ src/
 └── styles/global.css         # Global reset and utilities
 
 public/games/
-└── neon-runner.html          # Neon Runner 3D: self-contained single file (Three.js), embedded via iframe
+├── neon-runner.html          # Neon Runner 3D: self-contained single file (Three.js), embedded via iframe
+└── snake.html                # Snake: self-contained single file (Canvas 2D + WebAudio), zero external deps
 
 docs/
 ├── 2048-bot.md               # Bot algorithm and parameters (Chinese)

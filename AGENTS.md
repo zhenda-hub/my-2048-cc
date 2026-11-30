@@ -13,6 +13,7 @@
 | 库壳（首页 / 游戏切换） | `src/App.vue` + `src/games/registry.ts` | Vue | 无 |
 | 2048 | `src/components/Game2048.vue` + `composables/` + `utils/` | Vue 组件，逻辑纯函数化 | **78 用例** |
 | 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(CDN)，iframe 嵌入 | 无 |
+| 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，iframe 嵌入 | 无 |
 
 ## 硬约束（改代码前先读）
 
@@ -87,6 +88,7 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 | 首页改布局风格 | **不做** | 用户明确说过原来的霓虹卡片式更好，别再重构 |
 | 给 2048 加滑动动画 / reduced-motion | 没做，可选 | 现在只有「新块出现」「合并弹出」两段动画；要做两件一起做 |
 | 把 2048 挪进 `src/games/2048/` | 缓 | 游戏数到 5 个以上再说 |
+| 给贪吃蛇写机器人 | 待办（可选） | 现在它没有机器人，README 已如实标注。要做就走 BFS 追食物 + 安全格检查，约 60–100 行 |
 
 ## 环境坑（本仓库踩过的）
 
