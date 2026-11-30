@@ -363,7 +363,9 @@
   let lastRain = 0;      // 上次刷食物的时间点
   let stuckTicks = 0;    // 龙级连续撞不出路的 tick 数（超阈值自动蜕皮腾空间）
   let dragonForm = false; // 一旦变龙就永久保持（否则龙蜕皮缩短后会掉出等级、立刻死亡）
-  let devoured = false;   // 龙级"吞噬完成"（满屏或计时到）
+  let devoured = false;   // 兼容保留（已不再使用倒计时）
+  let finaleOn = false;   // 成龙终局：蛇定格，全身吞噬铺满屏幕
+  let finaleAcc = 0;      // 终局铺实的节拍累加
   let deathReason = "";   // 调试用：最后一次死亡原因
   let lastFxAt = 0;       // 上次"撞击/穿身"反馈的时间（节流用，避免长蛇重叠时音效刷屏）
   const headHist = [];    // 最近几次蛇头位置，用来检测来回振荡
@@ -487,6 +489,84 @@
   }
 
   /** 补足食物数量；已被身体压住的自动清掉（那就是被吃掉了） */
+  /** 成龙终局：蛇停下，身体开始向四周吞噬，直到铺满 */
+  function startFinale() {
+    if (finaleOn) return;
+    finaleOn = true;
+    finaleAcc = 0;
+    for (const c of cells) fleshAdd(c.x, c.y);   // 全身先算作已铺（只算合法格）
+    flash = Math.max(flash, .8);
+    shake = Math.max(shake, .6);
+    tone(196, .5, 'sine', .08, 1.0);
+    tone(294, .6, 'triangle', .06, 1.0, .12);
+    if (!celebrated) celebrate();          // 变身庆祝（不死之身）
+  }
+
+  /** 从已铺区的边缘一次铺 n 格（终局用，视觉上是"整块身体向外长"）
+   *  注意：必须遍历所有已铺格收集"边缘"，随机采样会一直抽到内部格子，一格也铺不出去 */
+  function paintFrontier(n) {
+    const dirs = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+    const edge = [];
+    for (const k of flesh) {
+      const [x, y] = k.split(',').map(Number);
+      for (const d of dirs) {
+        const nx = x + d.x, ny = y + d.y;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const nk = nx + ',' + ny;
+        if (!flesh.has(nk)) edge.push(nk);
+      }
+      if (edge.length > 400) break;
+    }
+    let painted = 0;
+    for (const nk of edge) {
+      if (painted >= n) break;
+      if (flesh.has(nk)) continue;
+      flesh.add(nk);
+      painted++;
+    }
+    return painted;
+  }
+  function fleshAdd(x, y) {
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return;
+    flesh.add(x + "," + y);
+  }
+
+  /** 龙级铺实：优先在蛇头周围扩散，头被围住时从已铺区的边缘继续长 */
+  function spreadFlesh(head) {
+    const dirs = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+    flesh.add(head.x + ',' + head.y);
+
+    const bodySet = new Set(cells.map(c => c.x + ',' + c.y));
+    const canPaint = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS && !flesh.has(x + ',' + y);
+
+    // 1) 蛇头周围
+    let painted = 0;
+    for (const d of dirs) {
+      if (painted >= 2) break;
+      const nx = head.x + d.x, ny = head.y + d.y;
+      if (!canPaint(nx, ny)) continue;
+      flesh.add(nx + ',' + ny); painted++;
+    }
+    if (painted >= 2) return;
+
+    // 2) 头被墙/身体堵住 → 从已铺区的边缘继续扩散（保证"卡住"也能填满）
+    const edge = [];
+    for (const k of flesh) {
+      const [x, y] = k.split(',').map(Number);
+      for (const d of dirs) {
+        const nx = x + d.x, ny = y + d.y;
+        if (canPaint(nx, ny)) edge.push({ x: nx, y: ny });
+      }
+      if (edge.length > 40) break;
+    }
+    for (let i = 0; i < edge.length && painted < 2; i++) {
+      const p = edge[(Math.random() * edge.length) | 0];
+      if (!canPaint(p.x, p.y)) continue;
+      flesh.add(p.x + ',' + p.y); painted++;
+    }
+    void bodySet;
+  }
+
   /** 身体 + 已铺实区 一起算作"占据"（龙的填充会写进 flesh） */
   function filledSet() {
     const s = new Set(flesh);
@@ -496,7 +576,7 @@
   function occupiedCount() { return filledSet().size; }
 
   /** 还剩几个空格（穿身会让 cells 有重叠，必须按不同格子算） */
-  function freeCellCount() { return COLS * ROWS - occupiedCount(); }
+  function freeCellCount() { return Math.max(0, COLS * ROWS - occupiedCount()); }
 
   /** 蛇头当前能走到的空格（BFS，尾巴视为可通行） */
   function reachableFromHead() {
@@ -619,7 +699,7 @@
     tickMs = 150; acc = 0; p = 0; shake = 0; flash = 0;
     particles.length = 0; floats.length = 0; ripples.length = 0; celebrated = false;
     shieldCharges = 0; sinceShield = 0; eatenTotal = 0;
-    dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0; flesh.clear(); deathReason = "";
+    dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0; flesh.clear(); deathReason = ""; finaleOn = false; finaleAcc = 0;
     refillFoods();
     hud();
   }
@@ -765,6 +845,7 @@
 
     // 不死时：撞了就自动换向，否则会卡在同一个方向反复撞（永久不动）
     if (immortal) {
+      spreadFlesh(cells[0]);   // 卡住时也要继续铺实，别停
       stuckTicks++;
       // 连撞 20 tick 说明被自己彻底围死：自动蜕皮（缩尾 5 节）把空间腾出来
       if (stuckTicks >= 20 && cells.length > 12) {
@@ -780,12 +861,21 @@
       const occ = new Set(cells.map(c => c.x + ',' + c.y));
       const head = cells[0];
       const cands = [{ x: -dir.y, y: dir.x }, { x: dir.y, y: -dir.x }, { x: -dir.x, y: -dir.y }];
+      let turned = false;
       for (const c of cands) {
         const nx = head.x + c.x, ny = head.y + c.y;
         if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
         if (occ.has(nx + ',' + ny)) continue;
-        dir = c; dirQueue = [];
+        dir = c; dirQueue = []; turned = true;
         break;
+      }
+      if (!turned) {
+        // 四面全是身体（龙级常见）：直接挑一个不出界的方向穿过去
+        for (const c of cands) {
+          const nx = head.x + c.x, ny = head.y + c.y;
+          if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+          dir = c; dirQueue = []; break;
+        }
       }
     }
   }
@@ -847,7 +937,7 @@
     tone(150, .6, 'triangle', .07, .4, .08);
     if (score > best) { best = score; localStorage.setItem('neon-snake-best', best); }
     hud();
-    const filled = devoured || freeCellCount() <= 2;    // 吞噬完成：计时到 或 只剩 ≤2 格
+    const filled = freeCellCount() <= 0;                // 吞噬完成：整块盘面都被占满（不再有倒计时）
     if (filled && !celebratedWin) { celebratedWin = true; celebrate('吞 噬 一 空', '整块盘面都是你 · ' + cells.length + ' 节'); }
     ovTitle.textContent = filled ? '跑满了！' : '撞车了';
     ovText.innerHTML = filled
@@ -1102,9 +1192,12 @@
 
 
   function step() {
+    // 成龙终局：蛇定格，不再走子（铺由 frame() 里的扩张节拍推进）
+    if (finaleOn) return;
     // 满屏：整块盘面都是蛇 → 直接结算（触发「吞噬一空」）
-    if (freeCellCount() <= 2) { gameOver(); return; }
+    if (freeCellCount() <= 0) { gameOver(); return; }   // 必须真的铺满（无倒计时、无提前结算）
     const A = tierAbility(cells.length);
+    if (A.immortal && !dragonForm) { dragonForm = true; startFinale(); return; }
     if (botOn) {
       dirQueue = [];
       const d = botHuman ? humanChooseDir(cells, foods, dir, A.immortal) : botChooseDir(cells, foods, A.immortal);
@@ -1165,19 +1258,7 @@
     cells.unshift(head);
 
     // 龙级：身体所在处 + 周围 1 格随机"铺实"，让盘面被一格一格填满
-    if (A.immortal) {
-      flesh.add(head.x + ',' + head.y);
-      let spread = 2;
-      for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
-        if (spread <= 0) break;
-        const nx = head.x + d.x, ny = head.y + d.y;
-        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
-        const k = nx + ',' + ny;
-        if (flesh.has(k)) continue;
-        if (cells.some(c => c.x === nx && c.y === ny)) continue;
-        if (Math.random() < 0.6) { flesh.add(k); spread--; }
-      }
-    }
+    if (A.immortal) spreadFlesh(head);
 
     if (grows) {
       for (let i = 0; i < eaten.length; i++) {
@@ -1725,11 +1806,18 @@
       if (dashT > 0) dashT = Math.max(0, dashT - dt / 1000);
       const slowMul = (slowT > 0 ? 1.9 : 1) * (dashT > 0 ? 1 / 1.6 : 1);
       // L9 食物雨：dragonT 每 2 秒让目标食物数 +1，最多 16 颗
+      if (finaleOn) {
+        finaleAcc += dt;
+        while (finaleAcc >= 50) {
+          finaleAcc -= 50;
+          paintFrontier(8);
+          if (freeCellCount() <= 0) { finaleOn = false; gameOver(); return; }
+        }
+      }
       if (tierAbility(cells.length).immortal) {
         dragonT += dt / 1000;
         if (dragonT - lastRain > 0.5) { lastRain = dragonT; refillFoods(); }
-        // 吞噬计时：龙级 60 秒的狂欢后自动收尾（机器人/玩家都不一定能把最后几格填死）
-        if (dragonT >= 60 && mode === 'play') { devoured = true; gameOver(); }
+
       }
       const dtick = (botOn ? Math.min(tickMs, botHuman ? 45 : 12) : tickMs) * slowMul;
       while (acc >= dtick && mode === 'play') { acc -= dtick; step(); }
