@@ -1,7 +1,7 @@
 import type { Component } from 'vue';
 import Game2048 from '@/components/Game2048.vue';
 
-export type GameId = '2048' | 'neon-runner';
+export type GameId = '2048' | 'neon-runner' | 'snake';
 
 export interface GameEntry {
   id: GameId;
@@ -38,6 +38,15 @@ export const GAMES: GameEntry[] = [
     icon: '🏃',
     kind: 'iframe',
     entry: 'games/neon-runner.html',
+    fullscreen: true,
+  },
+  {
+    id: 'snake',
+    name: '贪吃蛇',
+    desc: '霓虹贪吃蛇 · 方向键或滑屏',
+    icon: '🐍',
+    kind: 'iframe',
+    entry: 'games/snake.html',
     fullscreen: true,
   },
 ];
