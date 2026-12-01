@@ -51,6 +51,7 @@
   .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
   .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.18em;color:var(--ink-soft);opacity:.8;white-space:nowrap;margin-bottom:calc(var(--s) * 0.1)}
   /* 数字槽位：等宽数字下 5ch = 5 位数宽，位数变化时不再把邻居挤走；超 5 位按档缩字（不丢精度） */
+  .tb-k{white-space:nowrap}
   .tb-v{font-size:var(--num);font-weight:700;line-height:1.05;white-space:nowrap;letter-spacing:.01em;font-variant-numeric:tabular-nums}
   /* 不预留固定槽（窄屏上 5ch 就会撑爆段宽），只按位数缩字；tabular-nums 保证字号相同时字宽不抖 */
   .tb-v b{display:inline-block;text-align:right}
@@ -187,7 +188,7 @@
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec">
-      <div class="tb-k">速 度 · 里/日</div>
+      <div class="tb-k">里 / 日</div>
       <div class="tb-v"><b id="spdNum">68</b></div>
       <div id="spdbar"><div id="spdfill"></div><div id="spdpeak"></div></div>
     </div>
