@@ -36,6 +36,23 @@
   #hud.on{opacity:1}
   .halo{text-shadow:0 0 10px rgba(239,230,208,.95),0 0 22px rgba(239,230,208,.55),0 1px 0 rgba(255,255,255,.5)}
 
+  /* ---------- 手机端操作按钮（静音 / 暂停） ---------- */
+  #ctl{position:absolute;right:calc(var(--s) * 1.1);bottom:calc(var(--s) * 1.3 + env(safe-area-inset-bottom, 0px));
+    z-index:14;display:flex;flex-direction:column;gap:calc(var(--s) * 0.7);pointer-events:auto}
+  #hud:not(.on) #ctl{pointer-events:none;opacity:0}
+  .ctl-btn{width:calc(var(--fs) * 2.5);height:calc(var(--fs) * 2.5);min-width:44px;min-height:44px;
+    padding:0;border-radius:50%;border:1px solid rgba(36,29,22,.26);background:rgba(239,230,208,.86);
+    color:var(--ink);font-size:calc(var(--fs) * 1.15);line-height:1;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 8px rgba(30,20,10,.14);touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  .ctl-btn:active{transform:scale(.94);background:rgba(239,230,208,.98)}
+
+  /* ---------- 暂停遮罩 ---------- */
+  #pauseMask{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;
+    gap:calc(var(--s) * 1.2);background:rgba(15,12,9,.55);color:var(--paper);backdrop-filter:blur(2px)}
+  #pauseMask.on{display:flex}
+  #pauseMask .pm-t{font-family:var(--kai);font-size:calc(var(--fs) * 2.6);letter-spacing:.3em}
+  #pauseMask .pm-s{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.2em;opacity:.8}
+
   /* ---------- 顶部 HUD 条 ---------- */
   #topbar{position:absolute;left:0;right:0;top:0;z-index:12;
     display:flex;align-items:flex-start;
@@ -206,7 +223,13 @@
       <div class="combo" id="combo">连避 ×1</div>
     </div>
   </div>
+  <div id="ctl">
+    <button class="ctl-btn" id="muteBtn" aria-label="静音">🔊</button>
+    <button class="ctl-btn" id="pauseBtn" aria-label="暂停">⏸</button>
+  </div>
 </div>
+
+<div id="pauseMask"><div class="pm-t">已 暂 停</div><div class="pm-s">点 ⏸ 继续</div></div>
 
 <div id="flash"></div>
 <div id="notice">

@@ -76,13 +76,13 @@ function rollPick() {
 
 /* ---------------- 状态 ---------------- */
 const S = {
-  running: false, over: false, t: 0,
-  li: 0, pace: 1, sprint: false,
+  running: false, over: false, paused: false, t: 0,
+  li: 0, pace: 1,
   lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0, slideBuffer: 0,
   streak: 0, stars: 0, morale: MAX_MORALE, maxSpeed: 0, dodged: 0, shoeT: 0, tierGot: [0, 0], foodLi: -1e9,
   mileIdx: 0, best: 0,
 };
-const KEY = { left: false, right: false, jump: false, down: false, sprint: false };
+const KEY = { left: false, right: false, jump: false, down: false };
 const Q = new URLSearchParams(location.search);
 const CAM_Z = parseFloat(Q.get('cam')) || 8.9;   // 基准机位距离（?cam=5 拉近看模型，调试）
 let camDist = CAM_Z, camFov = 57, camLookZ = -30;  // 由 fitCamera() 按屏幕比例算
@@ -1002,21 +1002,15 @@ function setSlide(v) {
 
 addEventListener('keydown', (e) => {
   const k = e.key;
-  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Shift'].includes(k)) e.preventDefault();
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(k)) e.preventDefault();
   if (!S.running && (k === ' ' || k === 'Enter')) { startGame(); return; }
   if (k === 'ArrowLeft' || k === 'a' || k === 'A') goLane(-1);
   else if (k === 'ArrowRight' || k === 'd' || k === 'D') goLane(1);
   else if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ') jump();
   else if (k === 'ArrowDown' || k === 's' || k === 'S') setSlide(true);
-  else if (k === 'Shift') KEY.sprint = true;
-  else if (k === 'm' || k === 'M') { KEY.mute = !KEY.mute; Audio_.mute(KEY.mute); showTip(KEY.mute ? '静音' : '音效开', 1.1); }
-  else if (k === 'p' || k === 'P') {
-    S.paused = !S.paused;
-    if (S.paused) Audio_.bgmStop(0.3); else if (S.running) Audio_.bgmStart();
-    showTip(S.paused ? '暂停' : '继续', 1.2);
-  }
+  else if (k === 'm' || k === 'M') toggleMute();
+  else if (k === 'p' || k === 'P') togglePause();
 });
-addEventListener('keyup', (e) => { if (e.key === 'Shift') KEY.sprint = false; });
 
 let touch = null;
 addEventListener('touchstart', (e) => {
@@ -1284,6 +1278,28 @@ function hit() {
   if (S.morale <= 0) endGame();
 }
 
+/* ---------- 静音 / 暂停（键盘 M/P 与手机按钮共用） ---------- */
+const muteBtn = $('muteBtn'), pauseBtn = $('pauseBtn'), pauseMask = $('pauseMask');
+function syncCtl() {
+  if (muteBtn) muteBtn.textContent = KEY.mute ? '🔇' : '🔊';
+  if (pauseBtn) pauseBtn.textContent = S.paused ? '▶' : '⏸';
+  if (pauseMask) pauseMask.classList.toggle('on', !!S.paused);
+}
+function toggleMute() {
+  KEY.mute = !KEY.mute; Audio_.mute(KEY.mute);
+  showTip(KEY.mute ? '静音' : '音效开', 1.1); syncCtl();
+}
+function togglePause() {
+  if (!S.running || S.over) return;             // 没开局 / 已结算时不响应
+  S.paused = !S.paused;
+  if (S.paused) Audio_.bgmStop(0.3); else Audio_.bgmStart();
+  showTip(S.paused ? '暂停' : '继续', 1.2); syncCtl();
+}
+if (muteBtn) muteBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
+if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
+if (pauseMask) pauseMask.addEventListener('click', togglePause);
+syncCtl();
+
 function updateHud(dt) {
   setNum(hud.distNum, fmt(S.li));
   hud.distBar.style.width = Math.min(100, S.li / LI_TOTAL * 100) + '%';
@@ -1311,13 +1327,12 @@ function update(dt) {
   if (!S.running) { /* 待机也转动场景 */ }
 
   // —— 速度与进度 ——
-  // 速度 = 基础 1 + 征程渐进 + 连避奖励 + 急行军 + 道具
+  // 速度 = 基础 1 + 征程渐进 + 连避奖励 + 道具
   // 旧版连避 5 次就给 +1.5，十几秒冲到顶速；现在改成三个慢变量叠加
   const progRamp = 0.70 * Math.pow(S.li / LI_TOTAL, 0.8);        // 越往后越能跑，全程最多 +0.70
   const streakBonus = Math.min(S.streak, 8) * 0.10;              // 连避最多 +0.8（需连续 8 次）
-  const wantSprint = KEY.sprint && S.running;
   const buff = S.shoeT > 0 ? 0.4 : 0;                                // 中级增益
-  let target = 1 + progRamp + streakBonus + (wantSprint ? 1.03 : 0) + buff;
+  let target = 1 + progRamp + streakBonus + buff;
   target = Math.min(target, SPEED_MAX / 68);
   if (S.running) {
     S.pace += (target - S.pace) * Math.min(1, dt * 1.1);         // 加速更黏，像火车起步
