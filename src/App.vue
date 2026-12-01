@@ -4,6 +4,14 @@
     <div v-if="currentGame === 'home'" class="home">
       <h1 class="lib-title">星图与尘埃的游戏库</h1>
       <p class="lib-sub">Starchart &amp; Dust Game Library</p>
+      <a
+        class="repo-link"
+        :href="REPO_URL"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        GitHub · zhenda-hub/my-2048-cc ↗
+      </a>
       <div class="game-grid">
         <button
           v-for="game in GAMES"
@@ -48,6 +56,7 @@ import type { GameId } from '@/games/registry';
 
 /** 'home' = 游戏库列表；其余为注册表里的游戏 id */
 const currentGame = ref<GameId | 'home'>('home');
+const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
 const activeGame = computed(() => (currentGame.value === 'home' ? undefined : getGame(currentGame.value)));
 
@@ -91,6 +100,7 @@ onUnmounted(() => {
 
 /* ---- 首页 ---- */
 .home {
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -145,6 +155,30 @@ onUnmounted(() => {
   border-color: #00e5ff;
   box-shadow: 0 14px 34px rgba(0, 229, 255, 0.25);
 }
+
+/* 首页标题下方：仓库地址 */
+.repo-link {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 242, 255, 0.28);
+  background: rgba(11, 15, 26, 0.6);
+  color: #9feaff;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.repo-link:hover {
+  color: #fff;
+  border-color: #00e5ff;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.3);
+}
+
 
 .card-icon {
   font-size: 50px;
