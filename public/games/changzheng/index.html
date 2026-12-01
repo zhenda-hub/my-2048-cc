@@ -187,6 +187,21 @@
     .tiny{display:none}
   }
 
+  /* 结算页：矮屏/窄屏必须一屏装下。装饰框是 position:fixed 的，内容一旦超屏就会滚动，
+     文字会穿过框线 —— 所以这里把报表行、判词、标题一起收紧，而不是靠滚动。 */
+  @media (max-width: 480px), (max-height: 780px){
+    #over h2{font-size:calc(var(--fs) * 1.85);letter-spacing:.14em}
+    #over .title-star{width:calc(var(--fs) * 1.4);height:calc(var(--fs) * 1.4);margin-bottom:calc(var(--fs) * 0.15)}
+    #over .sub{font-size:calc(var(--fs) * 0.82)}
+    .report{margin-top:calc(var(--fs) * 0.45)}
+    .row{padding:calc(var(--fs) * 0.2) calc(var(--s) * 0.3);font-size:calc(var(--fs) * 0.88)}
+    .row b{font-size:calc(var(--fs) * 1.1);margin-left:calc(var(--fs) * 0.7)}
+    .row b.hl{font-size:calc(var(--fs) * 1.22)}
+    .verdict{font-size:calc(var(--fs) * 0.86);line-height:1.55;margin-top:calc(var(--fs) * 0.5)}
+    #over .btn{margin-top:calc(var(--fs) * 0.6)}
+    #over .sign{margin-top:calc(var(--fs) * 0.35);font-size:calc(var(--fs) * 0.78)}
+  }
+
   /* 窄屏/矮屏：开始页要塞进一屏（内容 924 > 视口 703 时，装饰框 inset:14px 是固定在视口上的，
      内容会从框线下方穿出去）。这里把标题与三块长文案一起收紧，实测可压到 690 以内。 */
   @media (max-width: 480px), (max-height: 780px){
