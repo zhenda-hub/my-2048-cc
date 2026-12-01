@@ -961,13 +961,11 @@ function setNum(el, txt) {
 const hud = {
   distNum: $('distNum'), distBar: $('distBar'),
   starNum: $('starNum'), combo: $('combo'), spdNum: $('spdNum'),
-  spdfill: $('spdfill'), morale: $('morale'),
+  spdfill: $('spdfill'),
   buff: $('buff'), buffName: $('buffName'), buffTime: $('buffTime'),
   flash: $('flash'), tip: $('tip'),
 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-hud.morale.innerHTML = '<span class="morale-k">命</span>';
-for (let i = 0; i < MAX_MORALE; i++) hud.morale.appendChild(document.createElement('i'));
 
 // 里程碑不弹卡片（会挡跑道），只在顶部通知区走一行
 function showMile(M, idx) {
@@ -1306,7 +1304,6 @@ function updateHud(dt) {
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
   if (on) hud.combo.textContent = `连避 ×${S.streak}`;
-  [...hud.morale.querySelectorAll('i')].forEach((el, i) => el.classList.toggle('off', i >= S.morale));
 }
 
 function update(dt) {

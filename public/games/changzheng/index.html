@@ -59,32 +59,6 @@
   .tb-v b[data-len="6"]{font-size:.65em}
   .tb-v b[data-len="7"]{font-size:.55em}
   /* 体力段改成紧凑的「命」列：只占内容宽，把空间让给行程/速度 */
-  .tb-compact{flex:0 0 auto;padding:0 calc(var(--s) * 0.9)}
-  .tb-v em{font-style:normal;font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.04em;font-weight:400;opacity:.62;margin-left:calc(var(--s) * 0.5)}
-  .d-total{display:none}
-  .bar{height:calc(var(--fs) * 0.33);width:100%;background:rgba(36,29,22,.26);border-radius:2px;overflow:hidden;
-    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
-  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red-2));transition:width .25s}
-  #spdbar{position:relative;height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;
-    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
-  #spdfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;
-    background:linear-gradient(90deg,#8e7a4a,#b8892f 55%,var(--red-2));transition:width .12s linear}
-  #spdfill.buff{background:linear-gradient(90deg,#c9a961,#ffd25a 60%,#fff0b8)}
-  #spdpeak{position:absolute;top:calc(var(--fs) * -0.14);bottom:calc(var(--fs) * -0.14);right:-1px;width:calc(var(--fs) * 0.1);background:var(--ink);opacity:.5}
-  #spdbar{position:relative;height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;/* 体力条已删 */
-    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
-  #stamfill{height:100%;width:100%;background:linear-gradient(90deg,#7d8a63,#a8a04f);transition:width .1s}
-  .stars{font-size:calc(var(--fs) * 1.2);font-weight:700;display:flex;align-items:center;gap:calc(var(--fs) * 0.35);justify-content:flex-end;
-    background:rgba(246,239,220,.72);border:1px solid rgba(36,29,22,.26);padding:calc(var(--fs) * 0.1) calc(var(--fs) * 0.5);border-radius:2px;line-height:1.2}
-  .stars .five{width:calc(var(--fs) * 1.1);height:calc(var(--fs) * 1.1);flex:none;background:var(--red-2);
-    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
-  .combo{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.12em;color:var(--red);height:calc(var(--fs) * 1.15);opacity:0;transition:opacity .3s}
-  .combo.on{opacity:1}
-  .morale{display:flex;gap:calc(var(--fs) * 0.25);justify-content:flex-start;align-items:center}
-  .morale-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.1em;color:var(--ink-soft);opacity:.8;margin-right:calc(var(--s) * 0.1)}
-  .morale i{width:calc(var(--fs) * 0.95);height:calc(var(--fs) * 0.95);flex:none;background:var(--red-2);opacity:.95;
-    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);transition:.3s}
-  .morale i.off{background:rgba(36,29,22,.22);opacity:.5}
 
   /* ---------- 屏幕 ---------- */
   .screen{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
@@ -216,10 +190,6 @@
       <div class="tb-k">速 度 · 里/日</div>
       <div class="tb-v"><b id="spdNum">68</b></div>
       <div id="spdbar"><div id="spdfill"></div><div id="spdpeak"></div></div>
-    </div>
-    <div class="tb-sep"></div>
-    <div class="tb-sec tb-compact">
-      <div class="morale" id="morale"><span class="morale-k">命</span><i></i><i></i></div>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec tb-w2">
