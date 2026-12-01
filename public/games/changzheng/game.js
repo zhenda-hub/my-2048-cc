@@ -1149,7 +1149,7 @@ function spawnPicks(atD) {
     const type = type0;
     const slot = getPickMesh(type);
     if (!slot) return;
-    slot.active = true; slot.tested = false; slot.d = d; slot.lane = lane;
+    slot.active = true; slot.tested = false; slot.pulled = false; slot.d = d; slot.lane = lane;
     slot.baseY = arc ? 1.0 + Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 1.9 : 1.25;
     slot.mesh.visible = true;
     slot.mesh.position.set(LANES[lane] + curveAt(travel, d), slot.baseY, -d);
@@ -1603,12 +1603,31 @@ function update(dt) {
     p.d -= worldSpeed * dt;
     if (p.d < -14) { p.active = false; p.mesh.visible = false; p.tested = false; continue; }
     const cx = LANES[p.lane] + curveAt(travel, p.d);
-    p.mesh.position.set(cx, p.baseY + Math.sin(S.t * 3 + p.d) * 0.12, -p.d);
+    const bobY = p.baseY + Math.sin(S.t * 3 + p.d) * 0.12;
+    // 军号：进入范围就锁定，改成"往玩家身上飞"，不再每帧重置回车道
+    if (S.hornT > 0 && S.running && !p.pulled) {
+      const mdx = cx - S.xRoad, mdy = bobY - (S.y + 0.9);
+      if (Math.abs(mdx) < 5.5 && Math.abs(mdy) < 5.5 && p.d < 16 && p.d > -1) {
+        p.pulled = true; p.backLane = p.lane; p.backY = p.baseY;
+      }
+    }
+    if (p.pulled && S.hornT > 0) {
+      const k = Math.min(1, dt * 7);
+      p.mesh.position.x += (S.xRoad - p.mesh.position.x) * k;
+      p.mesh.position.y += ((S.y + 0.9) - p.mesh.position.y) * k;
+      p.mesh.position.z = -p.d;
+      p.d -= (12 + Math.max(0, 16 - p.d) * 1.5) * dt;
+    } else {
+      p.pulled = false;
+      p.mesh.position.set(cx, bobY, -p.d);
+    }
     p.mesh.rotation.y += dt * 2.4;
     if (p.mesh.userData.spin) p.mesh.userData.spin.rotation.z += dt * 3.2;
     if (S.running && p.d < 1.8 && p.d > -1.8) {
-      const grab = S.hornT > 0;   // 军号：吸附范围 ×3（只放大拾取，不改碰撞）
-      const near = Math.abs(S.xRoad - LANES[p.lane]) < (grab ? 3.6 : 1.3) && Math.abs((S.y + 0.9) - p.baseY) < (grab ? 3.5 : 1.7);
+      const grab = S.hornT > 0;   // 军号：吸附范围放大（只作用于拾取，不改碰撞）
+      const px = p.pulled ? p.mesh.position.x : LANES[p.lane];
+      const py = p.pulled ? p.mesh.position.y : p.baseY;
+      const near = Math.abs(S.xRoad - px) < (grab ? 3.6 : 1.3) && Math.abs((S.y + 0.9) - py) < (grab ? 3.5 : 1.7);
       if (near) {
         p.active = false; p.mesh.visible = false;
         S.tierGot[PICKS[p.type].tier - 1]++;
@@ -1742,7 +1761,7 @@ $('startBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 
 /* ---------------- 自检（?selftest=1） ---------------- */
-window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI };
+window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool };
 if (location.search.includes('selftest')) {
   const log = [];
   const ok = (c, m) => log.push((c ? 'ok   ' : 'FAIL ') + m);
