@@ -77,7 +77,7 @@ function rollPick() {
 /* ---------------- 状态 ---------------- */
 const S = {
   running: false, over: false, t: 0,
-  li: 0, pace: 1, stamina: 1, sprint: false,
+  li: 0, pace: 1, sprint: false,
   lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0, slideBuffer: 0,
   streak: 0, stars: 0, morale: MAX_MORALE, maxSpeed: 0, dodged: 0, shoeT: 0, tierGot: [0, 0], foodLi: -1e9,
   mileIdx: 0, best: 0,
@@ -1182,7 +1182,7 @@ const clock = new THREE.Clock();
 let runPhase = 0;
 
 function resetGame() {
-  S.running = false; S.over = false; S.li = 0; S.pace = 1; S.stamina = 1;
+  S.running = false; S.over = false; S.li = 0; S.pace = 1;
   S.lane = 1; S.x = 0; S.xRoad = 0; S.y = 0; S.vy = 0; S.slide = 0; S.jumpGrace = 0; S.jumpBuffer = 0; S.slideBuffer = 0;
   S.streak = 0; S.stars = 0; S.morale = MAX_MORALE; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.foodLi = -1e9;
   S.tierGot = [0, 0];
@@ -1277,7 +1277,7 @@ let lastHit = -9;
 function hit() {
   if (S.god) return;
   if (S.t >= lastHit + 1.1) lastHit = S.t; else return;
-  S.morale -= 1; S.streak = 0; S.pace = 0.5; S.stamina = Math.max(0, S.stamina - 0.25);
+  S.morale -= 1; S.streak = 0; S.pace = 0.5;
   Audio_.hit(); flash();
   showTip(`撞墙 · 士气 −1 · 连避清零`, 1.4);
   if (navigator.vibrate) navigator.vibrate(60);
@@ -1315,15 +1315,13 @@ function update(dt) {
   // 旧版连避 5 次就给 +1.5，十几秒冲到顶速；现在改成三个慢变量叠加
   const progRamp = 0.70 * Math.pow(S.li / LI_TOTAL, 0.8);        // 越往后越能跑，全程最多 +0.70
   const streakBonus = Math.min(S.streak, 8) * 0.10;              // 连避最多 +0.8（需连续 8 次）
-  const wantSprint = KEY.sprint && S.stamina > 0.02 && S.running;
+  const wantSprint = KEY.sprint && S.running;
   const buff = S.shoeT > 0 ? 0.4 : 0;                                // 中级增益
   let target = 1 + progRamp + streakBonus + (wantSprint ? 1.03 : 0) + buff;
   target = Math.min(target, SPEED_MAX / 68);
   if (S.running) {
     S.pace += (target - S.pace) * Math.min(1, dt * 1.1);         // 加速更黏，像火车起步
     if (S.shoeT > 0) S.shoeT -= dt;
-    S.stamina += (wantSprint ? -0.30 : 0.13) * dt;
-    S.stamina = Math.max(0, Math.min(1, S.stamina));
     S.li = Math.min(LI_TOTAL, S.li + LI_PER_SEC * S.pace * dt);
     const spd = 68 * S.pace;
     S.maxSpeed = Math.max(S.maxSpeed, spd);
@@ -1581,9 +1579,9 @@ function update(dt) {
         p.active = false; p.mesh.visible = false;
         S.tierGot[PICKS[p.type].tier - 1]++;
         const tag = TIERS[PICKS[p.type].tier].label + ' · ';
-        if (p.type === 'star') { S.stars++; Audio_.star(); S.stamina = Math.min(1, S.stamina + 0.14); }
+        if (p.type === 'star') { S.stars++; Audio_.star(); }
         else if (p.type === 'food') { S.morale = Math.min(MAX_MORALE, S.morale + 1); Audio_.star(); showTip(tag + '干粮 · 士气 +1', 1.1); }
-        else { S.shoeT = 6; S.stamina = Math.min(1, S.stamina + 0.3); Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
+        else { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
       }
     }
   }
