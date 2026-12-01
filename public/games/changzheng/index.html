@@ -47,7 +47,15 @@
   .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
   .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
   .tb-w1{flex:1.75 1 0}
-  .tb-w2{flex:0 0 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
+  /* 第三块（星数 / 连避）原来没有任何样式，一直吃浏览器默认 16px，不跟刻度走。
+     按单刻度补齐：图标/字号全部由 --fs、--num 派生。 */
+  .stars{display:flex;align-items:center;gap:calc(var(--s) * 0.45);font-family:var(--song)}
+  .stars .five{display:block;width:calc(var(--fs) * 0.9);height:calc(var(--fs) * 0.9);flex:none;background:var(--red);
+    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+  .stars b{font-size:calc(var(--num) * 0.62);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .combo{font-family:var(--song);font-size:calc(var(--fs) * 1.05);line-height:1.25;letter-spacing:.06em;
+    color:var(--ink-soft);opacity:.85;margin-top:calc(var(--s) * 0.2);text-align:right}
+  .tb-w2{flex:0 1 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
   .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
   .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.18em;color:var(--ink-soft);opacity:.8;white-space:nowrap;margin-bottom:calc(var(--s) * 0.1)}
   /* 数字槽位：等宽数字下 5ch = 5 位数宽，位数变化时不再把邻居挤走；超 5 位按档缩字（不丢精度） */
