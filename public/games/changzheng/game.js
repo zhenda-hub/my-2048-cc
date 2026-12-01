@@ -17,7 +17,6 @@ const BASE_SECONDS = 420;        // 常行军走完全程的游戏时长
 const LI_PER_SEC = LI_TOTAL / BASE_SECONDS;    // 59.52 里/秒
 const M_PER_LI = 0.2352;                       // 世界米 : 里（全程 5880 米视觉路程）
 const WORLD_SPEED = 14;                        // pace=1 时的视觉速度 m/s
-const MAX_MORALE = 2;             // 士气（命）上限 —— 难度开关
 const LANE_W = 2.6;
 const LANES = [-LANE_W, 0, LANE_W];
 const ROAD_W = 9.6;
@@ -57,9 +56,10 @@ const ZONES = [
 /* ---------------- 道具分级 ----------------
    初级：常见，微增益        中级：少一些，实用增益        高级：稀有，强力增益 */
 const PICKS = {
-  star: { tier: 1, weight: 470, name: '红星' },
-  food: { tier: 1, weight: 30, name: '干粮' },
-  shoe: { tier: 2, weight: 250, name: '草鞋' },
+  star: { tier: 1, weight: 460, name: '红星' },
+  horn: { tier: 2, weight: 160, name: '军号' },
+  shoe: { tier: 2, weight: 180, name: '草鞋' },
+  hat: { tier: 3, weight: 200, name: '斗笠' },
 };
 const TIERS = {
   1: { label: '初级', color: 0xd8b98a, halo: 1.7, op: 0.34 },
@@ -79,7 +79,7 @@ const S = {
   running: false, over: false, paused: false, t: 0,
   li: 0, pace: 1,
   lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0, slideBuffer: 0,
-  streak: 0, stars: 0, morale: MAX_MORALE, maxSpeed: 0, dodged: 0, shoeT: 0, tierGot: [0, 0], foodLi: -1e9,
+  streak: 0, stars: 0, maxSpeed: 0, dodged: 0, shoeT: 0, hornT: 0, hat: false, tierGot: [0, 0, 0],
   mileIdx: 0, best: 0,
 };
 const KEY = { left: false, right: false, jump: false, down: false };
@@ -649,7 +649,7 @@ const GEO = {
     g.center();
     return g;
   })(),
-  food: new THREE.BoxGeometry(0.5, 0.34, 0.34),
+
   shoe: new THREE.BoxGeometry(0.62, 0.14, 0.3),
 };
 
@@ -757,10 +757,24 @@ function makePick(type) {
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.36), toon(0x8a6a3a));
       strap.position.set(-0.18 + i * 0.18, 0.06, 0); strap.rotation.z = 0.12; g.add(strap);
     }
-  } else {
-    const m = new THREE.Mesh(GEO.food, toon(0xb08f4e)); m.rotation.y = 0.4; outline(m, 1.1); g.add(m);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.38), toon(0x6d3a2a));
-    band.rotation.y = 0.4; g.add(band);
+  } else if (type === 'horn') {
+    // 军号：细长号身 + 喇叭口 + 铜环
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.62, 10), toon(0xc9a227));
+    body.rotation.z = Math.PI / 2; body.position.x = -0.08; outline(body, 1.06); g.add(body);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.07, 0.3, 12), toon(0xe3b52f));
+    bell.rotation.z = -Math.PI / 2; bell.position.x = 0.3; outline(bell, 1.04); g.add(bell);
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 6, 12), toon(0x8a6a3a));
+      ring.rotation.y = Math.PI / 2; ring.position.x = -0.1 - i * 0.14; g.add(ring);
+    }
+  } else if (type === 'hat') {
+    // 斗笠：竹编锥顶 + 外檐
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.34, 14), toon(0xcaa96a));
+    cap.position.y = 0.14; outline(cap, 1.05); g.add(cap);
+    const brim = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.13, 16), toon(0xb08f4e));
+    brim.position.y = -0.02; outline(brim, 1.04); g.add(brim);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 6, 14), toon(0x8a6a3a));
+    tie.rotation.x = Math.PI / 2; tie.position.y = -0.06; g.add(tie);
   }
 
   // 等级光环：越大越亮、越稀有；高级再加一圈旋转金环
@@ -962,7 +976,7 @@ const hud = {
   distNum: $('distNum'), distBar: $('distBar'),
   starNum: $('starNum'), combo: $('combo'), spdNum: $('spdNum'),
   spdfill: $('spdfill'),
-  buff: $('buff'), buffName: $('buffName'), buffTime: $('buffTime'),
+  buff: $('buff'), buffName: $('buffName'), buffTime: $('buffTime'), hatBadge: $('hatBadge'),
   flash: $('flash'), tip: $('tip'),
 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -1122,16 +1136,11 @@ function spawnObstacle(zone, atD) {
   placeObstacle(Math.floor(Math.random() * 3), d, zone);
 }
 
-const FOOD_GAP_LI = 6000;      // 两次干粮之间至少 6000 里（全程最多 4 次）
 function spawnPicks(atD) {
   const lane = Math.floor(Math.random() * 3);
   let type0 = S.forcePick || rollPick();
-  // 干粮是唯一能加命的东西：满士气不刷，且全程限次，绝不整串刷
-  if (type0 === 'food') {
-    if (S.morale >= MAX_MORALE || S.li - S.foodLi < FOOD_GAP_LI) return;
-    S.foodLi = S.li;
-  }
-  const single = type0 === 'food';
+  // 斗笠/军号是单件，不整串刷（稀有事件不该一次来五个）
+  const single = type0 === 'hat' || type0 === 'horn';
   const n = single ? 1 : 3 + Math.floor(Math.random() * 3);
   const arc = single ? false : Math.random() < 0.45;
   const base = atD != null ? atD : 330;
@@ -1178,8 +1187,8 @@ let runPhase = 0;
 function resetGame() {
   S.running = false; S.over = false; S.li = 0; S.pace = 1;
   S.lane = 1; S.x = 0; S.xRoad = 0; S.y = 0; S.vy = 0; S.slide = 0; S.jumpGrace = 0; S.jumpBuffer = 0; S.slideBuffer = 0;
-  S.streak = 0; S.stars = 0; S.morale = MAX_MORALE; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.foodLi = -1e9;
-  S.tierGot = [0, 0];
+  S.streak = 0; S.stars = 0; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.hornT = 0; S.hat = false;
+  S.tierGot = [0, 0, 0];
   S.mileIdx = 0; S.endAt = 0; S.openingCard = 0; travel = 0; spawnAccum = 0; pickAccum = 0; propAccum = 0;
   tipTimer = 0;
   document.documentElement.style.removeProperty('--noticeY');
@@ -1225,7 +1234,7 @@ function endGame() {
   $('rRatio').textContent = ratio >= 0.995 ? '追平 · 100%' : `${pct}%`;
   $('rDay').textContent = `第 ${Math.round(S.li / LI_TOTAL * DAYS) || 1} 天`;
   $('rStar').textContent = `${S.stars} / ${S.dodged}`;
-  $('rTier').textContent = `${S.tierGot[0]} / ${S.tierGot[1]}`;
+  $('rTier').textContent = `${S.tierGot[0]} / ${S.tierGot[1]} / ${S.tierGot[2]}`;
   $('rMile').textContent = `${S.mileIdx} 处`;
   const v = ratio >= 0.995
     ? '一昼夜 240 里 —— 那是红四团跑向泸定桥的速度。二十二名勇士攀着十三根铁索冲过大渡河，这一天写进了军史。'
@@ -1271,11 +1280,17 @@ let lastHit = -9;
 function hit() {
   if (S.god) return;
   if (S.t >= lastHit + 1.1) lastHit = S.t; else return;
-  S.morale -= 1; S.streak = 0; S.pace = 0.5;
+  // 一条命：有斗笠就免死一次（破盾），否则直接结算
+  if (S.hat) {
+    S.hat = false; Audio_.star(); flash();
+    showTip('斗笠 · 挡下一次撞击', 1.3);
+    if (navigator.vibrate) navigator.vibrate(40);
+    return;
+  }
   Audio_.hit(); flash();
-  showTip(`撞墙 · 士气 −1 · 连避清零`, 1.4);
+  showTip('撞墙 · 行军中断', 1.4);
   if (navigator.vibrate) navigator.vibrate(60);
-  if (S.morale <= 0) endGame();
+  endGame();
 }
 
 /* ---------- 静音 / 暂停（键盘 M/P 与手机按钮共用） ---------- */
@@ -1308,15 +1323,17 @@ function updateHud(dt) {
   setNum(hud.spdNum, String(Math.round(spd)));
   hud.spdfill.style.width = Math.min(100, spd / SPEED_MAX * 100) + '%';
   hud.spdfill.classList.toggle('buff', S.shoeT > 0);
-  // 道具状态固定在顶部，倒计时可读，不挡视线
-  const bt = S.shoeT;
+  // 道具状态固定在顶部，倒计时可读，不挡视线（军号优先，时间更短更急）
+  const hornOn = S.hornT > 0.05;
+  const bt = hornOn ? S.hornT : S.shoeT;
   if (bt > 0.05) {
-    hud.buff.className = 'on shoe';
-    hud.buffName.textContent = '草鞋';
+    hud.buff.className = 'on ' + (hornOn ? 'horn' : 'shoe');
+    hud.buffName.textContent = hornOn ? '军号' : '草鞋';
     hud.buffTime.textContent = bt.toFixed(1) + 's';
   } else if (hud.buff.classList.contains('on')) {
     hud.buff.className = '';
   }
+  if (hud.hatBadge) hud.hatBadge.classList.toggle('on', !!S.hat);
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
   if (on) hud.combo.textContent = `连避 ×${S.streak}`;
@@ -1337,6 +1354,7 @@ function update(dt) {
   if (S.running) {
     S.pace += (target - S.pace) * Math.min(1, dt * 1.1);         // 加速更黏，像火车起步
     if (S.shoeT > 0) S.shoeT -= dt;
+    if (S.hornT > 0) S.hornT -= dt;
     S.li = Math.min(LI_TOTAL, S.li + LI_PER_SEC * S.pace * dt);
     const spd = 68 * S.pace;
     S.maxSpeed = Math.max(S.maxSpeed, spd);
@@ -1589,14 +1607,19 @@ function update(dt) {
     p.mesh.rotation.y += dt * 2.4;
     if (p.mesh.userData.spin) p.mesh.userData.spin.rotation.z += dt * 3.2;
     if (S.running && p.d < 1.8 && p.d > -1.8) {
-      const near = Math.abs(S.xRoad - LANES[p.lane]) < 1.3 && Math.abs((S.y + 0.9) - p.baseY) < 1.7;
+      const grab = S.hornT > 0;   // 军号：吸附范围 ×3（只放大拾取，不改碰撞）
+      const near = Math.abs(S.xRoad - LANES[p.lane]) < (grab ? 3.6 : 1.3) && Math.abs((S.y + 0.9) - p.baseY) < (grab ? 3.5 : 1.7);
       if (near) {
         p.active = false; p.mesh.visible = false;
         S.tierGot[PICKS[p.type].tier - 1]++;
         const tag = TIERS[PICKS[p.type].tier].label + ' · ';
         if (p.type === 'star') { S.stars++; Audio_.star(); }
-        else if (p.type === 'food') { S.morale = Math.min(MAX_MORALE, S.morale + 1); Audio_.star(); showTip(tag + '干粮 · 士气 +1', 1.1); }
-        else { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
+        else if (p.type === 'shoe') { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
+        else if (p.type === 'horn') { S.hornT = 6; Audio_.star(); showTip(tag + '军号 · 6 秒吸附', 1.3); }
+        else {   // 斗笠
+          if (S.hat) { S.stars += 300; showTip(tag + '斗笠重叠 · 星数 +300', 1.2); }
+          else { S.hat = true; Audio_.star(); showTip(tag + '斗笠 · 护盾', 1.4); }
+        }
       }
     }
   }
@@ -1685,7 +1708,7 @@ if (Q.has('auto') || Q.has('seek') || Q.has('sim')) {
     for (; i < steps && S.running; i++) update(1 / 60);
     const el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'bot-report' }));
     el.style.display = 'none';
-    el.textContent = 'SIM ' + JSON.stringify({ li: Math.round(S.li), sec: +(i / 60).toFixed(1), morale: S.morale, dodged: S.dodged, stars: S.stars, maxSpeed: Math.round(S.maxSpeed), over: S.over });
+    el.textContent = 'SIM ' + JSON.stringify({ li: Math.round(S.li), sec: +(i / 60).toFixed(1), dodged: S.dodged, stars: S.stars, maxSpeed: Math.round(S.maxSpeed), over: S.over });
   } else {
   const seek = parseFloat(Q.get('seek') || '0');
   const report = () => {
@@ -1693,7 +1716,7 @@ if (Q.has('auto') || Q.has('seek') || Q.has('sim')) {
     el.style.display = 'none';
     el.textContent = JSON.stringify({
       li: Math.round(S.li), maxSpeed: Math.round(S.maxSpeed), stars: S.stars, dodged: S.dodged,
-      morale: S.morale, mile: S.mileIdx, over: S.over, done: S.li >= LI_TOTAL - 0.5, tiers: S.tierGot,
+      mile: S.mileIdx, over: S.over, done: S.li >= LI_TOTAL - 0.5, tiers: S.tierGot,
       picks: pickPool.filter((x) => x.active).length, obs: obPool.filter((x) => x.active).length,
       bgm: Audio_.bgmState(),
     });
@@ -1733,7 +1756,7 @@ if (location.search.includes('selftest')) {
   ok(Math.abs(curveX(1) - curveX(0)) < 1, '弯道连续');
   // 跳跃穿越测试：在 d=trigger 处按跳，看障碍最终是「过」还是「撞」
   const jumpProbe = (trigger) => {
-    resetGame(); S.running = true; S.god = false; S.morale = 99;
+    resetGame(); S.running = true; S.god = false;
     S.y = 0; S.vy = 0; S.jumpBuffer = 0; S.jumpGrace = 0; S.slide = 0;   // 清掉上一轮残留的起跳缓冲
     obPool.forEach((o) => { o.active = false; if (o.mesh) o.mesh.visible = false; });
     const slot = getObMesh({ t: 'rock' }, ZONES[0]);

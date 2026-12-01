@@ -70,6 +70,10 @@
   .stars .five{display:block;width:calc(var(--fs) * 0.9);height:calc(var(--fs) * 0.9);flex:none;background:var(--red);
     clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
   .stars b{font-size:calc(var(--num) * 0.62);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .hat-badge{display:none;margin-left:calc(var(--s) * 0.4);padding:0 calc(var(--s) * 0.25);
+    font-family:var(--song);font-size:calc(var(--fs) * 0.78);font-weight:400;line-height:1.5;
+    color:#8a6a20;border:1px solid currentColor;border-radius:3px;opacity:.9}
+  .hat-badge.on{display:inline-block}
   .combo{font-family:var(--song);font-size:calc(var(--fs) * 1.05);line-height:1.25;letter-spacing:.06em;
     color:var(--ink-soft);opacity:.85;margin-top:calc(var(--s) * 0.2);text-align:right}
   .tb-w2{flex:0 1 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
@@ -151,6 +155,7 @@
   #buff.on{display:flex}
   #buff i{width:calc(var(--fs) * 0.6);height:calc(var(--fs) * 0.6);flex:none;background:currentColor;border-radius:50%;animation:pulse 1s ease-in-out infinite}
   #buff.shoe{color:#8a6a20;border-color:rgba(138,106,32,.5)}
+  #buff.horn{color:#a8261f;border-color:rgba(168,38,31,.55)}
   #buff b{font-family:var(--kai);font-size:calc(var(--fs) * 1.33);font-weight:400}
 
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
@@ -219,7 +224,7 @@
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec tb-w2">
-      <div class="stars"><span class="five"></span><b id="starNum">0</b></div>
+      <div class="stars"><span class="five"></span><b id="starNum">0</b><b class="hat-badge" id="hatBadge">护</b></div>
       <div class="combo" id="combo">连避 ×1</div>
     </div>
   </div>
@@ -273,7 +278,7 @@
     <div class="row"><span>占史实峰值<br>240 里 / 日</span><b id="rRatio">—</b></div>
     <div class="row"><span>行军天数</span><b id="rDay">1 天</b></div>
     <div class="row"><span>缴获红星 / 避过险阻</span><b id="rStar">0 / 0</b></div>
-    <div class="row"><span>拾获道具（初 / 中）</span><b id="rTier">0 / 0</b></div>
+    <div class="row"><span>拾获道具（初 / 中 / 高）</span><b id="rTier">0 / 0 / 0</b></div>
     <div class="row"><span>途经里程碑</span><b id="rMile">0 处</b></div>
   </div>
   <div class="verdict" id="verdict"></div>
