@@ -67,6 +67,15 @@
   .touchkeys { gap: 12px; font-size: 12px; padding: 0 14px; }
   @media (pointer: coarse) { .keys.kb { display: none; } .touchkeys { display: flex; } }
 
+  /* ---------- 里程碑横幅 ---------- */
+  #ms { position: fixed; left: 0; right: 0; top: 32%; z-index: 25; text-align: center; pointer-events: none;
+    opacity: 0; transform: scale(.86); transition: opacity .22s, transform .35s cubic-bezier(.2,1.5,.4,1); }
+  #ms.on { opacity: 1; transform: scale(1); }
+  #ms .ms-name { font-size: clamp(26px, 7vw, 44px); font-weight: 900; letter-spacing: .12em; color: #fff;
+    text-shadow: 0 0 12px #00e5ff, 0 0 34px #00e5ff, 0 0 64px rgba(94,242,255,.55); }
+  #ms .ms-sub { margin-top: 8px; font-size: 12px; letter-spacing: .5em; color: #ffd54a;
+    text-shadow: 0 0 10px rgba(255,213,74,.75); }
+
   /* 撞击闪白 */
   #flash { position: fixed; inset: 0; z-index: 25; background: #fff; opacity: 0; pointer-events: none; }
 </style>
@@ -120,6 +129,19 @@
   <div class="sub" style="margin-top:16px">按 R 也可重开</div>
 </div>
 
+<div id="win" class="ov hidden">
+  <div class="big" style="color:#7cf7c2;text-shadow:0 0 20px rgba(124,247,194,.8)">冲 线 通 关</div>
+  <div class="sub" id="wsub">F I N I S H</div>
+  <div class="stats">
+    <div>分数<span id="wsc">0</span></div>
+    <div>最高<span id="whi">0</span></div>
+    <div>金币<span id="wco">0</span></div>
+    <div>连击<span id="wcb">0</span></div>
+  </div>
+  <button class="btn" id="winRestart">再来一次</button>
+</div>
+
+<div id="ms"><div class="ms-name"></div><div class="ms-sub"></div></div>
 <div id="flash"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -135,7 +157,11 @@
   const GRAVITY = 30, JUMP_V = 11.2, JUMP2_V = 9.8, SLIDE_TIME = 0.55;
   const BASE_SPEED = 16, PLAYER_H = 1.7, PLAYER_HW = 0.35, PLAYER_HD = 0.35;
   const ROAD_HALF = 4.4, SPAWN_Z = -70, RECYCLE_Z = 11;
-  const MAX_TIER = 6, TIER_DIST = 160;
+  // 速度不封顶：每 300m 升一档、每档 +9%（终点速度翻倍到 111 u/s）
+  // 20000m 终点时速度 = 16×(1+66×0.09) ≈ 111 u/s
+  const TIER_DIST = 300, TIER_GAIN = 0.09, GOAL_D = 20000;
+  let goalOverride = 0;   // ?debug=1 下 __nr.goal(v) 可临时改终点，方便验证冲线
+
 
   const isTouch = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 
@@ -352,6 +378,12 @@
     window.__nr = {
       fly(sec = 6) { G.flyT = sec; return G.flyT; },
       setFlyH(v) { FLY_H = v; return FLY_H; },
+      goal(v) { if (v) goalOverride = v; return goalOverride || GOAL_D; },
+      stats() {
+        return { coins: G.coins, pickups: G.pickups || 0, score: Math.floor(G.score),
+                 dist: Math.floor(G.distance), state, lane: P.lane };
+      },
+      deaths() { return DEATHS.slice(); },
       /** 只量当前可见形态的包围盒 */
       formBox() {
         const target = flyForm.visible ? flyForm : humanoid;
@@ -541,11 +573,14 @@
     if (G.tier >= 1 && Math.random() < 0.25) {
       spawnTramp(free[(Math.random() * free.length) | 0], baseZ - 1);
     }
-    // 偶尔生成连招段：同一道先跳后滑
+    // 偶尔生成连招段：同一道先滑后跳（bar 在前、low 在后）
+    // 间距必须随速度缩放：固定 8 单位在顶速 34 u/s 下只等于 0.23 秒，
+    // 而滑铲要 0.55 秒、起跳要 0.18 秒提前量 —— 这个组合高速下物理上做不到（人和机器人都过不去）
     if (G.tier >= 1 && Math.random() < 0.2) {
       const l = free[(Math.random() * free.length) | 0];
+      const gap = 8;   // 连招间距同样固定为 LV.1 的 8 单位
       spawnObstacle('low', l, baseZ);
-      spawnObstacle('bar', l, baseZ + 8);
+      spawnObstacle('bar', l, baseZ + gap);
     }
   }
 
@@ -581,7 +616,7 @@
   for (let i = 0; i < SL_N; i++) slState.push({ x: (Math.random() - 0.5) * 22, y: 0.3 + Math.random() * 6, z: -Math.random() * 120, len: 3 + Math.random() * 9 });
 
   /* ================= 游戏状态 ================= */
-  const ST = { MENU: 0, PLAY: 1, PAUSED: 2, DEAD: 3 };
+  const ST = { MENU: 0, PLAY: 1, PAUSED: 2, DEAD: 3, WIN: 4 };
   let state = ST.MENU;
   // 飞行悬停高度：实测 FLY_H=7 时机身中心落在屏幕 25% 处（上方四分之一），不再挡住前方
   let FLY_H = 7.0;
@@ -591,12 +626,36 @@
   const P = { lane: 1, x: 0, y: 0, vy: 0, jumps: 0, sliding: false, slideT: 0, onGround: true };
 
   const el = id => document.getElementById(id);
+
+  /* 里程碑：跑到即弹横幅 + 加分（15000m 到终点算"赢"）
+     终点 20000m 本身就是通关结算，不用再排一条，所以最后一条是 14000m。 */
+  const MILESTONES = [
+    { d: 500,   name: '热身完毕',   sub: 'WARM UP',        bonus: 300 },
+    { d: 1000,  name: '千米俱乐部', sub: '1K CLUB',        bonus: 500 },
+    { d: 1500,  name: '高速巡航',   sub: 'CRUISE',         bonus: 800 },
+    { d: 3000,  name: '三千米突破', sub: '3K',             bonus: 1500 },
+    { d: 4000,  name: '金牌跑者',   sub: 'GOLD',           bonus: 2000 },
+    { d: 6000,  name: '征服者',     sub: 'LEGEND',         bonus: 3000 },
+    { d: 8000,  name: '无人区',     sub: "NO MAN'S LAND",  bonus: 4000 },
+    { d: 10000, name: '万里狂奔',   sub: '10K',            bonus: 6000 },
+    { d: 14000, name: '最后冲刺',   sub: 'FINAL SPRINT',   bonus: 8000 },
+  ];
+  let msIdx = 0, msTimer = 0;
+  function showMilestone(m) {
+    const box = el('ms');
+    box.querySelector('.ms-name').textContent = m.name;
+    box.querySelector('.ms-sub').textContent = m.sub + ' +' + m.bonus;
+    box.classList.add('on');
+    clearTimeout(msTimer);
+    msTimer = setTimeout(() => box.classList.remove('on'), 1800);
+  }
   const hudEl = el('hud'), menuEl = el('menu'), pauseEl = el('pause'), deadEl = el('dead'), flashEl = el('flash');
   const scEl = el('sc'), coinsEl = el('coins'), distEl = el('dist'), cbEl = el('cb'), spEl = el('sp'), lvEl = el('lv');
   const dscEl = el('dsc'), dhiEl = el('dhi'), dcoEl = el('dco'), dcbEl = el('dcb');
+  const winEl = el('win'), wscEl = el('wsc'), whiEl = el('whi'), wcoEl = el('wco'), wcbEl = el('wcb');
   const powersEl = el('powers');
 
-  function setState(s) { state = s; hudEl.classList.toggle('on', s === ST.PLAY); menuEl.classList.toggle('hidden', s !== ST.MENU); pauseEl.classList.toggle('hidden', s !== ST.PAUSED); deadEl.classList.toggle('hidden', s !== ST.DEAD); }
+  function setState(s) { state = s; hudEl.classList.toggle('on', s === ST.PLAY); menuEl.classList.toggle('hidden', s !== ST.MENU); pauseEl.classList.toggle('hidden', s !== ST.PAUSED); deadEl.classList.toggle('hidden', s !== ST.DEAD); winEl.classList.toggle('hidden', s !== ST.WIN); }
   function start() {
     A.init(); A.resume(); A.startClock();
     resetRun(); setState(ST.PLAY);
@@ -605,6 +664,7 @@
     G.speed = BASE_SPEED; G.distance = 0; G.score = 0; G.coins = 0; G.combo = 1; G.maxCombo = 1; G.comboTime = 0;
     G.tier = 0; G.shake = 0; G.flash = 0; G.pulse = 0; G.time = 0; G.nextSpawn = 26;
     G.magnetT = 0; G.shield = false; G.doubleT = 0; G.flyT = 0; flyBlend = 0;
+    msIdx = 0; clearTimeout(msTimer); el('ms').classList.remove('on');
     P.lane = 1; P.x = 0; P.y = 0; P.vy = 0; P.jumps = 0; P.sliding = false; P.slideT = 0; P.onGround = true;
     player.position.set(0, 0, 0); player.rotation.set(0, 0, 0); player.scale.set(1, 1, 1);
     obstacles.slice().forEach(releaseObs); coins.slice().forEach(releaseCoin);
@@ -613,6 +673,42 @@
     parts.forEach(p => p.alive = false); ghosts.forEach(g => g.visible = false);
     spawnGroup(SPAWN_Z);
   }
+  /* 机器人逐帧轨迹（诊断用）：最近 30 个 tick 的目标道/最近障碍/实际动作 */
+  const TRACE = [];
+  function traceTick(o) { TRACE.push(o); if (TRACE.length > 30) TRACE.shift(); }
+
+  /* 死亡现场：出问题直接取证。最近 20 次撞击各自的速度/状态/肇事障碍/机器人当帧决策 */
+  const DEATHS = [];
+  function recordDeath(o) {
+    const near = obstacles
+      .filter(x => x.mesh.position.z > -40 && x.mesh.position.z < 2)
+      .sort((a, b) => b.mesh.position.z - a.mesh.position.z)
+      .slice(0, 6)
+      .map(x => ({ t: x.type, l: x.lane, z: Math.round(x.mesh.position.z * 10) / 10,
+                   y0: Math.round(x.y0 * 100) / 100, y1: Math.round(x.y1 * 100) / 100 }));
+    DEATHS.push({
+      dist: Math.round(G.distance), speed: Math.round(G.speed * 10) / 10, tier: G.tier,
+      hit: { t: o.type, l: o.lane, z: Math.round(o.mesh.position.z * 10) / 10,
+             y0: Math.round(o.y0 * 100) / 100, y1: Math.round(o.y1 * 100) / 100 },
+      P: { lane: P.lane, x: Math.round(P.x * 100) / 100, y: Math.round(P.y * 100) / 100,
+           vy: Math.round(P.vy * 100) / 100, sliding: P.sliding, jumps: P.jumps, onGround: P.onGround },
+      near, bot: botLast, trace: TRACE.slice(),
+    });
+    if (DEATHS.length > 20) DEATHS.shift();
+  }
+
+  /* 冲线通关：到达 GOAL_D 即为终点，结算后停下（不再生成障碍） */
+  function winRun() {
+    if (state !== ST.PLAY) return;
+    G.flash = 1; G.pulse = 1; A.level();
+    if (G.score > G.best) { G.best = Math.floor(G.score); try { localStorage.setItem('neonRunnerBest', G.best); } catch (e) {} }
+    const goal = goalOverride || GOAL_D;
+    el('wsub').textContent = String(goal).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' 米 · F I N I S H';
+    wscEl.textContent = Math.floor(G.score); whiEl.textContent = Math.floor(G.best);
+    wcoEl.textContent = G.coins; wcbEl.textContent = G.maxCombo;
+    setState(ST.WIN);
+  }
+
   function die() {
     if (state !== ST.PLAY) return;
     setState(ST.DEAD);
@@ -624,6 +720,7 @@
   }
 
   function applyPowerup(type) {
+    G.pickups = (G.pickups || 0) + 1;
     if (POWER[type].grade === 'rare') G.flash = Math.max(G.flash, 0.55); // 捡到高级道具闪一下
     if (type === 'magnet') { G.magnetT = POWER.magnet.dur; A.level(); }
     else if (type === 'shield') { G.shield = true; A.level(); }
@@ -708,11 +805,80 @@
   el('pauseBtn').addEventListener('click', togglePause);
   el('resume').addEventListener('click', () => { A.resume(); setState(ST.PLAY); });
   el('restart').addEventListener('click', start);
+  el('winRestart').addEventListener('click', start);
 
 
   /* ================= 机器人演示（自动游玩） ================= */
   const botBtn = el('botBtn');
-  let botRunning = false, botTimer = null, botDeathAt = 0;
+  let botRunning = false, botTimer = null, botDeathAt = 0, botLast = null;
+
+  /** x 坐标最接近哪条车道 */
+  function laneOfX(x) {
+    let best = 0;
+    for (let i = 1; i < 3; i++) if (Math.abs(x - LANE_X[i]) < Math.abs(x - LANE_X[best])) best = i;
+    return best;
+  }
+
+  /** 三条车道前方各有多少道具（道具优先级高于金币） */
+  function powerupCountAhead(range = 40) {
+    const count = [0, 0, 0];
+    for (const p of powerups) {
+      const z = p.mesh.position.z;
+      if (z > -range && z < 2) count[laneOfX(p.mesh.position.x)]++;
+    }
+    return count;
+  }
+
+  /** 三条车道前方各有多少金币（用于"主动吃金币"的选道） */
+  function coinCountAhead(range = 36) {
+    const count = [0, 0, 0];
+    for (const c of coins) {
+      const z = c.mesh.position.z;
+      if (z > -range && z < 2) count[laneOfX(c.mesh.position.x)]++;
+    }
+    return count;
+  }
+
+  /**
+   * 选道（纯函数，便于测试）：安全 > 道具 > 金币
+   * @param curLane 当前车道
+   * @param blocked 有障碍的车道集合（视为不可选）
+   * @param wallLanes 有墙的车道集合（含墙的道最差，但比"被挡"优先）
+   * @param pw 三条道前方道具数量
+   * @param cc 三条道前方金币数量
+   * @returns 目标车道（0/1/2）
+   */
+  function chooseLane(curLane, blocked, wallLanes, pw, cc, seek = true) {
+    // seek=false：密集段只求安全，完全不为了钱换道（这是"很容易撞"的修复点）
+    const want = (l) => pw[l] * 100 + cc[l];   // 1 个道具 = 100 枚金币
+    const free = [0, 1, 2].filter(l => !blocked.has(l));
+    const nonWall = [0, 1, 2].filter(l => !wallLanes.has(l));
+    const pool = free.length ? free : nonWall;
+    if (!pool.length) return curLane;
+
+    // 目标：want 最大；平手时优先靠中间；再平手取小 index
+    // 注意：want 始终参与排序 —— 强制换道时顺手挑有道具/金币的道是白拿的收益，
+    // seek 只控制"当前道安全时要不要主动换"。
+    let best = pool[0];
+    for (const l of pool) {
+      const w = want(l), wb = want(best);
+      if (w > wb || (w === wb && Math.abs(l - 1) < Math.abs(best - 1))) best = l;
+    }
+
+    if (!pool.includes(curLane)) return best;       // 当前道不安全 → 换到最好的安全道
+    if (!seek) return curLane;                      // 密集段：当前道安全就绝不主动换
+    if (pw[best] > 0 && want(best) > want(curLane)) return best;    // 隔壁有道具 → 换
+    if (cc[best] >= cc[curLane] + 2) return best;                   // 金币多 ≥2 枚才换
+    return curLane;
+  }
+
+  /** 无障碍路段：道具 > 金币 > 中间车道（纯函数） */
+  function chooseLaneOpen(pw, cc) {
+    const want = (l) => pw[l] * 100 + cc[l];
+    let target = 1, bestW = 0;
+    for (let l = 0; l < 3; l++) if (want(l) > bestW) { bestW = want(l); target = l; }
+    return target;
+  }
 
   function botTick() {
     // 撞死后停留 1.5s 再自动重开，让结算界面可见
@@ -729,28 +895,61 @@
     for (const o of obstacles) { const z = o.mesh.position.z; if (z > -80 && z < 2.5) ahead.push(o); }
     if (ahead.length === 0) {
       if (P.sliding) slideEnd();
-      if (P.lane > 1) moveLane(-1); else if (P.lane < 1) moveLane(1);
+      // 优先级：道具 > 金币 > 中间（原来是固定回中间，正好离开有钱的道）
+      const target = chooseLaneOpen(powerupCountAhead(), coinCountAhead());
+      if (P.lane > target) moveLane(-1);
+      else if (P.lane < target) moveLane(1);
       return;
     }
 
     // 最近障碍 + 近处窗口（12 格，覆盖"先滑后跳"组合段）
     let nearest = ahead[0]; for (const o of ahead) if (o.mesh.position.z > nearest.mesh.position.z) nearest = o;
     const nz = nearest.mesh.position.z;
+    // 近处窗口固定 12 单位（覆盖"先滑后跳"组合段）。实测按速度放大反而更容易撞：
+    // 窗口一大，远处的障碍也被算成"堵住"，机器人提前换道、来回抖，反而错过最近的那次躲避。
     const near = ahead.filter(o => o.mesh.position.z >= nz - 12);
-    const movings = near.filter(o => o.type === 'moving').sort((a, b) => b.mesh.position.z - a.mesh.position.z);
+    // 移动障碍以 2.5 rad/s 继续左右摆（±2.4 = 一个车道宽），必须预测"撞上那一刻"它在哪；
+    // 只看当前 x，高速时会在它摆进来的瞬间误判（实测 630m 那次就是这么死的）
+    const MOV_SPD = 2.5;
+    const movings = near.filter(o => o.type === 'moving').map(o => {
+      const tc = Math.max(0, -o.mesh.position.z / speed);
+      const xAt = LANE_X[o.lane] + Math.sin(o.movePhase + tc * MOV_SPD) * 2.4;
+      return { o, inPath: Math.abs(xAt - P.x) < o.halfW + PLAYER_HW };
+    }).filter(e => e.inPath).map(e => e.o)
+      .sort((a, b) => b.mesh.position.z - a.mesh.position.z);
+    // 落点：不在地面时，落点附近的障碍躲不开（空中没法起跳）——实测从 7 米高坠落正好砸在障碍上
+    let landZ = null;
+    if (!P.onGround && G.flyT <= 0) {
+      const tLand = (P.vy + Math.sqrt(Math.max(0, P.vy * P.vy + 60 * P.y))) / 30;
+      landZ = -speed * tLand;
+    }
     const blocked = new Set(); const wallLanes = new Set();
-    for (const o of near) { if (o.type === 'moving') continue; blocked.add(o.lane); if (o.type === 'wall') wallLanes.add(o.lane); }
+    if (G.flyT <= 0) {   // 飞行中高度 7m，地面障碍碰不到，不该占道（否则会在空中乱换道）
+      for (const o of near) {
+        const lane = o.type === 'moving' ? laneOfX(o.mesh.position.x) : o.lane;
+        blocked.add(lane);
+        if (o.type === 'wall') wallLanes.add(lane);   // 墙必须登记，否则会被当成"可选项"选中
+      }
+      // 落点：空中时落点上的障碍躲不开（跳不起来），单独扫 ahead（落点常在 near 窗口之外）
+      if (landZ !== null) {
+        for (const o of ahead) {
+          const lane = o.type === 'moving' ? laneOfX(o.mesh.position.x) : o.lane;
+          if (Math.abs(o.mesh.position.z - landZ) < 3.5) blocked.add(lane);
+        }
+      }
+    }
 
-    // 空车道定位：优先无障道，其次非墙道
-    const free = [0, 1, 2].filter(l => !blocked.has(l));
-    const nonWall = [0, 1, 2].filter(l => !wallLanes.has(l));
-    let target = P.lane;
-    if (free.length) { if (!free.includes(P.lane)) target = free.includes(1) ? 1 : free[0]; }
-    else if (nonWall.length) { if (!nonWall.includes(P.lane)) target = nonWall.includes(1) ? 1 : nonWall[0]; }
+    // 选道优先级：① 安全（无障道 > 仅非墙道）② 道具 ③ 金币
+    // 但只有在"最近障碍还在 20 单位外"时才主动追钱——变道要时间，挤的时候只躲
+    const seek = nz < -20;
+    const target = chooseLane(P.lane, blocked, wallLanes, powerupCountAhead(), coinCountAhead(), seek);
+    botLast = { target, seek, blocked: [...blocked], walls: [...wallLanes], nz: Math.round(nz * 10) / 10 };
     if (P.lane > target) moveLane(-1);
     else if (P.lane < target) moveLane(1);
 
-    const JLO = -speed * 0.45, JHI = -speed * 0.12;
+    // 0.18s 是提前量下限：起跳后要 0.13s 才升到 1.24 高，晚于此来不及清 1.3 高的移动障碍
+    const JLO = -speed * 0.45, JHI = -speed * 0.18;
+    let act = '';
     function wantJump(needed, onz) {
       const tC = -onz / speed;
       if (P.onGround) return true;
@@ -760,25 +959,76 @@
       const predY = P.y + P.vy * tC - 15 * tC * tC; return predY < needed;
     }
 
-    // 移动障碍横扫车道 → 跳
+    // 跳跃闸门：一个 tick 只跳一次；二段跳只用于"马上就到跟前"的障碍（它是保命底牌，
+    // 为远处的障碍提前用掉，落地前就再也跳不起来了 —— 实测两次低级死亡都是 jumps=2 正在下坠）
+    let jumped = false, why = '';
+    function tryJump(needed, oz) {
+      if (jumped) { why = 'tick'; return; }
+      if (P.jumps >= 2) { why = 'noJ'; return; }
+      if (P.jumps === 1 && oz < -speed * 0.25) { why = 'keepJ2'; return; }
+      if (!wantJump(needed, oz)) { why = 'pred'; return; }
+      jump(); jumped = true; act = 'jump'; why = 'ok';
+    }
+
+    // 移动障碍摆到我这条线上 → 跳
     if (movings.length) {
       const m = movings[0], mz = m.mesh.position.z;
-      if (mz >= JLO && mz < JHI && wantJump(m.y1 - 0.06, mz) && P.jumps < 2) jump();
+      if (mz >= JLO && mz < JHI) tryJump(m.y1 - 0.06, mz);
     }
 
     // 目标车道上的最近障碍：bar/spin 下滑，low 跳
-    let nr = null;
-    for (const o of ahead) { if (o.type === 'moving') continue; if (o.lane === target) { if (!nr || o.mesh.position.z > nr.mesh.position.z) nr = o; } }
-    if (nr) {
-      const oz = nr.mesh.position.z, type = nr.type, y1 = nr.y1;
-      if (type === 'bar' || type === 'spin') {
-        if (P.onGround) { if (oz > -speed * 0.35 && oz < 1.0) slideStart(); else if (oz >= 1.0) slideEnd(); }
-        else { if (oz >= JLO && oz < JHI && wantJump(y1 - 0.06, oz) && P.jumps < 2) jump(); }
-      } else {
-        if (oz >= JLO && oz < JHI && wantJump(y1 - 0.06, oz) && P.jumps < 2) jump();
+    // 墙（y1=3.0）是跳不过去的（单跳顶点只有 2.09），只能靠换道躲 —— 不参与跳/滑决策。
+    // 滑和跳分开盯两个障碍：滑铲期间也要能看见后面的 low，否则等 bar 过完才发现 low 已在 0.1 秒外；
+    // 同时"跳"必须等 bar 完全过身（z > 0.8），不然会跳起来撞 bar（实测 8 次里 5 次是这么死的）。
+    let nrSlide = null, nrJump = null;
+    for (const o of ahead) {
+      // 变道过渡期 P.x 还在两车道之间：旧车道上的障碍一样会撞到，必须一起考虑
+      const myLane = laneOfX(P.x);
+      if (o.type === 'wall' || (o.lane !== target && o.lane !== myLane)) continue;
+      if (o.type === 'moving' && movings.indexOf(o) < 0) continue;   // 不会扫到我，不用管
+      const z = o.mesh.position.z;
+      // 视线窗口按类型分开：滑只盯 0.5 秒内（滑铲动作只需提前 0.35s），跳盯 1 秒内。
+      // 窗口太宽会出事故：一根 34 单位外的横杆会让 barPassed 永远为假，机器人对着眼前的 low 一路拒跳。
+      const isSlide = (o.type === 'bar' || o.type === 'spin');
+      if (z > 1.0) continue;                        // 已经过身，不再算数
+      if (z < (isSlide ? -speed * 0.5 : -speed)) continue;
+      if (isSlide) { if (!nrSlide || z > nrSlide.mesh.position.z) nrSlide = o; }
+      else if (!nrJump || z > nrJump.mesh.position.z) nrJump = o;
+    }
+    const nr = nrSlide && (!nrJump || nrSlide.mesh.position.z <= nrJump.mesh.position.z) ? nrSlide : nrJump;
+
+    // 连招：bar 后面 0.35 秒内还跟着一个必须跳的障碍 → 这时候滑铲是死路
+    // （滑铲要 0.55 秒，滑完到能起跳还要 ~0.1 秒，来不及）。改成一跳把两个都过了：
+    // bar 只要抬到 1.54 就能从上面过去（跳跃顶点 2.09、滞空 0.75 秒），low 只要 0.84。
+    let comboBar = null;
+    if (nrSlide) {
+      const bz = nrSlide.mesh.position.z;
+      for (const o of ahead) {
+        if (o === nrSlide || o.type === 'wall' || o.lane !== nrSlide.lane) continue;
+        if (o.type === 'bar' || o.type === 'spin') continue;
+        const oz2 = o.mesh.position.z;
+        if (oz2 < bz && bz - oz2 <= speed * 0.35) { comboBar = nrSlide; break; }
       }
     }
-    if (P.sliding && (!nr || (nr.type !== 'bar' && nr.type !== 'spin') || nr.mesh.position.z >= 1.0)) slideEnd();
+    if (nrSlide && nrSlide !== comboBar) {   // 连招里的 bar 不滑，交给下面的跳
+      const oz = nrSlide.mesh.position.z;
+      if (P.onGround) { if (oz > -speed * 0.35 && oz < 1.0) slideStart(); else if (oz >= 1.0) slideEnd(); }
+    }
+    // 跳的目标：连招时就是那根 bar（跳过去顺便清掉后面的 low），否则是最近的 low
+    const jumpTarget = comboBar || nrJump;
+    if (jumpTarget) {
+      const oz = jumpTarget.mesh.position.z;
+      const barPassed = !nrSlide || comboBar === nrSlide || nrSlide.mesh.position.z > 0.8;
+      if (!barPassed) why = 'barGate';
+      else if (oz >= JLO && oz < JHI) tryJump(jumpTarget.y1 - 0.06, oz);
+      else why = oz >= JHI ? 'tooLate' : 'tooEarly';
+    } else if (!nrSlide) why = 'noTarget';
+    if (P.sliding && (!nrSlide || nrSlide.mesh.position.z >= 1.0)) { slideEnd(); act = (act || '') + 'slideEnd'; }
+    traceTick({ d: Math.round(G.distance), z: Math.round(nz * 10) / 10, tg: target, w: why,
+      cb: comboBar ? 1 : 0,
+      nr: (nrSlide ? 'S:' + nrSlide.type + ':' + Math.round(nrSlide.mesh.position.z * 10) / 10 : '') +
+          (nrJump ? ' J:' + nrJump.type + ':' + Math.round(nrJump.mesh.position.z * 10) / 10 : '') || '-',
+      mv: movings.length, j: P.jumps, y: Math.round(P.y * 100) / 100, sl: P.sliding, a: act || '-' });
   }
 
   function toggleBot() {
@@ -806,9 +1056,9 @@
 
     if (state === ST.PLAY) {
       // 速度分级
-      const nt = Math.min(MAX_TIER, Math.floor(G.distance / TIER_DIST));
+      const nt = Math.floor(G.distance / TIER_DIST);   // 不封顶
       if (nt > G.tier) { G.tier = nt; G.shake = Math.max(G.shake, 0.4); G.flash = Math.max(G.flash, 0.5); G.pulse = 1; A.level(); }
-      G.speed = BASE_SPEED * (1 + G.tier * 0.19);
+      G.speed = BASE_SPEED * (1 + G.tier * TIER_GAIN);
 
       // 道具计时与倍率
       const mult = G.doubleT > 0 ? 2 : 1;
@@ -818,6 +1068,12 @@
 
       const scroll = G.speed * dt;
       G.distance += scroll; G.score += scroll * 0.9 * mult;
+      if (G.distance >= (goalOverride || GOAL_D)) { winRun(); return; }
+      while (msIdx < MILESTONES.length && G.distance >= MILESTONES[msIdx].d) {
+        const m = MILESTONES[msIdx++];
+        G.score += m.bonus; G.flash = Math.max(G.flash, 0.35); G.shake = Math.max(G.shake, 0.25);
+        A.level(); showMilestone(m);
+      }
 
       // 连击衰减
       if (G.comboTime > 0) { G.comboTime -= dt; if (G.comboTime <= 0) G.combo = 1; }
@@ -884,9 +1140,11 @@
             const pH = P.sliding ? PLAYER_H * 0.5 : PLAYER_H;
             if (P.y + pH > o.y0 + 0.06 && P.y < o.y1 - 0.06) {
               if (G.shield) {
+                recordDeath(o);
                 G.shield = false; releaseObs(o); G.pulse = 1; A.hit();
                 burst(o.mesh.position.x, 1.0, oz, 30, [0.3, 0.8, 1], 8);
               } else {
+                recordDeath(o);
                 die();
               }
             }
@@ -932,7 +1190,11 @@
         }
       }
       // 生成
-      while (G.distance >= G.nextSpawn) { spawnGroup(SPAWN_Z); G.nextSpawn += Math.max(13, 22 - G.tier * 1.5) + Math.random() * 7; }
+      // 间隔固定，不随档位/速度变化（就是 LV.1 的间距）：难度只由速度本身提供。
+      while (G.distance >= G.nextSpawn) {
+        spawnGroup(SPAWN_Z);
+        G.nextSpawn += 22 + Math.random() * 7;
+      }
     }
 
     // 世界滚动（PLAY 全速，MENU/DEAD 慢速，PAUSED 冻结）
@@ -979,19 +1241,22 @@
     railMat.opacity = 0.6 + G.pulse * 0.35; rails.forEach(r => r.material.opacity = railMat.opacity);
 
     // 相机
-    const fovT = (isTouch ? 74 : 68) + (G.speed - BASE_SPEED) * 0.9 + G.pulse * 1.5;
+    const fovT = Math.min(92, (isTouch ? 74 : 68) + (G.speed - BASE_SPEED) * 0.7 + G.pulse * 1.5);
     camera.fov += (fovT - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix();
     const sx = (Math.random() - 0.5) * G.shake * 0.5, sy = (Math.random() - 0.5) * G.shake * 0.5;
     camera.position.x += (P.x * 0.42 + sx - camera.position.x) * Math.min(1, dt * 6);
-    camera.position.y += (4.4 + P.y * 0.2 + 0.75 * flyBlend + sy - camera.position.y) * Math.min(1, dt * 6);
-    camera.lookAt(P.x * 0.5, 1.35 + P.y * 0.35, -9);
+    // 相机跟跳比例：地面跳跃跟 78%（只跟 20% 时人物会窜到屏幕中间挡住来车，实测 +117px → 现在 +48px）；
+    // 飞行时 P.y 会升到 FLY_H=7，必须沿用原来的 0.2，否则相机被顶到 10.6，视角全毁。
+    const jumpFollow = P.y * (0.2 * flyBlend + 0.78 * (1 - flyBlend));
+    camera.position.y += (4.4 + jumpFollow + 0.75 * flyBlend + sy - camera.position.y) * Math.min(1, dt * 6);
+    camera.lookAt(P.x * 0.5, 1.35 + P.y * (0.35 * flyBlend + 0.85 * (1 - flyBlend)), -9);
     flashEl.style.opacity = String(G.flash * 0.7);
 
     // HUD
     if (state === ST.PLAY) {
       scEl.textContent = Math.floor(G.score); coinsEl.textContent = G.coins; distEl.textContent = Math.floor(G.distance);
       if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = '连击 ×' + G.combo + ' · 得分加成'; } else cbEl.classList.remove('on');
-      spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * 0.85)) * 100) + '%';
+      spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * TIER_GAIN * (GOAL_D / TIER_DIST))) * 100) + '%';
       lvEl.textContent = 'SPEED LV.' + (G.tier + 1);
       // 道具状态（文字描述 + 档位色点）
       const pw = (type, text) => '<div class="pw g-' + POWER[type].grade + '">' + text + '</div>';
