@@ -251,6 +251,9 @@ onUnmounted(() => {
 
 /* 跑酷全屏 */
 .game-view.parkour {
+  /* iframe 游戏自己处理滑动，父页面不要抢手势（否则会触发滚动/下拉刷新） */
+  touch-action: none;
+  overscroll-behavior: none;
   height: 100vh;
   height: 100dvh;
   height: calc(var(--vh, 1vh) * 100);
@@ -268,6 +271,7 @@ onUnmounted(() => {
 }
 
 .game-frame {
+  touch-action: none;
   flex: 1 1 auto;
   width: 100%;
   border: none;

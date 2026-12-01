@@ -78,7 +78,7 @@ function rollPick() {
 const S = {
   running: false, over: false, t: 0,
   li: 0, pace: 1, stamina: 1, sprint: false,
-  lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0,
+  lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0, slideBuffer: 0,
   streak: 0, stars: 0, morale: MAX_MORALE, maxSpeed: 0, dodged: 0, shoeT: 0, tierGot: [0, 0], foodLi: -1e9,
   mileIdx: 0, best: 0,
 };
@@ -989,7 +989,11 @@ function jump() {
   else S.jumpBuffer = 0.16;          // 空中按下 → 落地立刻起跳（跳跃缓冲）
 }
 const SLIDE_TIME = 0.62;
-function setSlide(v) { if (v && S.slide <= 0 && S.y <= 0.01) S.slide = SLIDE_TIME; }
+function setSlide(v) {
+  if (!v || S.slide > 0) return;
+  if (S.y <= 0.01) S.slide = SLIDE_TIME;
+  else S.slideBuffer = 0.18;        // 空中滑动 → 落地立刻滑铲（原来直接丢弃，手感像"没反应"）
+}
 
 addEventListener('keydown', (e) => {
   const k = e.key;
@@ -1011,9 +1015,19 @@ addEventListener('keyup', (e) => { if (e.key === 'Shift') KEY.sprint = false; })
 
 let touch = null;
 addEventListener('touchstart', (e) => {
-  if (!S.running) { if (e.target.tagName !== 'BUTTON') startGame(); return; }
+  // 开局只认「出 发 / 再来一次」按钮（它们自己的 click 处理负责 startGame）。
+  // 原来这里是"碰任何非 BUTTON 元素就开局"，开始页上的标题/诗/说明全是 div，
+  // 想滑动读说明，手指一落就开局——说明根本看不完。
+  if (!S.running) return;
   touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: performance.now() };
 }, { passive: true });
+// 竖直滑动被浏览器当成"滚动 / 下拉刷新"抢走时，touchend 不会到达，只会来 touchcancel，
+// 表现就是"下滑没反应"（横滑不可滚动所以一直正常）。运行中拦截滑动，菜单滚动不受影响。
+addEventListener('touchmove', (e) => {
+  if (S.running && e.cancelable) e.preventDefault();
+}, { passive: false });
+addEventListener('touchcancel', () => { touch = null; }, { passive: true });
+
 addEventListener('touchend', (e) => {
   if (!touch) return;
   const t = e.changedTouches[0];
@@ -1164,7 +1178,7 @@ let runPhase = 0;
 
 function resetGame() {
   S.running = false; S.over = false; S.li = 0; S.pace = 1; S.stamina = 1;
-  S.lane = 1; S.x = 0; S.xRoad = 0; S.y = 0; S.vy = 0; S.slide = 0; S.jumpGrace = 0; S.jumpBuffer = 0;
+  S.lane = 1; S.x = 0; S.xRoad = 0; S.y = 0; S.vy = 0; S.slide = 0; S.jumpGrace = 0; S.jumpBuffer = 0; S.slideBuffer = 0;
   S.streak = 0; S.stars = 0; S.morale = MAX_MORALE; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.foodLi = -1e9;
   S.tierGot = [0, 0];
   S.mileIdx = 0; S.endAt = 0; S.openingCard = 0; travel = 0; spawnAccum = 0; pickAccum = 0; propAccum = 0;
@@ -1358,6 +1372,10 @@ function update(dt) {
     if (S.jumpBuffer > 0) {
       S.jumpBuffer -= dt;
       if (S.y <= 0.15) { S.jumpBuffer = 0; S.vy = 13.8; S.jumpGrace = 0.16; Audio_.jump(); }
+    }
+    if (S.slideBuffer > 0) {
+      S.slideBuffer -= dt;
+      if (S.y <= 0.01) { S.slideBuffer = 0; S.slide = SLIDE_TIME; }
     }
     if (S.slide > 0) S.slide -= dt;
     if (S.poseSlide) S.slide = SLIDE_TIME * 0.42;   // 钉在翻滚中段便于观察

@@ -6,6 +6,12 @@
   box-sizing: border-box;
 }
 
+/* 掐掉 Chrome Android 的下拉刷新：iframe 游戏里竖直下滑会被它抢走，表现成"下滑没反应"或整页刷新 */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   margin: 0;
   padding: 0;
