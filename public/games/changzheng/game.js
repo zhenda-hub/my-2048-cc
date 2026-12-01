@@ -951,10 +951,17 @@ function applyZone(idx) {
 
 /* ---------------- 状态条 / HUD ---------------- */
 const $ = (id) => document.getElementById(id);
+/* 按位数给数字打标记：CSS 用 [data-len] 分档缩字，槽位固定 5ch，位数涨了也不会挤走邻居 */
+function setNum(el, txt) {
+  if (el.textContent !== txt) el.textContent = txt;
+  const n = (txt.match(/\d/g) || []).length;
+  if (el.dataset.len != n) el.dataset.len = n;
+}
+
 const hud = {
   distNum: $('distNum'), distBar: $('distBar'),
   starNum: $('starNum'), combo: $('combo'), spdNum: $('spdNum'),
-  spdfill: $('spdfill'), stamfill: $('stamfill'), stamNum: $('stamNum'), morale: $('morale'),
+  spdfill: $('spdfill'), morale: $('morale'),
   buff: $('buff'), buffName: $('buffName'), buffTime: $('buffTime'),
   flash: $('flash'), tip: $('tip'),
 };
@@ -1280,11 +1287,11 @@ function hit() {
 }
 
 function updateHud(dt) {
-  hud.distNum.textContent = fmt(S.li);
+  setNum(hud.distNum, fmt(S.li));
   hud.distBar.style.width = Math.min(100, S.li / LI_TOTAL * 100) + '%';
   hud.starNum.textContent = S.stars;
   const spd = 68 * S.pace;
-  hud.spdNum.textContent = Math.round(spd);
+  setNum(hud.spdNum, String(Math.round(spd)));
   hud.spdfill.style.width = Math.min(100, spd / SPEED_MAX * 100) + '%';
   hud.spdfill.classList.toggle('buff', S.shoeT > 0);
   // 道具状态固定在顶部，倒计时可读，不挡视线
@@ -1296,8 +1303,6 @@ function updateHud(dt) {
   } else if (hud.buff.classList.contains('on')) {
     hud.buff.className = '';
   }
-  hud.stamfill.style.width = (S.stamina * 100) + '%';
-  hud.stamNum.textContent = Math.round(S.stamina * 100);
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
   if (on) hud.combo.textContent = `连避 ×${S.streak}`;

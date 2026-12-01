@@ -46,11 +46,20 @@
   .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
   .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
   .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
-  .tb-w1{flex:1.4 1 0}
+  .tb-w1{flex:1.75 1 0}
   .tb-w2{flex:0 0 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
   .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
   .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.18em;color:var(--ink-soft);opacity:.8;white-space:nowrap;margin-bottom:calc(var(--s) * 0.1)}
+  /* 数字槽位：等宽数字下 5ch = 5 位数宽，位数变化时不再把邻居挤走；超 5 位按档缩字（不丢精度） */
   .tb-v{font-size:var(--num);font-weight:700;line-height:1.05;white-space:nowrap;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  /* 不预留固定槽（窄屏上 5ch 就会撑爆段宽），只按位数缩字；tabular-nums 保证字号相同时字宽不抖 */
+  .tb-v b{display:inline-block;text-align:right}
+  @media (max-width:360px){ .tb-v b[data-len="4"]{font-size:.9em} }   /* 320 窄屏上 4 位也会顶到 3px */
+  .tb-v b[data-len="5"]{font-size:.78em}
+  .tb-v b[data-len="6"]{font-size:.65em}
+  .tb-v b[data-len="7"]{font-size:.55em}
+  /* 体力段改成紧凑的「命」列：只占内容宽，把空间让给行程/速度 */
+  .tb-compact{flex:0 0 auto;padding:0 calc(var(--s) * 0.9)}
   .tb-v em{font-style:normal;font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.04em;font-weight:400;opacity:.62;margin-left:calc(var(--s) * 0.5)}
   .d-total{display:none}
   .bar{height:calc(var(--fs) * 0.33);width:100%;background:rgba(36,29,22,.26);border-radius:2px;overflow:hidden;
@@ -62,7 +71,7 @@
     background:linear-gradient(90deg,#8e7a4a,#b8892f 55%,var(--red-2));transition:width .12s linear}
   #spdfill.buff{background:linear-gradient(90deg,#c9a961,#ffd25a 60%,#fff0b8)}
   #spdpeak{position:absolute;top:calc(var(--fs) * -0.14);bottom:calc(var(--fs) * -0.14);right:-1px;width:calc(var(--fs) * 0.1);background:var(--ink);opacity:.5}
-  #stambar{height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;overflow:hidden;
+  #spdbar{position:relative;height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;/* 体力条已删 */
     box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
   #stamfill{height:100%;width:100%;background:linear-gradient(90deg,#7d8a63,#a8a04f);transition:width .1s}
   .stars{font-size:calc(var(--fs) * 1.2);font-weight:700;display:flex;align-items:center;gap:calc(var(--fs) * 0.35);justify-content:flex-end;
@@ -146,7 +155,7 @@
 
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
   @media (max-width:760px){
-    .tb-w1{flex:1.25 1 0}
+    .tb-w1{flex:1.6 1 0}
     .tb-k{letter-spacing:.1em}
     .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .row b{text-align:right;white-space:nowrap}
@@ -198,21 +207,18 @@
 <div id="hud">
   <div id="topbar" class="halo">
     <div class="tb-sec tb-w1">
-      <div class="tb-k">行 程</div>
-      <div class="tb-v"><b id="distNum">0</b><em class="d-total">/25,000</em><em class="d-unit">里</em></div>
+      <div class="tb-k">行 程 · 里</div>
+      <div class="tb-v"><b id="distNum">0</b></div>
       <div class="bar"><i id="distBar"></i></div>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec">
-      <div class="tb-k">速 度</div>
-      <div class="tb-v"><b id="spdNum">68</b><em>里/日</em></div>
+      <div class="tb-k">速 度 · 里/日</div>
+      <div class="tb-v"><b id="spdNum">68</b></div>
       <div id="spdbar"><div id="spdfill"></div><div id="spdpeak"></div></div>
     </div>
     <div class="tb-sep"></div>
-    <div class="tb-sec">
-      <div class="tb-k">体 力</div>
-      <div class="tb-v"><b id="stamNum">100</b><em>%</em></div>
-      <div id="stambar"><div id="stamfill"></div></div>
+    <div class="tb-sec tb-compact">
       <div class="morale" id="morale"><span class="morale-k">命</span><i></i><i></i></div>
     </div>
     <div class="tb-sep"></div>
