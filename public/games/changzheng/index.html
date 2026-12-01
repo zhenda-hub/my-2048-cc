@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>长征 · 二万五千里</title>
+<style>
+  :root{--ink:#241d16;
+    --ink-soft:#4a3f33;
+    --paper:#efe6d0;
+    --paper-2:#e3d7ba;
+    --red:#a8261f;
+    --red-2:#c2342a;
+    --gold:#b8892f;
+    --kai:"KaiTi","STKaiti","楷体","Kaiti SC",serif;
+    --song:"Songti SC","STSong","SimSun","宋体",serif;
+    /* 唯二刻度：--s 是长度单位，--fs 是正文字号。
+       所有间距 / 线条 / 图标都由它们派生，任何宽度连续缩放，不再按断点手调。 */
+    --s: clamp(11.3px, 1.8vmin, 21px);
+    --fs: calc(var(--s) * 1.5);                      /* 手机 15 / 1080p 24.3 / 2K 31.5 */
+    --num: clamp(26px, min(9.5vw, 7.4vmin), 104px);  /* 顶部大数字：同时受宽度和短边约束 */}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0f0c09;font-family:var(--kai);color:var(--ink);user-select:none}
+  #stage{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%;filter:contrast(1.07) saturate(1.06)}
+
+  /* ---------- 纸纹 / 暗角 / 做旧 ---------- */
+  .fx{position:fixed;inset:0;pointer-events:none;z-index:5}
+  .fx.grain{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4'/><feColorMatrix type='saturate' values='0'/></filter><rect width='220' height='220' filter='url(%23n)' opacity='0.5'/></svg>");
+    opacity:.16;mix-blend-mode:multiply;}
+  .fx.vig{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 40%,rgba(38,26,16,.30) 78%,rgba(24,16,9,.62) 100%)}
+  .fx.age{background:linear-gradient(180deg,rgba(214,190,140,.28),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 74%,rgba(96,72,40,.22));mix-blend-mode:multiply}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;transition:opacity .8s}
+  #hud.on{opacity:1}
+  .halo{text-shadow:0 0 10px rgba(239,230,208,.95),0 0 22px rgba(239,230,208,.55),0 1px 0 rgba(255,255,255,.5)}
+
+  /* ---------- 顶部 HUD 条 ---------- */
+  #topbar{position:absolute;left:0;right:0;top:0;z-index:12;
+    display:flex;align-items:flex-start;
+    padding:calc(var(--s) * 0.8) calc(var(--s) * 1.7) calc(var(--s) * 0.9);
+    background:linear-gradient(180deg,rgba(243,235,216,.97),rgba(238,229,207,.88) 66%,rgba(238,229,207,.52));
+    border-bottom:1px solid rgba(36,29,22,.16);
+    box-shadow:0 2px 12px rgba(30,20,10,.09)}
+  .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
+  .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
+  .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
+  .tb-w1{flex:1.4 1 0}
+  .tb-w2{flex:0 0 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
+  .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
+  .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.18em;color:var(--ink-soft);opacity:.8;white-space:nowrap;margin-bottom:calc(var(--s) * 0.1)}
+  .tb-v{font-size:var(--num);font-weight:700;line-height:1.05;white-space:nowrap;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .tb-v em{font-style:normal;font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.04em;font-weight:400;opacity:.62;margin-left:calc(var(--s) * 0.5)}
+  .d-total{display:none}
+  .bar{height:calc(var(--fs) * 0.33);width:100%;background:rgba(36,29,22,.26);border-radius:2px;overflow:hidden;
+    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
+  .bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red-2));transition:width .25s}
+  #spdbar{position:relative;height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;
+    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
+  #spdfill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;
+    background:linear-gradient(90deg,#8e7a4a,#b8892f 55%,var(--red-2));transition:width .12s linear}
+  #spdfill.buff{background:linear-gradient(90deg,#c9a961,#ffd25a 60%,#fff0b8)}
+  #spdpeak{position:absolute;top:calc(var(--fs) * -0.14);bottom:calc(var(--fs) * -0.14);right:-1px;width:calc(var(--fs) * 0.1);background:var(--ink);opacity:.5}
+  #stambar{height:calc(var(--fs) * 0.37);background:rgba(36,29,22,.26);border-radius:3px;overflow:hidden;
+    box-shadow:inset 0 1px 1px rgba(36,29,22,.3)}
+  #stamfill{height:100%;width:100%;background:linear-gradient(90deg,#7d8a63,#a8a04f);transition:width .1s}
+  .stars{font-size:calc(var(--fs) * 1.2);font-weight:700;display:flex;align-items:center;gap:calc(var(--fs) * 0.35);justify-content:flex-end;
+    background:rgba(246,239,220,.72);border:1px solid rgba(36,29,22,.26);padding:calc(var(--fs) * 0.1) calc(var(--fs) * 0.5);border-radius:2px;line-height:1.2}
+  .stars .five{width:calc(var(--fs) * 1.1);height:calc(var(--fs) * 1.1);flex:none;background:var(--red-2);
+    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+  .combo{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.12em;color:var(--red);height:calc(var(--fs) * 1.15);opacity:0;transition:opacity .3s}
+  .combo.on{opacity:1}
+  .morale{display:flex;gap:calc(var(--fs) * 0.25);justify-content:flex-start;align-items:center}
+  .morale-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.1em;color:var(--ink-soft);opacity:.8;margin-right:calc(var(--s) * 0.1)}
+  .morale i{width:calc(var(--fs) * 0.95);height:calc(var(--fs) * 0.95);flex:none;background:var(--red-2);opacity:.95;
+    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);transition:.3s}
+  .morale i.off{background:rgba(36,29,22,.22);opacity:.5}
+
+  /* ---------- 屏幕 ---------- */
+  .screen{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    background:radial-gradient(ellipse at 50% 40%,#f3ead4,#e2d5b4 62%,#cdbd97);
+    transition:opacity .6s;text-align:center;padding:calc(var(--s) * 1.5) calc(var(--s) * 2.3);
+    overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .screen::before,.screen::after{content:"";margin:auto;flex:none}
+  .screen.hide{opacity:0;pointer-events:none}
+  .paper-edge{position:absolute;inset:14px;border:1px solid rgba(36,29,22,.28);pointer-events:none}
+  .paper-edge:after{content:"";position:absolute;inset:5px;border:1px solid rgba(36,29,22,.16)}
+
+  .title-star{width:calc(var(--fs) * 1.9);height:calc(var(--fs) * 1.9);flex:none;background:var(--red);margin:0 auto calc(var(--fs) * 0.35);
+    clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+    animation:pulse 3.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.07);opacity:1}}
+  h1.big{font-size:calc(var(--fs) * 4.6);letter-spacing:.22em;margin:0 0 calc(var(--fs) * 0.28);font-weight:700;line-height:1;
+    text-shadow:2px 3px 0 rgba(168,38,31,.15)}
+  .sub{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.42em;color:var(--ink-soft);margin-bottom:calc(var(--fs) * 0.2)}
+  .poem{font-family:var(--sun-angle,var(--kai));font-size:calc(var(--fs) * 1.15);letter-spacing:.2em;
+    color:var(--ink-soft);margin:calc(var(--fs) * 0.9) 0 calc(var(--fs) * 0.3);line-height:1.8}
+  .poem .who{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.2em;opacity:.65}
+
+  .keys{display:flex;gap:calc(var(--fs) * 1.3);flex-wrap:wrap;justify-content:center;margin:calc(var(--fs) * 1.1) 0 calc(var(--fs) * 0.45);
+    font-family:var(--song);font-size:calc(var(--fs) * 1);color:var(--ink-soft)}
+  .keys div{display:flex;align-items:center;gap:calc(var(--fs) * 0.45)}
+  kbd{font-family:var(--song);font-size:calc(var(--fs) * 1);border:1px solid rgba(36,29,22,.45);border-radius:4px;
+    padding:calc(var(--fs) * 0.13) calc(var(--fs) * 0.45);background:rgba(255,255,255,.35)}
+  .btn{pointer-events:auto;cursor:pointer;margin-top:calc(var(--fs) * 0.85);border:2px solid var(--ink);background:var(--red);color:#f7efdb;
+    font-family:var(--kai);font-size:calc(var(--fs) * 1.73);letter-spacing:.34em;
+    padding:calc(var(--fs) * 0.65) calc(var(--fs) * 2.5) calc(var(--fs) * 0.65) calc(var(--fs) * 3);transition:.2s;
+    box-shadow:0 8px 22px rgba(120,30,24,.35)}
+  .btn:hover{background:var(--red-2);transform:translateY(-2px)}
+  .btn:active{transform:translateY(0)}
+  .tiny{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.14em;color:var(--ink-soft);opacity:.65;
+    margin-top:calc(var(--fs) * 0.85);line-height:1.7;max-width:42em}
+
+  /* 结算 */
+  #over h2{font-size:calc(var(--fs) * 2.3);letter-spacing:.28em;margin:0 0 calc(var(--fs) * 0.1)}
+  .report{width:min(26em,92vw);margin:calc(var(--fs) * 0.85) auto 0;border-top:1px solid rgba(36,29,22,.3);
+    display:grid;grid-template-columns:1fr;align-content:start}
+  .row{display:flex;justify-content:space-between;align-items:baseline;padding:calc(var(--fs) * 0.33) calc(var(--s) * 0.3);
+    border-bottom:1px solid rgba(36,29,22,.16);font-family:var(--song);font-size:calc(var(--fs) * 1)}
+  .row span{letter-spacing:.12em;color:var(--ink-soft)}
+  .row b{flex:none;margin-left:calc(var(--fs) * 0.95);font-family:var(--kai);font-size:calc(var(--fs) * 1.3);letter-spacing:.04em}
+  .row>span{min-width:0;line-height:1.45}
+  .row b.hl{color:var(--red);font-size:calc(var(--fs) * 1.47)}
+  .verdict{font-family:var(--kai);font-size:calc(var(--fs) * 1);letter-spacing:.1em;color:var(--ink-soft);
+    margin-top:calc(var(--fs) * 0.7);line-height:1.8;max-width:30em}
+  .sign{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.34em;color:var(--ink-soft);opacity:.6;margin-top:calc(var(--fs) * 0.5)}
+
+  #flash{position:fixed;inset:0;z-index:15;pointer-events:none;background:var(--red);opacity:0;transition:opacity .35s}
+  /* 顶部通知区：道具状态 + 瞬时提示，放在天上，不挡跑道和人物 */
+  #notice{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + var(--fs) * 7);transform:translateX(-50%);
+    z-index:14;display:flex;flex-direction:column;align-items:center;gap:calc(var(--fs) * 0.4);pointer-events:none;
+    width:max-content;max-width:92vw;transition:top .32s ease}
+  body.card-on #notice{top:var(--noticeY,calc(env(safe-area-inset-top,0px) + var(--fs) * 6))}
+  #tip{font-family:var(--kai);font-size:calc(var(--fs) * 1.27);letter-spacing:.2em;color:var(--ink);
+    border:1px solid rgba(36,29,22,.45);padding:calc(var(--fs) * 0.4) calc(var(--fs) * 1.1);opacity:0;transition:opacity .35s;white-space:nowrap;
+    background-color:rgba(244,236,216,.97);box-shadow:0 1px 7px rgba(36,29,22,.18)}
+  #tip.on{opacity:1}
+  #buff{display:none;white-space:nowrap;align-items:center;gap:calc(var(--fs) * 0.45);font-family:var(--kai);letter-spacing:.14em;
+    padding:calc(var(--fs) * 0.33) calc(var(--fs) * 0.95);border:1px solid rgba(36,29,22,.5);background:rgba(244,236,216,.97);
+    font-size:calc(var(--fs) * 1.13);box-shadow:0 1px 7px rgba(36,29,22,.22)}
+  #buff.on{display:flex}
+  #buff i{width:calc(var(--fs) * 0.6);height:calc(var(--fs) * 0.6);flex:none;background:currentColor;border-radius:50%;animation:pulse 1s ease-in-out infinite}
+  #buff.shoe{color:#8a6a20;border-color:rgba(138,106,32,.5)}
+  #buff b{font-family:var(--kai);font-size:calc(var(--fs) * 1.33);font-weight:400}
+
+  /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
+  @media (max-width:760px){
+    .tb-w1{flex:1.25 1 0}
+    .tb-k{letter-spacing:.1em}
+    .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .row b{text-align:right;white-space:nowrap}
+    .report{width:100%}
+    .verdict{max-width:100%}
+    .tiny{width:100%}
+    h1.big{letter-spacing:.1em}
+    .sub{letter-spacing:.12em}
+    .poem{letter-spacing:.02em}
+    .btn{letter-spacing:.18em}
+    #over h2{letter-spacing:.16em}
+    #tip{white-space:normal;text-align:center;line-height:1.5}
+  }
+  @media (min-width:900px){
+    /* 结算表在宽屏改两列：8 行高度减半，1080p 也不用滚 */
+    .report{grid-template-columns:1fr 1fr;column-gap:calc(var(--fs) * 2);width:auto;max-width:calc(var(--fs) * 54)}
+    .verdict{max-width:calc(var(--fs) * 54)}
+  }
+  @media (min-width:1000px){
+    .tb-k{letter-spacing:.16em}
+  }
+  @media (max-height:640px){
+    .poem{display:none}
+    .tiny{display:none}
+  }
+</style>
+
+</head>
+<body>
+<div id="stage"></div>
+<div class="fx age"></div>
+<div class="fx grain"></div>
+<div class="fx vig"></div>
+
+<div id="hud">
+  <div id="topbar" class="halo">
+    <div class="tb-sec tb-w1">
+      <div class="tb-k">行 程</div>
+      <div class="tb-v"><b id="distNum">0</b><em class="d-total">/25,000</em><em class="d-unit">里</em></div>
+      <div class="bar"><i id="distBar"></i></div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-sec">
+      <div class="tb-k">速 度</div>
+      <div class="tb-v"><b id="spdNum">68</b><em>里/日</em></div>
+      <div id="spdbar"><div id="spdfill"></div><div id="spdpeak"></div></div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-sec">
+      <div class="tb-k">体 力</div>
+      <div class="tb-v"><b id="stamNum">100</b><em>%</em></div>
+      <div id="stambar"><div id="stamfill"></div></div>
+      <div class="morale" id="morale"><span class="morale-k">命</span><i></i><i></i></div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-sec tb-w2">
+      <div class="stars"><span class="five"></span><b id="starNum">0</b></div>
+      <div class="combo" id="combo">连避 ×1</div>
+    </div>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="notice">
+  <div id="buff"><i></i><span id="buffName"></span><b id="buffTime"></b></div>
+  <div id="tip"></div>
+</div>
+
+<!-- 开始页 -->
+<div class="screen" id="start">
+  <div class="paper-edge"></div>
+  <div class="title-star"></div>
+  <div class="sub">1 9 3 4 · 1 0 —— 1 9 3 6 · 1 0</div>
+  <h1 class="big">长 征</h1>
+  <div class="sub" style="letter-spacing:.6em;margin-top:2px">二 万 五 千 里</div>
+  <div class="poem">红军不怕远征难，万水千山只等闲。<br/>五岭逶迤腾细浪，乌蒙磅礴走泥丸。<br/><span class="who">—— 毛泽东《七律·长征》1935.10</span></div>
+  <div class="keys">
+    <div><kbd>←</kbd><kbd>→</kbd> 换道</div>
+    <div><kbd>空格</kbd> / <kbd>↑</kbd> 跃起</div>
+    <div><kbd>↓</kbd> 伏身</div>
+    <div><kbd>Shift</kbd> 急行军</div>
+    <div><kbd>M</kbd> 静音</div>
+    <div>手机：左右滑 / 上滑跳 / 下滑伏</div>
+  </div>
+  <button class="btn" id="startBtn">出 发</button>
+  <div class="tiny">
+    全程 25,000 里（12,500 公里）· 368 天 · 纵横 11 省。里程、日期、里程碑与行军速度均按史实设定；<br/>
+    道具分两级 —— 初级：红星 · 干粮（常见）；中级：草鞋（少见，拾取后 6 秒加速）。<br/>
+    越稀有效果越强；抢红星、避险阻、保持无伤可提速，最高可达红四团飞夺泸定桥的 240 里 / 日。
+  </div>
+</div>
+
+<!-- 结算页 -->
+<div class="screen hide" id="over">
+  <div class="paper-edge"></div>
+  <div class="title-star" style="animation:none"></div>
+  <h2 id="overTitle">到 达 陕 北</h2>
+  <div class="sub" id="overSub">1935.10.19 · 吴起镇</div>
+  <div class="report">
+    <div class="row"><span>行程里程</span><b class="hl" id="rDist">0 里</b></div>
+    <div class="row"><span>折算公里</span><b id="rKm">0 公里</b></div>
+    <div class="row"><span>本局最高行军速度</span><b class="hl" id="rSpeed">0 里 / 日</b></div>
+    <div class="row"><span>占史实峰值<br>240 里 / 日</span><b id="rRatio">—</b></div>
+    <div class="row"><span>行军天数</span><b id="rDay">1 天</b></div>
+    <div class="row"><span>缴获红星 / 避过险阻</span><b id="rStar">0 / 0</b></div>
+    <div class="row"><span>拾获道具（初 / 中）</span><b id="rTier">0 / 0</b></div>
+    <div class="row"><span>途经里程碑</span><b id="rMile">0 处</b></div>
+  </div>
+  <div class="verdict" id="verdict"></div>
+  <button class="btn" id="againBtn">再 走 一 遍</button>
+  <div class="sign">红 军 万 岁</div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="./game.js"></script>
+
+</body>
+</html>
