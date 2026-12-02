@@ -4,7 +4,7 @@
     <div v-if="currentGame === 'home'" class="home">
       <button class="theme-btn" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
       <h1 class="lib-title">星图与尘埃的游戏库</h1>
-      <p class="lib-sub">Starchart &amp; Dust Game Library</p>
+      <p class="lib-sub">Starmap &amp; Dust Game Library</p>
       <p class="lib-note">支持电脑 · 平板 · 手机，任意尺寸自适应</p>
       <div class="lib-filters" role="group" aria-label="按来源筛选">
         <button

@@ -1,6 +1,6 @@
 [中文](README.md) · **English**
 
-# Starchart & Dust — Game Library
+# Starmap & Dust — Game Library
 
 A small browser game library. All three games ship with a **bot that plays them for you** — press nothing, just watch it clear the game.
 
