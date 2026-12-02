@@ -24,33 +24,30 @@ const ROAD_W = 9.6;
 /* ---------------- 里程碑（史实） ---------------- */
 const MILESTONES = [
   { li: 0,     date: '1934.10.10', name: '于都出发',   sub: '中央红军 8.6 万人夜渡于都河，踏上远征路。' },
-  { li: 1000,  date: '1934.11.27', name: '湘江战役',   sub: '血战五昼夜，突破第四道封锁线，红军锐减至 3 万余人。' },
-  { li: 1600,  date: '1934.12.12', name: '通道转兵',   sub: '放弃北上湘西，改向贵州，从重兵合围的口袋里钻了出来。' },
-  { li: 2000,  date: '1935.01.15', name: '遵义会议',   sub: '确立毛泽东的领导地位，队伍重新有了方向。' },
-  { li: 3000,  date: '1935.02',    name: '四渡赤水',   sub: '三个多月往返穿插，把几十万追兵拖在川黔山间。' },
-  { li: 5000,  date: '1935.05.03', name: '巧渡金沙江', sub: '皎平渡七条小船，七日七夜渡过全军。' },
-  { li: 6500,  date: '1935.05.25', name: '强渡大渡河', sub: '安顺场 17 勇士乘一条小船，冲上对岸。' },
-  { li: 6740,  date: '1935.05.29', name: '飞夺泸定桥', sub: '红四团一昼夜强行军 240 里，22 勇士攀铁索夺桥。' },
-  { li: 7500,  date: '1935.06.12', name: '翻越夹金山', sub: '海拔 4000 余米的第一座大雪山，缺氧、严寒、风暴。' },
-  { li: 9000,  date: '1935.08',    name: '过草地',     sub: '松潘草地泥沼无边，七天七夜，草根皮带充饥。' },
-  { li: 11000, date: '1935.09.17', name: '突破腊子口', sub: '天险腊子口，攀崖从背后突击，一夜破关。' },
-  { li: 12500, date: '1935.10.19', name: '吴起镇',     sub: '中央红军到达陕北，纵横 11 省，行程二万五千里。' },
-  { li: 20000, date: '1936.10.09', name: '会宁会师',   sub: '红一、二、四方面军会宁会师，长征全线告捷。' },
-  { li: 25000, date: '1936.10.22', name: '将台堡',     sub: '三军会师，二万五千里，胜利结束。' },
+  { li: 2160, date: '1934.11.27', name: '湘江战役',   sub: '血战五昼夜，突破第四道封锁线，红军锐减至 3 万余人。' },
+  { li: 3300, date: '1934.12.12', name: '通道转兵',   sub: '放弃北上湘西，改向贵州，从重兵合围的口袋里钻了出来。' },
+  { li: 5430, date: '1935.01.15', name: '遵义会议',   sub: '确立毛泽东的领导地位，队伍重新有了方向。' },
+  { li: 6530, date: '1935.02',    name: '四渡赤水',   sub: '三个多月往返穿插，把几十万追兵拖在川黔山间。' },
+  { li: 13330, date: '1935.05.03', name: '巧渡金沙江', sub: '皎平渡七条小船，七日七夜渡过全军。' },
+  { li: 14880, date: '1935.05.25', name: '强渡大渡河', sub: '安顺场 17 勇士乘一条小船，冲上对岸。' },
+  { li: 15120, date: '1935.05.29', name: '飞夺泸定桥', sub: '红四团一昼夜强行军 240 里，22 勇士攀铁索夺桥。' },   // 14880 → 15120 = 240 里，史实原文，1:1 不缩放
+  { li: 15800, date: '1935.06.12', name: '翻越夹金山', sub: '海拔 4000 余米的第一座大雪山，缺氧、严寒、风暴。' },
+  { li: 19150, date: '1935.08',    name: '过草地',     sub: '松潘草地泥沼无边，七天七夜，草根皮带充饥。' },
+  { li: 22910, date: '1935.09.17', name: '突破腊子口', sub: '天险腊子口，攀崖从背后突击，一夜破关。' },
+  { li: 25000, date: '1935.10.19', name: '吴起镇',     sub: '中央红军到达陕北，纵横 11 省，行程二万五千里 —— 长征在这里算走完了。整整一年后，红一、二、四方面军才在会宁、将台堡会师。' },
 ];
 
 /* ---------------- 地貌分区（随行军推进换景） ---------------- */
 const ZONES = [
   { li: 0,     name: '湘赣边',   sky: ['#dcdcc6', '#bcc2ab'], ground: '#7f8762', road: '#b6ac86', fog: '#ccd0b9', mtn: ['#3c4a3a', '#56634b', '#7f8a6c'], weather: 'rain',  mtnH: [1.0, 0.82, 0.62] , obA: '#8a8f7a', obB: '#6b5a3a', tree: '#3f5a3a', grass: '#4d5a34'},
-  { li: 1100,  name: '湘江',     sky: ['#d6d4c4', '#b3b8ac'], ground: '#6f7758', road: '#ada382', fog: '#c3c7b4', mtn: ['#333c33', '#4b5544', '#707a62'], weather: 'rain',  mtnH: [0.9, 0.8, 0.66] , obA: '#7d8375', obB: '#5f5136', tree: '#354b33', grass: '#48542f'},
-  { li: 2600,  name: '黔北赤水', sky: ['#e6dcc0', '#c9bda0'], ground: '#8b8262', road: '#bfb28c', fog: '#d6cbae', mtn: ['#4a4234', '#635a44', '#8b8262'], weather: 'none',  mtnH: [1.0, 0.9, 0.7] , obA: '#9c907a', obB: '#6b5334', tree: '#4a5c38', grass: '#5a5f36'},
-  { li: 5200,  name: '金沙江',   sky: ['#d3d8d4', '#aebbb8'], ground: '#6c7a70', road: '#a8a894', fog: '#bfcac4', mtn: ['#3a4744', '#4f605c', '#74867f'], weather: 'none',  mtnH: [1.15, 0.95, 0.7] , obA: '#8b938c', obB: '#5b5540', tree: '#38513f', grass: '#46553b'},
-  { li: 6600,  name: '大渡河',   sky: ['#cfd2ca', '#a7aca4'], ground: '#5f6357', road: '#9d9c8c', fog: '#b6bbb2', mtn: ['#2f3733', '#454e46', '#6b7367'], weather: 'none',  mtnH: [1.25, 1.05, 0.75] , obA: '#84867c', obB: '#514b38', tree: '#2f4536', grass: '#3f4a34'},
-  { li: 7300,  name: '夹金山',   sky: ['#e9eef2', '#c4ced8'], ground: '#dfe4e8', road: '#d3d7d8', fog: '#e0e7ed', mtn: ['#9aa6b4', '#b3bec9', '#cfd8df'], weather: 'snow',  mtnH: [1.3, 1.1, 0.85] , obA: '#dfe6ea', obB: '#8a8478', tree: '#2f4a3c', grass: '#c8d2d4'},
-  { li: 8200,  name: '松潘草地', sky: ['#d8dcc8', '#b6bda8'], ground: '#77804f', road: '#9d9c74', fog: '#c6ccb4', mtn: ['#5a6350', '#737c5e', '#98a07c'], weather: 'none',  mtnH: [0.7, 0.55, 0.4] , obA: '#7e8465', obB: '#4b4632', tree: '#4a5a34', grass: '#5e6b3a'},
-  { li: 11200, name: '腊子口',   sky: ['#d2cdbf', '#a9a496'], ground: '#6a6558', road: '#a09c8a', fog: '#b8b3a6', mtn: ['#3b3830', '#524e42', '#767162'], weather: 'none',  mtnH: [1.35, 1.1, 0.8] , obA: '#8a857a', obB: '#4a4436', tree: '#33452f', grass: '#42472f'},
-  { li: 12600, name: '陕北黄土', sky: ['#e8d9b6', '#cdb994'], ground: '#b39a6e', road: '#c9b58c', fog: '#ddcba6', mtn: ['#8a6f4a', '#a4885e', '#c0a377'], weather: 'none',  mtnH: [0.95, 0.8, 0.6] , obA: '#b6a179', obB: '#7a6440', tree: '#5a6a3c', grass: '#8a7c48'},
-  { li: 21000, name: '会师',     sky: ['#ecd9b0', '#d0b088'], ground: '#a98e60', road: '#c4ad80', fog: '#e0c99f', mtn: ['#7d5f3c', '#987a50', '#b89868'], weather: 'none',  mtnH: [0.9, 0.75, 0.55] , obA: '#b09a72', obB: '#6e5838', tree: '#5a6038', grass: '#8a7444'},
+  { li: 2330, name: '湘江',     sky: ['#d6d4c4', '#b3b8ac'], ground: '#6f7758', road: '#ada382', fog: '#c3c7b4', mtn: ['#333c33', '#4b5544', '#707a62'], weather: 'rain',  mtnH: [0.9, 0.8, 0.66] , obA: '#7d8375', obB: '#5f5136', tree: '#354b33', grass: '#48542f'},
+  { li: 3600, name: '黔北赤水', sky: ['#e6dcc0', '#c9bda0'], ground: '#8b8262', road: '#bfb28c', fog: '#d6cbae', mtn: ['#4a4234', '#635a44', '#8b8262'], weather: 'none',  mtnH: [1.0, 0.9, 0.7] , obA: '#9c907a', obB: '#6b5334', tree: '#4a5c38', grass: '#5a5f36'},
+  { li: 13500, name: '金沙江',   sky: ['#d3d8d4', '#aebbb8'], ground: '#6c7a70', road: '#a8a894', fog: '#bfcac4', mtn: ['#3a4744', '#4f605c', '#74867f'], weather: 'none',  mtnH: [1.15, 0.95, 0.7] , obA: '#8b938c', obB: '#5b5540', tree: '#38513f', grass: '#46553b'},
+  { li: 15050, name: '大渡河',   sky: ['#cfd2ca', '#a7aca4'], ground: '#5f6357', road: '#9d9c8c', fog: '#b6bbb2', mtn: ['#2f3733', '#454e46', '#6b7367'], weather: 'none',  mtnH: [1.25, 1.05, 0.75] , obA: '#84867c', obB: '#514b38', tree: '#2f4536', grass: '#3f4a34'},
+  { li: 15650, name: '夹金山',   sky: ['#e9eef2', '#c4ced8'], ground: '#dfe4e8', road: '#d3d7d8', fog: '#e0e7ed', mtn: ['#9aa6b4', '#b3bec9', '#cfd8df'], weather: 'snow',  mtnH: [1.3, 1.1, 0.85] , obA: '#dfe6ea', obB: '#8a8478', tree: '#2f4a3c', grass: '#c8d2d4'},
+  { li: 19000, name: '松潘草地', sky: ['#d8dcc8', '#b6bda8'], ground: '#77804f', road: '#9d9c74', fog: '#c6ccb4', mtn: ['#5a6350', '#737c5e', '#98a07c'], weather: 'none',  mtnH: [0.7, 0.55, 0.4] , obA: '#7e8465', obB: '#4b4632', tree: '#4a5a34', grass: '#5e6b3a'},
+  { li: 23100, name: '腊子口',   sky: ['#d2cdbf', '#a9a496'], ground: '#6a6558', road: '#a09c8a', fog: '#b8b3a6', mtn: ['#3b3830', '#524e42', '#767162'], weather: 'none',  mtnH: [1.35, 1.1, 0.8] , obA: '#8a857a', obB: '#4a4436', tree: '#33452f', grass: '#42472f'},
+  { li: 24200, name: '陕北黄土', sky: ['#e8d9b6', '#cdb994'], ground: '#b39a6e', road: '#c9b58c', fog: '#ddcba6', mtn: ['#8a6f4a', '#a4885e', '#c0a377'], weather: 'none',  mtnH: [0.95, 0.8, 0.6] , obA: '#b6a179', obB: '#7a6440', tree: '#5a6a3c', grass: '#8a7c48'},
 ];
 
 /* ---------------- 道具分级 ----------------
@@ -1298,32 +1295,30 @@ function endGame() {
       : '慢慢走，也要走完。二万五千里不是跑出来的，是一天一天熬出来的。';
   const END = endingFor(S.li);
   $('verdict').textContent = S.li >= LI_TOTAL
-    ? '1936 年 10 月，三军在会宁、将台堡会师。二万五千里，纵横十一个省，翻过十八座大山，渡过二十四条大河 —— 你走完了。' + v
+    ? '1935 年 10 月 19 日，中央红军到达吴起镇。二万五千里，纵横十一个省，翻过十八座大山，渡过二十四条大河 —— 你走完了。整整一年后的 1936 年 10 月，红一、二、四方面军才在会宁、将台堡会师，长征全线告捷。' + v
     : END.text + (ratio >= 0.995 ? '不过你一度跑出了红四团的速度，只是没能跑到底。' : '');
   $('overTitle').textContent = END.title;
   $('overSub').textContent = S.li >= LI_TOTAL
-    ? '1936.10.22 · 将台堡'
+    ? '1935.10.19 · 吴起镇 · 25,000 里'
     : `行至 ${fmt(S.li)} 里 · 第 ${Math.round(S.li / LI_TOTAL * DAYS) || 1} 天 · 尚差 ${fmt(LI_TOTAL - S.li)} 里`;
   hud.tip.classList.remove('on');
   hud.buffs.classList.remove('on');
   $('over').classList.remove('hide');
 }
 
-/* 失败结语按走到哪一段走：死在第一步和死在将台堡门前不是一回事。
+/* 失败结语按走到哪一段走：死在第一步和死在吴起镇门前不是一回事。
    阈值对齐 MILESTONES，标题说的是"下一处没能到的地标"。 */
 const ENDINGS = [
   [0,     '湘 江 未 渡', '第四道封锁线横在面前。八万六千人从这里过江，过去的是三万。'],
-  [1000,  '遵 义 未 至', '队伍正往贵州转，你没能跟上。'],
-  [2000,  '折 戟 赤 水', '四渡赤水，来回穿插。这一次，敌人的包围圈先合上了。'],
-  [5000,  '大 渡 河 畔', '安顺场的十七勇士已经冲上对岸，你没能挤上那条小船。'],
-  [6740,  '泸 定 未 夺', '十三根铁索横在大渡河上，二十二名勇士爬上去了，你没有。'],
-  [7500,  '雪 山 埋 骨', '夹金山海拔四千一百米，空气薄得喘不上气。你留在了雪线以上。'],
-  [9000,  '草 地 无 归', '松潘草地七天七夜，草根吃完了吃皮带。你没走出那片泥沼。'],
-  [11000, '腊 子 口 前', '天险就在眼前，攀崖的绳子还攥在手里。'],
-  [12500, '陕 北 独 行', '吴起镇到了，队伍却没能等到会师那一天。'],
-  [20000, '会 师 无 期', '会宁的城墙已经在望，三军会师你没赶上。'],
-  [24500, '一 步 之 遥', '将台堡就在前面，三军会师的号声你都听见了。'],
-  [LI_TOTAL, '胜 利 会 师', ''],
+  [2160,  '遵 义 未 至', '队伍正往贵州转，你没能跟上。'],
+  [5430,  '折 戟 赤 水', '四渡赤水，来回穿插。这一次，敌人的包围圈先合上了。'],
+  [13330, '大 渡 河 畔', '安顺场的十七勇士已经冲上对岸，你没能挤上那条小船。'],
+  [15120, '泸 定 未 夺', '十三根铁索横在大渡河上，二十二名勇士爬上去了，你没有。'],
+  [15800, '雪 山 埋 骨', '夹金山海拔四千一百米，空气薄得喘不上气。你留在了雪线以上。'],
+  [19150, '草 地 无 归', '松潘草地七天七夜，草根吃完了吃皮带。你没走出那片泥沼。'],
+  [22910, '腊 子 口 前', '天险就在眼前，攀崖的绳子还攥在手里。'],
+  [24500, '一 步 之 遥', '吴起镇就在前面，陕北的土塬已经望得见了。'],
+  [LI_TOTAL, '胜 利 到 达', ''],
 ];
 function endingFor(li) {
   let pick = ENDINGS[0];
@@ -1333,7 +1328,7 @@ function endingFor(li) {
 
 let lastHit = -9;
 function hit() {
-  if (S.arrived) return;   // 已到将台堡，不再判死
+  if (S.arrived) return;   // 已到吴起镇（终点），不再判死
   if (S.god) return;
   if (S.t >= lastHit + 1.1) lastHit = S.t; else return;
   // 一条命：斗笠永久持有，撞一次即消耗
@@ -1421,7 +1416,7 @@ function update(dt) {
   const streakBonus = Math.min(S.streak, 8) * 0.10;              // 连避最多 +0.8（需连续 8 次）
   const buff = S.shoeT > 0 ? 0.4 : 0;                                // 中级增益
   let target = 1 + progRamp + streakBonus + buff;
-  if (S.arrived) target = 0.45;            // 冲线后收速，像"走到会师门下"
+  if (S.arrived) target = 0.45;            // 冲线后收速，像"走到吴起镇门下"
   target = Math.min(target, SPEED_MAX / 68);
   if (S.running) {
     S.pace += (target - S.pace) * Math.min(1, dt * 1.1);         // 加速更黏，像火车起步
@@ -1769,7 +1764,7 @@ function update(dt) {
     Audio_.mile();
     S.mileIdx++;
     if (M.li >= LI_TOTAL) {
-      // 将台堡到了：不再有障碍和道具，画面就停在门楼前
+      // 吴起镇到了：不再有障碍和道具，画面就停在门楼前
       S.arrived = true;
       for (const o of obPool) { o.active = false; if (o.mesh) o.mesh.visible = false; }
       for (const p of pickPool) { p.active = false; p.magnet = false; if (p.mesh) p.mesh.visible = false; }   // 池槽的 mesh 是懒创建的，可能是 null
