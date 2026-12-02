@@ -24,6 +24,9 @@
           <div class="card-desc">{{ game.desc }}</div>
         </button>
       </div>
+      <footer class="site-footer">
+        Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust. All Rights Reserved.
+      </footer>
     </div>
 
     <!-- 游戏视图 -->
@@ -111,6 +114,22 @@ onUnmounted(() => {
   color: #eafcff;
   text-align: center;
   box-sizing: border-box;
+}
+
+/* 页脚：正常文档流 + margin-top:auto —— 内容不满一屏时贴视口底部，
+   内容超一屏时跟在卡片后面随页面滚动（用 fixed 会在滚动中压住卡片） */
+.site-footer {
+  align-self: stretch;
+  margin-top: auto;
+  padding: 26px 0 calc(max(20px, env(safe-area-inset-bottom, 0px)) + 6px);
+  border-top: 1px solid rgba(94, 242, 255, 0.16);
+  text-align: center;
+  font-size: clamp(11px, 1.5vw, 13px);
+  letter-spacing: 0.06em;
+  line-height: 1.7;
+  color: rgba(234, 252, 255, 0.62);
+  text-wrap: balance;
+  word-break: keep-all;   /* 中文名不许被拆开（"星图与尘 / 埃" 很难看） */
 }
 
 .lib-title {
