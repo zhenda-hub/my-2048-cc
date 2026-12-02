@@ -244,6 +244,8 @@ const Audio_ = (() => {
     star() { init(); tone(1180, 0.14, 'triangle', 0.26); setTimeout(() => tone(1560, 0.16, 'triangle', 0.16), 55); },
     hit() { init(); noise(0.32, 0.5, 260); tone(120, 0.3, 'sawtooth', 0.22, 60); },
     jump() { init(); tone(420, 0.12, 'square', 0.1, 620); },
+    lane() { init(); noise(0.1, 0.12, 1500); tone(560, 0.09, 'triangle', 0.07, 300); },
+    slide() { init(); noise(0.34, 0.16, 620); tone(300, 0.3, 'sine', 0.09, 110); },
     charge() { init(); [392, 523, 659, 880].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sawtooth', 0.13), i * 75)); },
     mile() { init(); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.42, 'triangle', 0.16), i * 130)); },
     end() { init(); [392, 523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.9, 'triangle', 0.15), i * 180)); },
@@ -1052,6 +1054,7 @@ function goLane(dir) {
   const n = S.lane + dir;
   if (n < 0 || n > 2) return;
   S.lane = n;
+  Audio_.lane();
 }
 function jump() {
   if (!S.running) return;
@@ -1061,7 +1064,7 @@ function jump() {
 const SLIDE_TIME = 0.62;
 function setSlide(v) {
   if (!v || S.slide > 0) return;
-  if (S.y <= 0.01) S.slide = SLIDE_TIME;
+  if (S.y <= 0.01) { S.slide = SLIDE_TIME; Audio_.slide(); }
   else S.slideBuffer = 0.18;        // 空中滑动 → 落地立刻滑铲（原来直接丢弃，手感像"没反应"）
 }
 
@@ -1463,7 +1466,7 @@ function update(dt) {
     }
     if (S.slideBuffer > 0) {
       S.slideBuffer -= dt;
-      if (S.y <= 0.01) { S.slideBuffer = 0; S.slide = SLIDE_TIME; }
+      if (S.y <= 0.01) { S.slideBuffer = 0; S.slide = SLIDE_TIME; Audio_.slide(); }
     }
     if (S.slide > 0) S.slide -= dt;
     if (S.poseSlide) S.slide = SLIDE_TIME * 0.42;   // 钉在翻滚中段便于观察
