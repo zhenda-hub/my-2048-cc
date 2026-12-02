@@ -1029,7 +1029,8 @@ const hud = {
   distNum: $('distNum'), distBar: $('distBar'),
   starNum: $('starNum'), combo: $('combo'), spdNum: $('spdNum'),
   spdfill: $('spdfill'),
-  buff: $('buff'), buffName: $('buffName'), buffTime: $('buffTime'), hatBadge: $('hatBadge'),
+  buffs: $('buffs'), biShoe: $('biShoe'), biHorn: $('biHorn'), biHat: $('biHat'),
+  biShoeT: $('biShoe').querySelector('b'), biHornT: $('biHorn').querySelector('b'),
   flash: $('flash'), tip: $('tip'),
 };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -1304,7 +1305,7 @@ function endGame() {
     ? '1936.10.22 · 将台堡'
     : `行至 ${fmt(S.li)} 里 · 第 ${Math.round(S.li / LI_TOTAL * DAYS) || 1} 天 · 尚差 ${fmt(LI_TOTAL - S.li)} 里`;
   hud.tip.classList.remove('on');
-  hud.buff.classList.remove('on');
+  hud.buffs.classList.remove('on');
   $('over').classList.remove('hide');
 }
 
@@ -1379,20 +1380,14 @@ function updateHud(dt) {
   setNum(hud.spdNum, String(Math.round(spd)));
   hud.spdfill.style.width = Math.min(100, spd / SPEED_MAX * 100) + '%';
   hud.spdfill.classList.toggle('buff', S.shoeT > 0);
-  // 道具状态固定在顶部，倒计时可读，不挡视线（军号优先，时间更短更急）
-  const hornOn = S.hornT > 0.05;
-  const bt = hornOn ? S.hornT : S.shoeT;
-  if (bt > 0.05) {
-    hud.buff.className = 'on ' + (hornOn ? 'horn' : 'shoe');
-    hud.buffName.textContent = hornOn ? '军号' : '草鞋';
-    hud.buffTime.textContent = bt.toFixed(1) + 's';
-  } else if (hud.buff.classList.contains('on')) {
-    hud.buff.className = '';
-  }
-  if (hud.hatBadge) {
-    hud.hatBadge.classList.toggle('on', !!S.hat);
-    if (S.hat) hud.hatBadge.textContent = '护';
-  }
+  // 道具状态栏：三个槽各自独立显示，吃几个显示几个
+  const showShoe = S.shoeT > 0.05, showHorn = S.hornT > 0.05, showHat = !!S.hat;
+  hud.biShoe.classList.toggle('on', showShoe);
+  hud.biHorn.classList.toggle('on', showHorn);
+  hud.biHat.classList.toggle('on', showHat);
+  hud.buffs.classList.toggle('on', showShoe || showHorn || showHat);
+  if (showShoe) hud.biShoeT.textContent = S.shoeT.toFixed(1);
+  if (showHorn) hud.biHornT.textContent = S.hornT.toFixed(1);
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
   if (on) hud.combo.textContent = `连避 ×${S.streak}`;
@@ -1724,22 +1719,21 @@ function update(dt) {
     const dy = p.mesh.position.y - (S.y + 0.9);
     const crossed = prevD > -1.2 && p.d < 1.2;
     const reach = p.magnet ? (Math.hypot(dx, dy) < 1.05) : (Math.abs(dx) < 1.3 && Math.abs(dy) < 1.7);
-    if (S.running && crossed && reach) {
+    // 被吸过来的只要贴身就无条件吃掉，避免它收敛在人物身上却没判定成功（表现为"身边挂个巨星"）
+    const grazed = p.magnet && Math.abs(p.d) < 1.2;
+    if (S.running && (grazed || (crossed && reach))) {
       p.active = false; p.mesh.visible = false; p.magnet = false;
       if (p.type !== 'star') S.tierGot[PICKS[p.type].tier - 1]++;
-      const tag = TIERS[PICKS[p.type].tier].label + ' · ';
       if (p.type === 'star') { S.stars++; Audio_.star(); }
-      else if (p.type === 'shoe') { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
-      else if (p.type === 'horn') { S.hornT = 10; Audio_.star(); showTip(tag + '军号 · 10 秒吸附', 1.3); }
-      else {   // 斗笠：永久护盾，只挡一次
-        if (S.hat) showTip(tag + '斗笠 · 已有护盾', 1.0);
-        else { S.hat = true; Audio_.star(); showTip(tag + '斗笠 · 护盾', 1.4); }
-      }
+      else if (p.type === 'shoe') { S.shoeT = 6; Audio_.star(); }
+      else if (p.type === 'horn') { S.hornT = 10; Audio_.star(); }
+      else { S.hat = true; Audio_.star(); }   // 斗笠：永久护盾，只挡一次；已有则不叠
       continue;
     }
 
-    // ④ 回收
-    if (p.d < -14) { p.active = false; p.mesh.visible = false; p.magnet = false; }
+    // ④ 回收：擦过人物就立刻藏，别让它退到相机前被放大成"身后一个巨星"
+    // （相机在 z≈9.2，收集物 d 从 0 退到 -14 要 0.5 秒左右，正好卡在人身后糊满画面）
+    if (p.d < -2.5) { p.active = false; p.mesh.visible = false; p.magnet = false; }
   }
 
   // —— 装饰推进 ——

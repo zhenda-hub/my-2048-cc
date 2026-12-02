@@ -149,14 +149,18 @@
     border:1px solid rgba(36,29,22,.45);padding:calc(var(--fs) * 0.4) calc(var(--fs) * 1.1);opacity:0;transition:opacity .35s;white-space:nowrap;
     background-color:rgba(244,236,216,.97);box-shadow:0 1px 7px rgba(36,29,22,.18)}
   #tip.on{opacity:1}
-  #buff{display:none;white-space:nowrap;align-items:center;gap:calc(var(--fs) * 0.45);font-family:var(--kai);letter-spacing:.14em;
-    padding:calc(var(--fs) * 0.33) calc(var(--fs) * 0.95);border:1px solid rgba(36,29,22,.5);background:rgba(244,236,216,.97);
-    font-size:calc(var(--fs) * 1.13);box-shadow:0 1px 7px rgba(36,29,22,.22)}
-  #buff.on{display:flex}
-  #buff i{width:calc(var(--fs) * 0.6);height:calc(var(--fs) * 0.6);flex:none;background:currentColor;border-radius:50%;animation:pulse 1s ease-in-out infinite}
-  #buff.shoe{color:#8a6a20;border-color:rgba(138,106,32,.5)}
-  #buff.horn{color:#a8261f;border-color:rgba(168,38,31,.55)}
-  #buff b{font-family:var(--kai);font-size:calc(var(--fs) * 1.33);font-weight:400}
+  /* 道具状态栏：三个槽各自独立，吃几个显示几个 */
+  #buffs{display:none;flex-wrap:wrap;justify-content:center;gap:calc(var(--fs) * 0.26)}
+  #buffs.on{display:flex}
+  .bi{display:none;white-space:nowrap;align-items:center;gap:calc(var(--fs) * 0.3);font-family:var(--kai);letter-spacing:.06em;
+    padding:calc(var(--fs) * 0.28) calc(var(--fs) * 0.5);border:1px solid rgba(36,29,22,.5);background:rgba(244,236,216,.97);
+    font-size:calc(var(--fs) * 1.0);box-shadow:0 1px 7px rgba(36,29,22,.22)}
+  .bi.on{display:flex}
+  .bi i{width:calc(var(--fs) * 0.5);height:calc(var(--fs) * 0.5);flex:none;background:currentColor;border-radius:50%;animation:pulse 1s ease-in-out infinite}
+  .bi b{font-family:var(--kai);font-size:calc(var(--fs) * 1.2);font-weight:400;font-variant-numeric:tabular-nums}
+  .bi.shoe{color:#8a6a20;border-color:rgba(138,106,32,.5)}
+  .bi.horn{color:#a8261f;border-color:rgba(168,38,31,.55)}
+  .bi.hat{color:#b8892f;border-color:rgba(184,137,47,.62);background:rgba(255,246,222,.97)}
 
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
   @media (max-width:760px){
@@ -239,7 +243,7 @@
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec tb-w2">
-      <div class="stars"><span class="five"></span><b id="starNum">0</b><b class="hat-badge" id="hatBadge">护</b></div>
+      <div class="stars"><span class="five"></span><b id="starNum">0</b></div>
       <div class="combo" id="combo">连避 ×1</div>
     </div>
   </div>
@@ -253,7 +257,11 @@
 
 <div id="flash"></div>
 <div id="notice">
-  <div id="buff"><i></i><span id="buffName"></span><b id="buffTime"></b></div>
+  <div id="buffs">
+    <div class="bi shoe" id="biShoe"><i></i><span>草鞋</span><b>0.0s</b></div>
+    <div class="bi horn" id="biHorn"><i></i><span>军号</span><b>0.0s</b></div>
+    <div class="bi hat" id="biHat"><i></i><span>护盾</span><b>×1</b></div>
+  </div>
   <div id="tip"></div>
 </div>
 
