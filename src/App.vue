@@ -104,12 +104,15 @@ onUnmounted(() => {
 /* ---- 首页 ---- */
 .home {
   position: relative;
+  /* 全屏页用 dvh；再给一层 --vh JS 兜底（老安卓/老 Safari） */
   min-height: 100vh;
+  min-height: 100dvh;
+  min-height: calc(var(--vh, 1vh) * 100);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(var(--s) * 2.1);
   background: radial-gradient(80% 80% at 50% 30%, #16203a 0%, #0b0f1a 70%);
   color: #eafcff;
   text-align: center;
@@ -121,10 +124,11 @@ onUnmounted(() => {
 .site-footer {
   align-self: stretch;
   margin-top: auto;
-  padding: 26px 0 calc(max(20px, env(safe-area-inset-bottom, 0px)) + 6px);
+  padding: calc(var(--s) * 2.3) 0
+    calc(max(calc(var(--s) * 1.8), env(safe-area-inset-bottom, 0px)) + calc(var(--s) * 0.5));
   border-top: 1px solid rgba(94, 242, 255, 0.16);
   text-align: center;
-  font-size: clamp(11px, 1.5vw, 13px);
+  font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.06em;
   line-height: 1.7;
   color: rgba(234, 252, 255, 0.62);
@@ -132,8 +136,9 @@ onUnmounted(() => {
   word-break: keep-all;   /* 中文名不许被拆开（"星图与尘 / 埃" 很难看） */
 }
 
+/* 主视觉标题：跟 --fs 放大，同时用 vw 封顶防止手机上一行放不下 */
 .lib-title {
-  font-size: clamp(24px, 6vw, 52px);
+  font-size: min(calc(var(--fs) * 1.9), 10.5vw);
   letter-spacing: 0.04em;
   line-height: 1.2;
   color: #00e5ff;
@@ -141,24 +146,24 @@ onUnmounted(() => {
 }
 
 .lib-sub {
-  margin-top: 8px;
-  font-size: clamp(11px, 1.5vw, 13px);
+  margin-top: calc(var(--s) * 0.7);
+  font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.22em;
   line-height: 1.6;
   color: #7fa8c8;
 }
 
 .game-grid {
-  margin-top: 44px;
+  margin-top: calc(var(--s) * 3.9);
   display: flex;
-  gap: 24px;
+  gap: calc(var(--s) * 2.1);
   flex-wrap: wrap;
   justify-content: center;
 }
 
 .game-card {
-  width: 240px;
-  padding: 30px 20px;
+  width: calc(var(--fs) * 14);
+  padding: calc(var(--s) * 2.6) calc(var(--s) * 1.75);
   border-radius: 16px;
   cursor: pointer;
   background: rgba(11, 15, 26, 0.72);
@@ -177,16 +182,16 @@ onUnmounted(() => {
 
 /* 首页标题下方：仓库地址 */
 .repo-link {
-  margin-top: 18px;
+  margin-top: calc(var(--s) * 1.6);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
+  gap: calc(var(--s) * 0.7);
+  padding: calc(var(--s) * 0.8) calc(var(--s) * 1.4);
   border-radius: 999px;
   border: 1px solid rgba(94, 242, 255, 0.28);
   background: rgba(11, 15, 26, 0.6);
   color: #9feaff;
-  font-size: 13px;
+  font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.04em;
   text-decoration: none;
   transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -200,19 +205,19 @@ onUnmounted(() => {
 
 
 .card-icon {
-  font-size: 50px;
+  font-size: calc(var(--fs) * 2.9);
   line-height: 1;
 }
 
 .card-title {
-  margin-top: 14px;
-  font-size: 20px;
+  margin-top: calc(var(--s) * 1.25);
+  font-size: calc(var(--fs) * 1.18);
   font-weight: 700;
 }
 
 .card-desc {
-  margin-top: 8px;
-  font-size: 13px;
+  margin-top: calc(var(--s) * 0.7);
+  font-size: calc(var(--fs) * 0.72);
   color: #8fb8d8;
   line-height: 1.5;
 }
@@ -225,7 +230,7 @@ onUnmounted(() => {
   /* 兜底：JS 写入 --vh（真实可见高度/100），dvh 不生效的安卓/老 Safari 也能对齐 */
   min-height: calc(var(--vh, 1vh) * 100);
   /* 顶栏是 fixed，内容要让出它的高度（含刘海安全区） */
-  padding-top: calc(48px + env(safe-area-inset-top));
+  padding-top: calc(var(--s) * 4.6 + env(safe-area-inset-top));
   box-sizing: border-box;
 }
 
@@ -238,23 +243,25 @@ onUnmounted(() => {
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 14px;
-  height: 48px;
-  padding: 0 16px;
+  gap: calc(var(--s) * 1.25);
+  padding: 0 calc(var(--s) * 1.4);
   padding-top: env(safe-area-inset-top);
-  height: calc(48px + env(safe-area-inset-top));
+  height: calc(var(--s) * 4.6 + env(safe-area-inset-top));
   background: #0b0f1a;
   border-bottom: 1px solid rgba(94, 242, 255, 0.22);
 }
 
 .back-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--fs) * 2.6);   /* iOS 触摸高度下限 44px */
   background: transparent;
   border: 1px solid rgba(94, 242, 255, 0.45);
   color: #9feaff;
   border-radius: 8px;
-  padding: 7px 16px;
+  padding: calc(var(--s) * 0.6) calc(var(--s) * 1.4);
   cursor: pointer;
-  font-size: 14px;
+  font-size: calc(var(--fs) * 0.82);
   font-family: inherit;
 }
 
@@ -264,7 +271,7 @@ onUnmounted(() => {
 
 .game-name {
   color: #7fa8c8;
-  font-size: 13px;
+  font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.2em;
 }
 
@@ -280,7 +287,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   /* 固定顶栏占位：内容区从栏的下沿开始 */
-  padding-top: calc(48px + env(safe-area-inset-top));
+  padding-top: calc(var(--s) * 4.6 + env(safe-area-inset-top));
   box-sizing: border-box;
 }
 

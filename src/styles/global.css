@@ -1,4 +1,11 @@
-/* Global styles for 2048 game */
+/* 全局样式（单刻度响应式：全站尺寸只跟 --s / --fs / --num 走，媒体查询只放布局开关） */
+
+:root {
+  /* 唯一长度刻度：手机 11.3px / 1080p 约 19.4px / 2K 封顶 21px */
+  --s: clamp(11.3px, 1.8vmin, 21px);
+  --fs: calc(var(--s) * 1.5);                      /* 正文基准：手机 17px / 1080p 29px / 2K 31.5px */
+  --num: clamp(26px, min(9.5vw, 7.4vmin), 104px);  /* 大号展示数字：同时受宽度和短边约束 */
+}
 
 * {
   margin: 0;
