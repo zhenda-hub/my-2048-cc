@@ -151,4 +151,6 @@ Pushing to `main` publishes to GitHub Pages via GitHub Actions (`.github/workflo
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2023-2026 星图与尘埃 (Starmap & Dust)
+
+Third-party credits: the original 2048 logic is by [Gabriele Cirulli](https://github.com/gabrielecirulli/2048) (MIT); Three.js (MIT) is loaded from a CDN.

@@ -169,4 +169,6 @@ Vue 3（Composition API + `<script setup>`） · TypeScript · Vite 5 · Vitest
 
 ## 许可证
 
-MIT
+[MIT](LICENSE) © 2023-2026 星图与尘埃 (Starmap & Dust)
+
+第三方致谢：2048 原版逻辑源自 [Gabriele Cirulli](https://github.com/gabrielecirulli/2048)（MIT）；Three.js（MIT）通过 CDN 加载。

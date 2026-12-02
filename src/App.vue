@@ -25,7 +25,7 @@
         </button>
       </div>
       <footer class="site-footer">
-        Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust. All Rights Reserved.
+        Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
       </footer>
     </div>
 
