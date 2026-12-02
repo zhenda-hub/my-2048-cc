@@ -85,11 +85,11 @@ const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
 const activeGame = computed(() => (currentGame.value === 'home' ? undefined : getGame(currentGame.value)));
 
-/* ---- 来源筛选：全部 / 原版 / 原创 ---- */
+/* ---- 来源筛选：全部 / 经典 / 原创 ---- */
 type Filter = 'all' | GameEntry['origin'];
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: '全部' },
-  { id: 'classic', label: '原版' },
+  { id: 'classic', label: '经典' },
   { id: 'original', label: '原创' },
 ];
 const filter = ref<Filter>('all');
@@ -328,7 +328,7 @@ onUnmounted(() => {
   line-height: 1;
 }
 
-/* 角标：原版 = 中性描边，原创 = 强调色 */
+/* 角标：经典 = 中性描边，原创 = 强调色 */
 .card-badge {
   position: absolute;
   top: calc(var(--s) * 0.8);

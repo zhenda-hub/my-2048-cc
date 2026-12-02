@@ -70,7 +70,7 @@ export function getGame(id: string): GameEntry | undefined {
   return GAMES.find((game) => game.id === id);
 }
 
-/** 卡片角标文案：原版（经典复刻） / 原创（自制玩法） */
+/** 卡片角标文案：经典（复刻） / 原创（自制玩法） */
 export function originLabel(origin: GameEntry['origin']): string {
-  return origin === 'classic' ? '原版' : '原创';
+  return origin === 'classic' ? '经典' : '原创';
 }
