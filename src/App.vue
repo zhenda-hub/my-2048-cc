@@ -2,6 +2,7 @@
   <div class="game-library">
     <!-- 游戏库首页 -->
     <div v-if="currentGame === 'home'" class="home">
+      <button class="theme-btn" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
       <h1 class="lib-title">星图与尘埃的游戏库</h1>
       <p class="lib-sub">Starchart &amp; Dust Game Library</p>
       <a
@@ -38,6 +39,7 @@
       <div class="game-bar">
         <button class="back-btn" @click="goHome">← 返回游戏库</button>
         <span class="game-name">{{ activeGame.name }}</span>
+        <button class="theme-btn inline" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
       </div>
 
       <component :is="activeGame.component" v-if="activeGame.kind === 'component'" />
@@ -63,10 +65,35 @@ const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
 const activeGame = computed(() => (currentGame.value === 'home' ? undefined : getGame(currentGame.value)));
 
-// 用 BASE_URL 拼接，兼容 base 前缀（如 GitHub Pages 的 /my-2048-cc/）
-const iframeSrc = computed(() =>
-  activeGame.value?.entry ? `${import.meta.env.BASE_URL}${activeGame.value.entry}` : ''
+/* ---- 主题：初始值由 index.html 的内联脚本写入，这里只负责切换与持久化 ---- */
+const theme = ref<'light' | 'dark'>(
+  document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
 );
+const themeIcon = computed(() => (theme.value === 'dark' ? '☀️' : '🌙'));
+const themeLabel = computed(() => (theme.value === 'dark' ? '切换到亮色主题' : '切换到暗色主题'));
+
+function applyTheme(t: 'light' | 'dark') {
+  document.documentElement.dataset.theme = t;
+  document.documentElement.style.colorScheme = t;
+  try {
+    localStorage.setItem('site-theme', t);
+  } catch {
+    /* 隐私模式下 localStorage 可能不可用，忽略即可 */
+  }
+}
+
+function toggleTheme() {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark';
+  applyTheme(theme.value);
+}
+
+// 用 BASE_URL 拼接，兼容 base 前缀（如 GitHub Pages 的 /my-2048-cc/）
+const iframeSrc = computed(() => {
+  if (!activeGame.value?.entry) return '';
+  const base = `${import.meta.env.BASE_URL}${activeGame.value.entry}`;
+  // 带上主题，游戏面才能跟着切（同源 localStorage 也读得到，双保险）
+  return `${base}${base.includes('?') ? '&' : '?'}theme=${theme.value}`;
+});
 
 function open(id: GameId) {
   currentGame.value = id;
@@ -113,8 +140,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: calc(var(--s) * 2.1);
-  background: radial-gradient(80% 80% at 50% 30%, #16203a 0%, #0b0f1a 70%);
-  color: #eafcff;
+  background: radial-gradient(80% 80% at 50% 30%, var(--bg-a) 0%, var(--bg-b) 70%);
+  color: var(--text);
   text-align: center;
   box-sizing: border-box;
 }
@@ -126,12 +153,12 @@ onUnmounted(() => {
   margin-top: auto;
   padding: calc(var(--s) * 2.3) 0
     calc(max(calc(var(--s) * 1.8), env(safe-area-inset-bottom, 0px)) + calc(var(--s) * 0.5));
-  border-top: 1px solid rgba(94, 242, 255, 0.16);
+  border-top: 1px solid var(--line);
   text-align: center;
   font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.06em;
   line-height: 1.7;
-  color: rgba(234, 252, 255, 0.62);
+  color: var(--text-mute);
   text-wrap: balance;
   word-break: keep-all;   /* 中文名不许被拆开（"星图与尘 / 埃" 很难看） */
 }
@@ -141,8 +168,8 @@ onUnmounted(() => {
   font-size: min(calc(var(--fs) * 1.9), 10.5vw);
   letter-spacing: 0.04em;
   line-height: 1.2;
-  color: #00e5ff;
-  text-shadow: 0 0 28px rgba(0, 229, 255, 0.55);
+  color: var(--accent);
+  text-shadow: 0 0 calc(var(--s) * 2.5) var(--glow);
 }
 
 .lib-sub {
@@ -150,7 +177,7 @@ onUnmounted(() => {
   font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.22em;
   line-height: 1.6;
-  color: #7fa8c8;
+  color: var(--text-dim);
 }
 
 .game-grid {
@@ -166,18 +193,19 @@ onUnmounted(() => {
   padding: calc(var(--s) * 2.6) calc(var(--s) * 1.75);
   border-radius: 16px;
   cursor: pointer;
-  background: rgba(11, 15, 26, 0.72);
-  border: 1px solid rgba(94, 242, 255, 0.35);
-  color: #eafcff;
+  background: var(--surface-glass);
+  border: 1px solid var(--line);
+  color: var(--text);
   text-align: center;
   font-family: inherit;
+  box-shadow: var(--card-shadow);
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .game-card:hover {
   transform: translateY(-5px);
-  border-color: #00e5ff;
-  box-shadow: 0 14px 34px rgba(0, 229, 255, 0.25);
+  border-color: var(--accent);
+  box-shadow: 0 calc(var(--s) * 1.3) calc(var(--s) * 3) var(--glow);
 }
 
 /* 首页标题下方：仓库地址 */
@@ -188,9 +216,9 @@ onUnmounted(() => {
   gap: calc(var(--s) * 0.7);
   padding: calc(var(--s) * 0.8) calc(var(--s) * 1.4);
   border-radius: 999px;
-  border: 1px solid rgba(94, 242, 255, 0.28);
-  background: rgba(11, 15, 26, 0.6);
-  color: #9feaff;
+  border: 1px solid var(--line);
+  background: var(--surface-glass);
+  color: var(--accent-text);
   font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.04em;
   text-decoration: none;
@@ -198,9 +226,9 @@ onUnmounted(() => {
 }
 
 .repo-link:hover {
-  color: #fff;
-  border-color: #00e5ff;
-  box-shadow: 0 0 18px rgba(0, 229, 255, 0.3);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 calc(var(--s) * 1.6) var(--glow);
 }
 
 
@@ -218,7 +246,7 @@ onUnmounted(() => {
 .card-desc {
   margin-top: calc(var(--s) * 0.7);
   font-size: calc(var(--fs) * 0.72);
-  color: #8fb8d8;
+  color: var(--text-dim);
   line-height: 1.5;
 }
 
@@ -247,8 +275,8 @@ onUnmounted(() => {
   padding: 0 calc(var(--s) * 1.4);
   padding-top: env(safe-area-inset-top);
   height: calc(var(--s) * 4.6 + env(safe-area-inset-top));
-  background: #0b0f1a;
-  border-bottom: 1px solid rgba(94, 242, 255, 0.22);
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
 }
 
 .back-btn {
@@ -256,8 +284,8 @@ onUnmounted(() => {
   align-items: center;
   min-height: calc(var(--fs) * 2.6);   /* iOS 触摸高度下限 44px */
   background: transparent;
-  border: 1px solid rgba(94, 242, 255, 0.45);
-  color: #9feaff;
+  border: 1px solid var(--line-strong);
+  color: var(--accent-text);
   border-radius: 8px;
   padding: calc(var(--s) * 0.6) calc(var(--s) * 1.4);
   cursor: pointer;
@@ -266,11 +294,47 @@ onUnmounted(() => {
 }
 
 .back-btn:hover {
-  background: rgba(94, 242, 255, 0.16);
+  background: var(--glow);
+}
+
+/* 主题切换：首页在标题上方的独立一行（不要再给 absolute，窄屏会压住标题），
+   游戏视图里作顶栏内联按钮 */
+.theme-btn {
+  align-self: flex-end;
+  margin-bottom: calc(var(--s) * 1.4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--fs) * 2.6);   /* 44px 触控下限 */
+  height: calc(var(--fs) * 2.6);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-glass);
+  color: var(--accent-text);
+  font-size: calc(var(--fs) * 1);
+  line-height: 1;
+  cursor: pointer;
+  z-index: 5;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.theme-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 calc(var(--s) * 1.6) var(--glow);
+}
+
+.theme-btn.inline {
+  flex: none;
+  align-self: auto;
+  margin-left: auto;
+  margin-bottom: 0;
+  width: calc(var(--fs) * 2.2);
+  height: calc(var(--fs) * 2.2);
+  font-size: calc(var(--fs) * 0.88);
 }
 
 .game-name {
-  color: #7fa8c8;
+  color: var(--text-dim);
   font-size: calc(var(--fs) * 0.72);
   letter-spacing: 0.2em;
 }
@@ -302,6 +366,6 @@ onUnmounted(() => {
   width: 100%;
   border: none;
   display: block;
-  background: #0b0f1a;
+  background: var(--bg-b);
 }
 </style>

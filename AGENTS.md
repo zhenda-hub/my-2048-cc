@@ -25,6 +25,9 @@
 5. **跑酷单文件不许拆**（见「禁区」）。
 6. 命名：`G.tier` 是**难度**，道具档位叫 `grade`。别混。
 7. **长征的道具 / 护盾 / 军号吸附改动前先读 `docs/changzheng.md`**：一条命、斗笠是一次性永久护盾（别改回倒计时）、军号只吸红星不吸道具、`S.xRoad` 是道路坐标而 `mesh.x` 是世界坐标。
+8. **主题只作用在主页壳上**（`App.vue` 首页 + 顶栏/返回钮/页脚）。颜色只走 `:root` 里的 token（全在 `src/styles/global.css`），壳里禁止出现 `#hex` / `rgba()` 字面量，连 1px 边框颜色也要走 token。新增 token 必须**同时给 `:root`（亮）和 `:root[data-theme="dark"]`（暗）两个值**，漏一个就是某块不换色。
+9. **主题只在 `<head>` 内联脚本里决定一次**（`?theme=` > `localStorage['site-theme']` > 系统 `prefers-color-scheme`），组件里不要再算；切换调 `App.vue` 的 `toggleTheme()`（会写 localStorage + `meta[theme-color]`）。内联脚本存在的原因是没有它首帧会闪白。
+10. **游戏面一律不做双主题，也不要再提议**：2048 固定经典米色（`#faf8ef` / `#bbada0` / `TILE_COLORS` 色阶），三个 iframe 游戏固定自己美术（贪吃蛇/跑酷的 HUD 直接压在深色画布上，换浅色字即不可读）。它们只跟随 `color-scheme` 与 `theme-color`，画布与配色一律不动。
 
 ## 每次改完必须跑（顺序执行，全绿才算完成）
 

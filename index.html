@@ -4,7 +4,28 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f1a" />
     <title>星图与尘埃的游戏库</title>
+    <script>
+      // 主题必须在首帧前定好，否则会闪一下默认色。
+      // 优先级：?theme= > localStorage > 系统设置
+      (function () {
+        try {
+          var q = new URLSearchParams(location.search).get('theme');
+          var saved = localStorage.getItem('site-theme');
+          var theme = (q === 'light' || q === 'dark') ? q
+            : (saved === 'light' || saved === 'dark') ? saved
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          // 手机浏览器地址栏 / 状态栏跟着主题走
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', theme === 'dark' ? '#0b0f1a' : '#f7fbff');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>
