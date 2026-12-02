@@ -240,19 +240,20 @@ onUnmounted(() => {
   -moz-osx-font-smoothing: grayscale;
   color: #776e65;
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #faf8ef;
-  padding: 20px;
+  padding: calc(var(--s) * 1.75);
   box-sizing: border-box;
 }
 
 .container {
-  max-width: 800px;
+  max-width: calc(var(--fs) * 33);
   margin: 0 auto;
 }
 
 .game-container {
   position: relative;
-  margin-bottom: 30px;
+  margin-bottom: calc(var(--s) * 2.6);
 }
 
 .game-area {
@@ -280,15 +281,15 @@ onUnmounted(() => {
 
 .message {
   text-align: center;
-  padding: 30px;
+  padding: calc(var(--s) * 2.6);
   background-color: white;
   border-radius: 6px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-  max-width: 400px;
+  max-width: calc(var(--fs) * 23.5);
 }
 
 .message h2 {
-  margin: 0 0 15px 0;
+  margin: 0 0 calc(var(--s) * 1.35) 0;
   color: #776e65;
 }
 
@@ -301,7 +302,7 @@ onUnmounted(() => {
 }
 
 .message p {
-  margin: 0 0 20px 0;
+  margin: 0 0 calc(var(--s) * 1.75) 0;
   color: #776e65;
 }
 
@@ -310,8 +311,9 @@ onUnmounted(() => {
   color: white;
   border: none;
   border-radius: 3px;
-  padding: 12px 24px;
-  font-size: 16px;
+  padding: calc(var(--fs) * 0.7) calc(var(--fs) * 1.4);
+  min-height: calc(var(--fs) * 2.6);
+  font-size: calc(var(--fs) * 0.95);
   font-weight: bold;
   cursor: pointer;
   transition: background-color 0.2s;
@@ -322,36 +324,36 @@ onUnmounted(() => {
 }
 
 .instructions {
-  margin-top: 20px;
-  padding: 15px;
+  margin-top: calc(var(--s) * 1.75);
+  padding: calc(var(--s) * 1.35);
   background-color: #f0e8df;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: calc(var(--fs) * 0.82);
   line-height: 1.5;
 }
 
 .instructions p {
-  margin: 5px 0;
+  margin: calc(var(--s) * 0.45) 0;
 }
 
 /* 方向指示：4 个箭头，最近一步常亮 */
 .move-direction {
   display: flex;
   justify-content: center;
-  gap: 6px;
-  margin-top: 16px;
+  gap: calc(var(--s) * 0.55);
+  margin-top: calc(var(--s) * 1.4);
 }
 
 .direction-arrow {
-  width: 34px;
-  height: 34px;
+  width: calc(var(--fs) * 2);
+  height: calc(var(--fs) * 2);
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
   background-color: rgba(238, 228, 218, 0.35);
   color: #b9ada1;
-  font-size: 18px;
+  font-size: calc(var(--fs) * 1.05);
   font-weight: bold;
   line-height: 1;
   transition: background-color 0.1s ease, color 0.1s ease, transform 0.1s ease;
@@ -363,29 +365,16 @@ onUnmounted(() => {
   transform: scale(1.08);
 }
 
-/* Responsive design */
+/* 窄屏：结算弹框改成屏幕居中（布局开关，不改尺寸） */
 @media (max-width: 768px) {
-  .game-2048 {
-    padding: 10px;
-  }
-
-
   .game-status-message {
     position: fixed;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
     width: 90%;
-    max-width: 400px;
+    max-width: calc(var(--fs) * 23.5);
     z-index: 1000;
   }
-
-  .message {
-    padding: 20px;
-  }
-}
-
-@media (max-width: 480px) {
-
 }
 </style>

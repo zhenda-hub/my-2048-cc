@@ -34,7 +34,8 @@ const tileStyle = computed(() => ({
   align-items: center;
   justify-content: center;
   font-weight: bold;
-  font-size: 32px;
+  /* 字号跟格子宽走（格子 = 1cqw 的容器）：42cqw ≈ 原 80px 格子里的 32px */
+  font-size: 42cqw;
   transition: all 0.1s ease;
   user-select: none;
   position: absolute;
@@ -43,7 +44,7 @@ const tileStyle = computed(() => ({
 }
 
 .tile-large {
-  font-size: 24px;
+  font-size: 30cqw;
 }
 
 .tile-value {
@@ -52,24 +53,4 @@ const tileStyle = computed(() => ({
   line-height: 1;
 }
 
-/* Responsive font sizes */
-@media (max-width: 480px) {
-  .tile {
-    font-size: 24px;
-  }
-
-  .tile-large {
-    font-size: 18px;
-  }
-}
-
-@media (max-width: 320px) {
-  .tile {
-    font-size: 20px;
-  }
-
-  .tile-large {
-    font-size: 16px;
-  }
-}
 </style>

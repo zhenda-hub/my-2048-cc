@@ -62,10 +62,10 @@ const handleTileClick = (row: number, col: number) => {
 .game-board {
   background-color: #bbada0;
   border-radius: 6px;
-  padding: 10px;
+  padding: calc(var(--s) * 0.9);
   position: relative;
   /* 块级元素默认会被拉满容器，导致棋盘变成横向长条（右侧一条空褐色）；按内容收窄并居中 */
-  width: fit-content;
+  width: min(100%, calc(var(--fs) * 17));
   margin: 0 auto;
   touch-action: none; /* Prevent scrolling on mobile */
 }
@@ -73,17 +73,20 @@ const handleTileClick = (row: number, col: number) => {
 .grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(var(--s) * 0.9);
 }
 
 .row {
   display: flex;
-  gap: 10px;
+  gap: calc(var(--s) * 0.9);
 }
 
 .cell {
-  width: 80px;
-  height: 80px;
+  /* 格子大小完全由棋盘宽度决定：4 等分 + 正方形，无断点、无写死 px */
+  flex: 1 1 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  container-type: inline-size;   /* 让 Tile 的 font-size 用 cqw 跟格子走 */
   background-color: rgba(238, 228, 218, 0.35);
   border-radius: 3px;
   display: flex;
@@ -124,18 +127,4 @@ const handleTileClick = (row: number, col: number) => {
   }
 }
 
-/* Responsive design */
-@media (max-width: 480px) {
-  .cell {
-    width: 60px;
-    height: 60px;
-  }
-}
-
-@media (max-width: 320px) {
-  .cell {
-    width: 50px;
-    height: 50px;
-  }
-}
 </style>

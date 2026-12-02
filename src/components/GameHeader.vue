@@ -95,17 +95,17 @@ const onMute = () => {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
-  gap: 20px;
+  margin-bottom: calc(var(--s) * 1.75);
+  gap: calc(var(--s) * 1.75);
 }
 
 .title-section {
   flex: 1;
-  min-width: 200px;
+  min-width: calc(var(--fs) * 12);
 }
 
 .game-title {
-  font-size: 60px;
+  font-size: min(calc(var(--fs) * 2.8), 12vw);
   font-weight: bold;
   color: #776e65;
   margin: 0;
@@ -114,48 +114,51 @@ const onMute = () => {
 
 .game-subtitle {
   color: #776e65;
-  margin: 5px 0 0 0;
-  font-size: 14px;
+  margin: calc(var(--s) * 0.45) 0 0 0;
+  font-size: calc(var(--fs) * 0.82);
 }
 
 .scores-section {
   display: flex;
-  gap: 10px;
+  gap: calc(var(--s) * 0.9);
   flex-wrap: wrap;
 }
 
 .score-container {
   background-color: #bbada0;
   color: white;
-  padding: 10px 15px;
+  padding: calc(var(--s) * 0.9) calc(var(--s) * 1.35);
   border-radius: 3px;
   text-align: center;
-  min-width: 80px;
+  min-width: calc(var(--fs) * 4.7);
 }
 
 .score-label {
-  font-size: 12px;
+  font-size: calc(var(--fs) * 0.7);
   font-weight: bold;
   text-transform: uppercase;
   opacity: 0.8;
 }
 
 .score-value {
-  font-size: 22px;
+  font-size: calc(var(--fs) * 1.3);
   font-weight: bold;
-  margin-top: 2px;
+  margin-top: calc(var(--s) * 0.2);
 }
 
 .controls-section {
+  /* 4 个按钮竖排要 240~340px，改成行内换行：手机 2 行、桌面 1 行，高度降到 1/3 */
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-end;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: calc(var(--s) * 0.7);
+  align-items: center;
 }
 
 .moves-counter {
   color: #776e65;
-  font-size: 14px;
+  font-size: calc(var(--fs) * 0.82);
   font-weight: bold;
 }
 
@@ -165,12 +168,13 @@ const onMute = () => {
   color: white;
   border: none;
   border-radius: 3px;
-  padding: 10px 20px;
-  font-size: 16px;
+  padding: calc(var(--fs) * 0.6) calc(var(--fs) * 1.2);
+  min-height: calc(var(--fs) * 2.6);   /* 44px 触控下限 */
+  font-size: calc(var(--fs) * 0.95);
   font-weight: bold;
   cursor: pointer;
   transition: background-color 0.2s;
-  min-width: 120px;
+  min-width: calc(var(--fs) * 7);
 }
 
 .restart-btn:hover,
@@ -189,12 +193,13 @@ const onMute = () => {
   color: white;
   border: none;
   border-radius: 3px;
-  padding: 10px 20px;
-  font-size: 16px;
+  padding: calc(var(--fs) * 0.6) calc(var(--fs) * 1.2);
+  min-height: calc(var(--fs) * 2.6);
+  font-size: calc(var(--fs) * 0.95);
   font-weight: bold;
   cursor: pointer;
   transition: background-color 0.2s;
-  min-width: 120px;
+  min-width: calc(var(--fs) * 7);
 }
 
 .bot-btn:hover {
@@ -205,12 +210,13 @@ const onMute = () => {
 .mute-btn {
   border: none;
   border-radius: 10px;
-  padding: 10px 20px;
-  font-size: 15px;
+  padding: calc(var(--fs) * 0.6) calc(var(--fs) * 1.2);
+  min-height: calc(var(--fs) * 2.6);
+  font-size: calc(var(--fs) * 0.88);
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  min-width: 120px;
+  min-width: calc(var(--fs) * 7);
   background-color: #2765ad;
   color: #ffffff;
   transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
@@ -240,15 +246,11 @@ const onMute = () => {
   .game-header {
     flex-direction: column;
     align-items: stretch;
-    gap: 15px;
+    gap: calc(var(--s) * 1.35);
   }
 
   .title-section {
     text-align: center;
-  }
-
-  .game-title {
-    font-size: 48px;
   }
 
   .scores-section {
@@ -256,28 +258,17 @@ const onMute = () => {
   }
 
   .controls-section {
-    align-items: stretch;
+    justify-content: center;
   }
 
   .restart-btn,
   .undo-btn,
   .bot-btn {
-    width: 100%;
-  }
-}
-
-@media (max-width: 480px) {
-  .game-title {
-    font-size: 36px;
+    flex: 1 1 calc(var(--fs) * 7);
   }
 
-  .score-container {
-    min-width: 70px;
-    padding: 8px 12px;
-  }
-
-  .score-value {
-    font-size: 18px;
+  .mute-btn {
+    flex: 1 1 calc(var(--fs) * 7);
   }
 }
 </style>

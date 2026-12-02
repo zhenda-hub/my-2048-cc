@@ -56,7 +56,7 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 # CDP: Runtime.evaluate 取 getBoundingClientRect / getComputedStyle / document.scrollingElement.scrollWidth
 ```
 
-已验证过的基线（改 UI 后可用来做回归对照）：棋盘 4×4 格子间距 = 10px、方块与格子逐格重合；320px 宽下首页/2048/跑酷**均无横向滚动**；2048 方向指示器 4 个箭头、最近一步常亮。
+已验证过的基线（改 UI 后可用来做回归对照）：棋盘格子尺寸由棋盘宽度 4 等分（`flex:1` + `aspect-ratio:1`，无断点）、间距 = `calc(var(--s) * 0.9)`（363 宽约 10.2px，桌面 14.6px）、方块与格子逐格重合（±1.5px）、`Tile` 字号 `42cqw`；2048 的 4 个控件按钮是行内换行（手机 2 行 / 桌面 1 行），不要再改回竖排（会多占 240px 高度）；320px 宽下首页/2048/跑酷**均无横向滚动**；2048 方向指示器 4 个箭头、最近一步常亮。
 
 若环境没有视觉模型（本机就没有），**不要假装看过截图**——用 CDP 量数值。
 
