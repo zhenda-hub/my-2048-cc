@@ -1,5 +1,24 @@
 <template>
   <div class="game-2048">
+    <!-- 封面：与其他三个游戏一致，点进去先看到一页封面，开始后才进棋盘 -->
+    <div v-if="showCover" class="cover">
+      <div class="cover-inner">
+        <h1 class="cover-title">2048</h1>
+        <p class="cover-sub">合并相同数字的方块，凑出 2048</p>
+        <div class="cover-tiles" aria-hidden="true">
+          <span
+            v-for="value in COVER_TILES"
+            :key="value"
+            class="cover-tile"
+            :class="{ 'cover-tile-large': value >= 1000 }"
+            :style="coverTileStyle(value)"
+          >{{ value }}</span>
+        </div>
+        <p class="cover-hint">方向键 或 滑动屏幕 移动方块</p>
+        <button class="cover-btn" @click="startGame">开 始 游 戏</button>
+      </div>
+    </div>
+
     <div class="container">
       <GameHeader
         :score="score"
@@ -21,7 +40,7 @@
         <div
           ref="gameBoardRef"
           class="game-area"
-          @keydown="handleKeydown"
+          @keydown="onKeydown"
           tabindex="0"
         >
           <div class="game-status-message" v-if="gameStatus !== 'playing' && !botRunning">
@@ -71,6 +90,7 @@ import GameHeader from '@/components/GameHeader.vue';
 import GameBoard from '@/components/GameBoard.vue';
 import type { Direction } from '@/types/game.types';
 import { getBestMove } from '@/utils/gameBot';
+import { TILE_COLORS, TEXT_COLORS } from '@/utils/constants';
 import { music } from '@/utils/music';
 
 // Game state
@@ -125,9 +145,35 @@ const gameBoardRef = ref<HTMLElement | null>(null);
 useSwipe(gameBoardRef, {
   threshold: 30,
   onSwipe: (direction: Direction) => {
+    if (showCover.value) return;
     gameMove(direction);
   },
 });
+
+/* ---- 封面 ---- */
+const showCover = ref(true);
+// 色阶示意：2 → 8 → 64 → 512 → 2048，一眼看懂这是个数字合并游戏
+const COVER_TILES = [2, 8, 64, 512, 2048] as const;
+
+function coverTileStyle(value: (typeof COVER_TILES)[number]) {
+  return {
+    backgroundColor: TILE_COLORS[value],
+    color: TEXT_COLORS[value],
+  };
+}
+
+// 封面期间屏蔽方向键，否则还没开始棋盘就被按动了
+function onKeydown(event: KeyboardEvent) {
+  if (showCover.value) return;
+  handleKeydown(event);
+}
+
+function startGame() {
+  showCover.value = false;
+  startMusicOnce();
+  // 下一帧再聚焦，等棋盘渲染完
+  requestAnimationFrame(() => gameBoardRef.value?.focus({ preventScroll: true }));
+}
 
 
 // Continue playing after win
@@ -189,6 +235,8 @@ function botLoop() {
 }
 
 function toggleBot() {
+  // 封面还在时点自动演示：直接开局，不要跳过演示
+  showCover.value = false;
   if (botRunning.value) {
     stopBot();
   } else {
@@ -220,7 +268,7 @@ onMounted(() => {
 
   // Focus game area for keyboard input
   if (gameBoardRef.value) {
-    gameBoardRef.value.focus();
+    gameBoardRef.value.focus({ preventScroll: true });
   }
 });
 
@@ -234,6 +282,90 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* ---- 封面：与其他三个游戏的开始页同构（标题 / 一句说明 / 玩法 / 开始钮） ---- */
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  padding: calc(var(--s) * 2.3);
+  overflow-y: auto;
+  background: radial-gradient(80% 70% at 50% 35%, #fffdf6 0%, #faf8ef 55%, #efe7d7 100%);
+}
+
+.cover-inner {
+  margin: auto;   /* 内容不满一屏就居中，超出时可滚 */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.cover-title {
+  font-size: var(--num);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #776e65;
+}
+
+.cover-sub {
+  margin-top: calc(var(--s) * 1.2);
+  font-size: calc(var(--fs) * 0.95);
+  line-height: 1.6;
+  color: #776e65;
+}
+
+.cover-tiles {
+  margin-top: calc(var(--s) * 2.2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--s) * 0.7);
+}
+
+.cover-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(calc(var(--fs) * 3.1), calc((100vw - 7.4 * var(--s)) / 5));
+  height: min(calc(var(--fs) * 3.1), calc((100vw - 7.4 * var(--s)) / 5));   /* 5 块永远一行，320 宽也不换行 */
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: calc(var(--fs) * 1.1);
+}
+
+.cover-tile-large {
+  font-size: calc(var(--fs) * 0.8);
+}
+
+.cover-hint {
+  margin-top: calc(var(--s) * 2.1);
+  font-size: calc(var(--fs) * 0.82);
+  letter-spacing: 0.06em;
+  color: #7c6b5a;
+}
+
+.cover-btn {
+  margin-top: calc(var(--s) * 2.2);
+  min-height: calc(var(--fs) * 2.8);   /* 47px，高于 44px 触控下限 */
+  padding: 0 calc(var(--fs) * 2.6);
+  border: none;
+  border-radius: 8px;
+  background-color: #8f7a66;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: calc(var(--fs) * 1.05);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.cover-btn:hover {
+  background-color: #7c6b5a;
+}
+
 .game-2048 {
   font-family: 'Clear Sans', 'Helvetica Neue', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
