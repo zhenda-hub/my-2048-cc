@@ -12,6 +12,7 @@ Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 |---|---|---|
 | **2048** | 4×4 tile merging; arrow keys / swipe / on-screen pad | expectimax search, **26 ms per move**, **~1000 moves to 2048** measured, best run reached **16384** |
 | **Neon Runner 3D** | Endless three-lane runner: jump / double jump / slide / collect coins | decides **every 12 ms**: picks the empty lane, jumps low blocks, slides under bars |
+| **Long March 3D** | Three-lane Long March runner: jump / slide / one life, with four pickups — **red star (collect) / straw sandal (6s sprint) / bugle (magnetizes stars, 10s) / bamboo hat (one-shot shield, 6%)** — 25,000 li to the finish | none (manual play) |
 | **Snake** | Neon snake, arrow keys / swipe, in-game 📖 level/ability panel; **nine tiers, all passive abilities**: greedy / dash / scale shield / combo / molt / magnet / double food / immortal. At L9 you become a dragon: food rain, whole-body eating, pass-through — a ~60s devour finale | **Two bots**: 🤖 cycle (Hamiltonian on 22×22, never dies, fills all 484 cells in ~12 min), 🧠 human-like (beelines for food, chases its tail when cornered) |
 
 Hit **🤖** in a game's top bar to hand over to the bot; hit it again (🛑) to take back control. The 2048 bot does not stop at 2048 — it keeps going for 4096 / 8192 / 16384.

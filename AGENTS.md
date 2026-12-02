@@ -14,6 +14,7 @@
 | 2048 | `src/components/Game2048.vue` + `composables/` + `utils/` | Vue 组件，逻辑纯函数化 | **78 用例** |
 | 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(CDN)，iframe 嵌入 | 无 |
 | 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，iframe 嵌入 | 无（机器人用 Node 镜像模拟验证） |
+| 长征 3D | `public/games/changzheng/` | 三文件（index.html + game.js + 本地 three），iframe 嵌入 | 无（道具/吸附用 CDP 量数据验证） |
 
 ## 硬约束（改代码前先读）
 
@@ -23,6 +24,7 @@
 4. **2048 机器人保持纯函数**：`getBestMove(board, opts) → Direction | null`，不读 DOM、不读时间以外的外部状态。搜索里的一切靠 `PackedBoard = Uint16Array(4)`（一行一个 16bit，每格 4bit 存指数）。
 5. **跑酷单文件不许拆**（见「禁区」）。
 6. 命名：`G.tier` 是**难度**，道具档位叫 `grade`。别混。
+7. **长征的道具 / 护盾 / 军号吸附改动前先读 `docs/changzheng.md`**：一条命、斗笠是一次性永久护盾（别改回倒计时）、军号只吸红星不吸道具、`S.xRoad` 是道路坐标而 `mesh.x` 是世界坐标。
 
 ## 每次改完必须跑（顺序执行，全绿才算完成）
 
