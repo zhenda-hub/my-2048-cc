@@ -42,8 +42,10 @@
     font-size: calc(var(--fs) * 0.82); letter-spacing: .08em; }
   .subrow b { color: #ffd54a; font-variant-numeric: tabular-nums; }
   .combo { position: absolute; left: calc(var(--s) * 1.6); top: calc(var(--s) * 10.4 + env(safe-area-inset-top, 0px));
+    max-width: calc(100% - var(--s) * 3.2);   /* 英译后变长，允许折行而不是溢出屏外 */
     font-size: calc(var(--fs) * 1.06); font-weight: 800;
     color: #ff2bd6; text-shadow: 0 0 14px rgba(255,43,214,.8); opacity: 0; transition: opacity .15s; }
+  .combo b { font-variant-numeric: tabular-nums; }
   .combo.on { opacity: 1; }
   .speedbox { position: absolute; right: calc(var(--s) * 1.6); top: calc(var(--s) * 5.7 + env(safe-area-inset-top, 0px));
     width: calc(var(--fs) * 8.8); text-align: right; }
@@ -53,6 +55,8 @@
   #powers { position: absolute; right: calc(var(--s) * 1.6); top: calc(var(--s) * 9.2 + env(safe-area-inset-top, 0px));
     display: flex; flex-direction: column; gap: calc(var(--s) * 0.55); align-items: flex-end; font-size: calc(var(--fs) * 0.76); }
   #powers .pw { position: relative; padding: calc(var(--s) * 0.35) calc(var(--s) * 0.9) calc(var(--s) * 0.35) calc(var(--s) * 1.6); border-radius: 6px; background: rgba(11,15,26,.62); border: 1px solid rgba(94,242,255,.3); color: #d6f7ff; }
+  #powers .pw[hidden] { display: none; }   /* flex 容器里 hidden 要显式声明 */
+  #powers .pw .pw-t { margin-left: calc(var(--s) * 0.5); font-variant-numeric: tabular-nums; }
   #powers .pw::before { content: ''; position: absolute; left: calc(var(--s) * 0.6); top: 50%;
     width: calc(var(--s) * 0.55); height: calc(var(--s) * 0.55); margin-top: calc(var(--s) * -0.27); border-radius: 50%; }
   #powers .pw.g-common::before { background: #8fa3b8; }
@@ -110,9 +114,16 @@
 <div id="hud">
   <div class="scorebox"><div class="k">SCORE</div><div class="v" id="sc">0</div>
     <div class="subrow"><span>🪙 <b id="coins">0</b></span><span><b id="dist">0</b> m</span></div></div>
-  <div class="combo" id="cb">连击 ×1</div>
+  <div class="combo" id="cb"><span class="cb-t">连击</span> ×<b id="cbN">1</b><span class="cb-s"> · 得分加成</span></div>
   <div class="speedbox"><div class="bar"><i id="sp"></i></div><div class="lv" id="lv">SPEED LV.1</div></div>
-  <div id="powers"></div>
+  <div id="powers">
+    <!-- 道具状态必须预先写成静态节点：原来是每帧 innerHTML 重建，
+         浏览器翻译永远追不上 → 英译后中英夹杂。JS 只切 hidden + 写数字。 -->
+    <div class="pw g-common" id="pwMagnet"><span class="pw-name">🧲 磁铁</span><b class="pw-t">0s</b></div>
+    <div class="pw g-uncommon" id="pwShield"><span class="pw-name">🛡️ 护盾</span></div>
+    <div class="pw g-common" id="pwDouble"><span class="pw-name">✨ 双倍分</span><b class="pw-t">0s</b></div>
+    <div class="pw g-rare" id="pwFly"><span class="pw-name">🚀 喷射</span><b class="pw-t">0s</b></div>
+  </div>
 </div>
 
 <div id="menu" class="ov">
@@ -672,6 +683,23 @@
   const dscEl = el('dsc'), dhiEl = el('dhi'), dcoEl = el('dco'), dcbEl = el('dcb');
   const winEl = el('win'), wscEl = el('wsc'), whiEl = el('whi'), wcoEl = el('wco'), wcbEl = el('wcb');
   const powersEl = el('powers');
+  const cbNEl = el('cbN');
+  /* 道具状态用静态节点：key → 容器，JS 只切 hidden 与倒计时数字 */
+  const pwEls = { magnet: el('pwMagnet'), shield: el('pwShield'), double: el('pwDouble'), fly: el('pwFly') };
+  const pwLast = {};
+  function setPw(key, on, t) {
+    const node = pwEls[key];
+    if (!node) return;
+    if (node.hidden === on) node.hidden = !on;   // 只在变化时写，避免每帧重排
+    if (!on) return;
+    const b = node.querySelector('.pw-t');
+    if (!b) return;
+    const v = Math.ceil(t) + 's';
+    if (pwLast[key] !== v) { b.textContent = v; pwLast[key] = v; }
+  }
+  function clearPw() {
+    for (const k in pwEls) { if (pwEls[k]) pwEls[k].hidden = true; pwLast[k] = ''; }
+  }
 
   function setState(s) { state = s; hudEl.classList.toggle('on', s === ST.PLAY); menuEl.classList.toggle('hidden', s !== ST.MENU); pauseEl.classList.toggle('hidden', s !== ST.PAUSED); deadEl.classList.toggle('hidden', s !== ST.DEAD); winEl.classList.toggle('hidden', s !== ST.WIN); }
   function start() {
@@ -687,7 +715,7 @@
     player.position.set(0, 0, 0); player.rotation.set(0, 0, 0); player.scale.set(1, 1, 1);
     obstacles.slice().forEach(releaseObs); coins.slice().forEach(releaseCoin);
     powerups.slice().forEach(releasePowerup); tramps.slice().forEach(releaseTramp);
-    powersEl.innerHTML = '';
+    clearPw();
     parts.forEach(p => p.alive = false); ghosts.forEach(g => g.visible = false);
     spawnGroup(SPAWN_Z);
   }
@@ -734,7 +762,7 @@
     burst(P.x, 1.2, 0, 50, [1, 0.4, 0.45], 10);
     if (G.score > G.best) { G.best = Math.floor(G.score); try { localStorage.setItem('neonRunnerBest', G.best); } catch (e) {} }
     dscEl.textContent = Math.floor(G.score); dhiEl.textContent = Math.floor(G.best); dcoEl.textContent = G.coins; dcbEl.textContent = G.maxCombo;
-    powersEl.innerHTML = '';
+    clearPw();
   }
 
   function applyPowerup(type) {
@@ -1273,17 +1301,14 @@
     // HUD
     if (state === ST.PLAY) {
       scEl.textContent = Math.floor(G.score); coinsEl.textContent = G.coins; distEl.textContent = Math.floor(G.distance);
-      if (G.combo > 1) { cbEl.classList.add('on'); cbEl.textContent = '连击 ×' + G.combo + ' · 得分加成'; } else cbEl.classList.remove('on');
+      if (G.combo > 1) { cbEl.classList.add('on'); if (cbNEl && cbNEl.textContent !== String(G.combo)) cbNEl.textContent = G.combo; } else cbEl.classList.remove('on');
       spEl.style.width = Math.round(Math.min(1, (G.speed - BASE_SPEED) / (BASE_SPEED * TIER_GAIN * (GOAL_D / TIER_DIST))) * 100) + '%';
       lvEl.textContent = 'SPEED LV.' + (G.tier + 1);
-      // 道具状态（文字描述 + 档位色点）
-      const pw = (type, text) => '<div class="pw g-' + POWER[type].grade + '">' + text + '</div>';
-      let pwHtml = '';
-      if (G.magnetT > 0) pwHtml += pw('magnet', '🧲 磁铁 ' + Math.ceil(G.magnetT) + 's');
-      if (G.shield) pwHtml += pw('shield', '🛡️ 护盾');
-      if (G.doubleT > 0) pwHtml += pw('double', '✨ 双倍分 ' + Math.ceil(G.doubleT) + 's');
-      if (G.flyT > 0) pwHtml += pw('fly', '🚀 喷射 ' + Math.ceil(G.flyT) + 's');
-      powersEl.innerHTML = pwHtml;
+      // 道具状态：静态节点只切显示 + 写倒计时（原来是 innerHTML 每帧重建）
+      setPw('magnet', G.magnetT > 0, G.magnetT);
+      setPw('shield', G.shield, 0);
+      setPw('double', G.doubleT > 0, G.doubleT);
+      setPw('fly', G.flyT > 0, G.flyT);
     }
   }
 
