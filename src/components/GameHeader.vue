@@ -91,17 +91,22 @@ const onMute = () => {
 
 <style scoped>
 .game-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  /* 固定三块位置：标题 | 分数，按钮区通栏在下一行。
+     原来是 flex-wrap + space-between，换行位置由内容宽度决定 →
+     桌面上「声音」会单独掉到第三行右对齐，手机上则跟「步数」挤同一行。 */
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "title scores"
+    "controls controls";
   align-items: center;
   margin-bottom: calc(var(--s) * 1.75);
-  gap: calc(var(--s) * 1.75);
+  gap: calc(var(--s) * 1.4) calc(var(--s) * 1.75);
 }
 
 .title-section {
-  flex: 1;
-  min-width: calc(var(--fs) * 12);
+  grid-area: title;
+  min-width: 0;
 }
 
 .game-title {
@@ -119,9 +124,11 @@ const onMute = () => {
 }
 
 .scores-section {
+  grid-area: scores;
   display: flex;
   gap: calc(var(--s) * 0.9);
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .score-container {
@@ -147,16 +154,17 @@ const onMute = () => {
 }
 
 .controls-section {
-  /* 4 个按钮竖排要 240~340px，改成行内换行：手机 2 行、桌面 1 行，高度降到 1/3 */
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  /* 4 个按钮均分网格，步数独占一行——按钮宽度不再由文字长短决定 */
+  grid-area: controls;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(var(--s) * 0.7);
   align-items: center;
 }
 
 .moves-counter {
+  grid-column: 1 / -1;
+  justify-self: start;
   color: #776e65;
   font-size: calc(var(--fs) * 0.82);
   font-weight: bold;
@@ -203,16 +211,16 @@ const onMute = () => {
 }
 
 .bot-btn:hover {
-  background-color: #1f5595;
+  background-color: #248888;   /* 原来错写成 mute 的深蓝，hover 变蓝很跳 */
 }
 
-/* 声音开关：和自动演示同尺寸，静音时降为描边 */
+/* 声音开关：尺寸跟其他按钮一致，静音时降为描边 */
 .mute-btn {
   border: none;
-  border-radius: 10px;
+  border-radius: 3px;
   padding: calc(var(--fs) * 0.6) calc(var(--fs) * 1.2);
   min-height: calc(var(--fs) * 2.6);
-  font-size: calc(var(--fs) * 0.88);
+  font-size: calc(var(--fs) * 0.95);   /* 跟其他按钮同号，之前小一档显得不齐 */
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -241,11 +249,14 @@ const onMute = () => {
   box-shadow: 0 0 8px rgba(224, 90, 90, 0.6);
 }
 
-/* Responsive design */
+/* Responsive design：只切布局，不改尺寸 */
 @media (max-width: 768px) {
   .game-header {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "title"
+      "scores"
+      "controls";
     gap: calc(var(--s) * 1.35);
   }
 
@@ -257,18 +268,9 @@ const onMute = () => {
     justify-content: center;
   }
 
+  /* 手机 2×2，两列均分，不再出现「一行 2 个 + 一行 1 个」的参差 */
   .controls-section {
-    justify-content: center;
-  }
-
-  .restart-btn,
-  .undo-btn,
-  .bot-btn {
-    flex: 1 1 calc(var(--fs) * 7);
-  }
-
-  .mute-btn {
-    flex: 1 1 calc(var(--fs) * 7);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>
