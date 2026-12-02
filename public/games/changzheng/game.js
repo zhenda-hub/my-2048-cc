@@ -1351,11 +1351,16 @@ function hit() {
 }
 
 /* ---------- 静音 / 暂停（键盘 M/P 与手机按钮共用） ---------- */
+const ICON_PAUSE = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"currentColor\" aria-hidden=\"true\"><rect x=\"7\" y=\"5\" width=\"3.4\" height=\"14\" rx=\"1.1\"/><rect x=\"13.6\" y=\"5\" width=\"3.4\" height=\"14\" rx=\"1.1\"/></svg>";
+const ICON_PLAY = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M8.5 5.2l10.2 6.8-10.2 6.8z\"/></svg>";
+const ICON_SOUND = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M4 9.2h3.2L12 5.4v13.2L7.2 14.8H4z\"/><path d=\"M15.4 8.6a4.6 4.6 0 010 6.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg>";
+const ICON_MUTE = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M4 9.2h3.2L12 5.4v13.2L7.2 14.8H4z\"/><path d=\"M15.4 9.4l4.2 5.2M19.6 9.4l-4.2 5.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\"/></svg>";
 const muteBtn = $('muteBtn'), pauseBtn = $('pauseBtn'), pauseMask = $('pauseMask');
 function syncCtl() {
-  if (muteBtn) muteBtn.textContent = KEY.mute ? '🔇' : '🔊';
-  if (pauseBtn) pauseBtn.textContent = S.paused ? '▶' : '⏸';
+  if (muteBtn) muteBtn.innerHTML = KEY.mute ? ICON_MUTE : ICON_SOUND;
+  if (pauseBtn) pauseBtn.innerHTML = S.paused ? ICON_PLAY : ICON_PAUSE;
   if (pauseMask) pauseMask.classList.toggle('on', !!S.paused);
+  document.getElementById('hud').classList.toggle('paused', !!S.paused);
 }
 function toggleMute() {
   KEY.mute = !KEY.mute; Audio_.mute(KEY.mute);
@@ -1365,11 +1370,11 @@ function togglePause() {
   if (!S.running || S.over) return;             // 没开局 / 已结算时不响应
   S.paused = !S.paused;
   if (S.paused) Audio_.bgmStop(0.3); else Audio_.bgmStart();
-  showTip(S.paused ? '暂停' : '继续', 1.2); syncCtl();
+  syncCtl();                                  // 暂停页本身已经写着"已暂停"，不再飘一条重复的提示
 }
 if (muteBtn) muteBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
 if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
-if (pauseMask) pauseMask.addEventListener('click', togglePause);
+
 syncCtl();
 
 function updateHud(dt) {

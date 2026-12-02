@@ -50,6 +50,11 @@
   #pauseMask{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;
     gap:calc(var(--s) * 1.2);background:rgba(15,12,9,.55);color:var(--paper);backdrop-filter:blur(2px)}
   #pauseMask.on{display:flex}
+  /* z-index 只在同一层叠上下文里比：#ctl 在 #hud 内部，必须把 #hud 整层抬到遮罩(20)之上 */
+  #hud.paused{z-index:21}
+  #hud.paused #ctl{z-index:22}
+  #hud.paused #ctl .ctl-btn{background:rgba(244,236,216,.97);border-color:rgba(36,29,22,.45);
+    box-shadow:0 3px 12px rgba(20,14,8,.35)}
   #pauseMask .pm-t{font-family:var(--kai);font-size:calc(var(--fs) * 2.6);letter-spacing:.3em}
   #pauseMask .pm-s{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.2em;opacity:.8}
 
@@ -248,12 +253,12 @@
     </div>
   </div>
   <div id="ctl">
-    <button class="ctl-btn" id="muteBtn" aria-label="静音">🔊</button>
-    <button class="ctl-btn" id="pauseBtn" aria-label="暂停">⏸</button>
+    <button class="ctl-btn" id="muteBtn" aria-label="静音"><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="currentColor" aria-hidden="true"><path d="M4 9.2h3.2L12 5.4v13.2L7.2 14.8H4z"/><path d="M15.4 8.6a4.6 4.6 0 010 6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
+    <button class="ctl-btn" id="pauseBtn" aria-label="暂停"><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.4" height="14" rx="1.1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1.1"/></svg></button>
   </div>
 </div>
 
-<div id="pauseMask"><div class="pm-t">已 暂 停</div><div class="pm-s">点 ⏸ 继续</div></div>
+<div id="pauseMask"><div class="pm-t">已 暂 停</div><div class="pm-s">点 右 下 角 按 钮 继 续</div></div>
 
 <div id="flash"></div>
 <div id="notice">
