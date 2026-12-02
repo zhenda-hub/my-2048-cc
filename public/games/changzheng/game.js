@@ -401,15 +401,12 @@ function starTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function bannerTexture(title) {
+// 匾额只画框架，不画字：字由 DOM 层（#gateLabels）覆盖，canvas 里的像素文字浏览器翻译不到
+function bannerTexture() {
   const [c, g] = cv(512, 140);
   g.fillStyle = '#efe4c8'; g.fillRect(0, 0, 512, 140);
   g.strokeStyle = '#2b1f14'; g.lineWidth = 7; g.strokeRect(6, 6, 500, 128);
   g.fillStyle = '#a8261f'; g.fillRect(14, 14, 484, 12);
-  g.fillStyle = '#241d16';
-  g.font = 'bold 68px KaiTi, STKaiti, serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(title, 256, 78);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -975,7 +972,7 @@ MILESTONES.forEach((M, i) => {
     p.position.set(x * 2.1, 4.3, 0); outline(p, 1.08); g.add(p);
   });
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 2.4),
-    new THREE.MeshBasicMaterial({ map: bannerTexture(M.name), side: THREE.DoubleSide, transparent: true }));
+    new THREE.MeshBasicMaterial({ map: bannerTexture(), side: THREE.DoubleSide, transparent: true }));
   banner.position.set(0, 7.2, 0); g.add(banner);
   [-4.2, 4.2].forEach((x) => {
     const f = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ map: TEX.flag, side: THREE.DoubleSide, transparent: true }));
@@ -990,6 +987,39 @@ MILESTONES.forEach((M, i) => {
   });
   scene.add(g); gates.push(g);
 });
+
+/* ---------------- 匾额文字 DOM 层 ---------------- */
+// 匾额平面几何：宽 9.8m、高 2.4m，中心在局部 y=7.2
+const GATE_W = 9.8, GATE_H = 2.4, GATE_Y = 7.2;
+const gateLabelEls = [...document.querySelectorAll('#gateLabels .gate-label')];
+const _gl = new THREE.Vector3(), _gr = new THREE.Vector3(), _gp = new THREE.Vector3();
+function syncGateLabels() {
+  const W = window.innerWidth, H = window.innerHeight;
+  for (let i = 0; i < gates.length; i++) {
+    const g = gates[i], el = gateLabelEls[i];
+    if (!el) continue;
+    if (!g.visible) { if (el.dataset.on === '1') { el.style.opacity = '0'; el.dataset.on = '0'; } continue; }
+    const x = g.position.x, z = g.position.z;
+    _gp.set(x, GATE_Y, z).project(camera);
+    if (_gp.z > 1) { el.style.opacity = '0'; el.dataset.on = '0'; continue; }   // 在镜头背后
+    _gl.set(x - GATE_W / 2, GATE_Y, z).project(camera);
+    _gr.set(x + GATE_W / 2, GATE_Y, z).project(camera);
+    const wpx = Math.abs((_gr.x - _gl.x) * 0.5 * W);            // 匾额投影后的屏幕宽
+    _gl.set(x, GATE_Y + GATE_H / 2, z).project(camera);
+    const hpx = Math.abs((-_gl.y + _gp.y) * 0.5 * H) * 2;        // 匾额投影后的屏幕高
+    // 太远（投影不足几像素）/ 太近（被淡出）都不写样式
+    const op = g.userData.mats[0] ? g.userData.mats[0].opacity : 1;
+    if (wpx < 24 || hpx < 16 || -z > 70 || op < 0.02) { el.style.opacity = '0'; el.dataset.on = '0'; continue; }
+    // canvas 里字高 68 / 画布 140 → 字高占匾额 0.486；英文变长时再压一档
+    const byH = hpx * 0.486;
+    const byW = (wpx * 0.92) / Math.max(4, el.textContent.length) * 1.6;
+    const fs = Math.max(8, Math.min(byH, byW));
+    el.style.transform = `translate(-50%,-50%) translate(${((_gp.x * 0.5 + 0.5) * W).toFixed(1)}px,${((-_gp.y * 0.5 + 0.5) * H).toFixed(1)}px)`;
+    el.style.fontSize = fs.toFixed(1) + 'px';
+    el.style.opacity = op.toFixed(2);
+    el.dataset.on = '1';
+  }
+}
 
 /* ---------------- 天气粒子 ---------------- */
 const WCOUNT = 420;
@@ -1061,7 +1091,7 @@ function setNum(el, txt) {
 
 const hud = {
   distNum: $('distNum'), distBar: $('distBar'),
-  starNum: $('starNum'), combo: $('combo'), spdNum: $('spdNum'),
+  starNum: $('starNum'), combo: $('combo'), comboN: $('comboN'), spdNum: $('spdNum'),
   spdfill: $('spdfill'),
   buffs: $('buffs'), biShoe: $('biShoe'), biHorn: $('biHorn'), biHat: $('biHat'),
   biShoeT: $('biShoe').querySelector('b'), biHornT: $('biHorn').querySelector('b'),
@@ -1070,12 +1100,17 @@ const hud = {
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 // 里程碑不弹卡片（会挡跑道），只在顶部通知区走一行
+// 提示条是静态节点池（index.html 里 12 条里程碑 + 5 条短提示），这里只切 .on：
+// 不再重写文本 → 浏览器翻译的结果不会被冲掉，里程碑地名才能被翻译
 function showMile(M, idx) {
-  showTip(`${M.date} · ${M.name} · ${fmt(M.li)} 里`, 3.4);
+  showTipKey('mile-' + idx, 3.4);
 }
 let tipTimer = 0;
-function showTip(txt, dur = 1.6) {
-  hud.tip.textContent = txt; hud.tip.classList.add('on'); tipTimer = dur;
+function showTipKey(key, dur = 1.6) {
+  const items = hud.tip.querySelectorAll('.tip-item');
+  for (const el of items) el.classList.toggle('on', el.dataset.tip === key);
+  hud.tip.classList.add('on');
+  tipTimer = dur;
 }
 
 function flash() {
@@ -1307,7 +1342,7 @@ function startGame() {
   // 开局预铺：障碍从 52 米起铺到 310 米，第 2 秒就能撞上东西
   for (let dd = 75; dd <= 310; dd += 28) spawnObstacle(ZONES[0], dd);
   spawnPicks(64); spawnPicks(150); spawnPicks(240);
-  showTip('保持无伤与疾行可提速 —— 最高 240 里 / 日', 3);
+  showTipKey('speedup', 3);
   S.mileIdx = 1;
   S.openingCard = 0.8;   // 开场交代「于都出发」
 }
@@ -1375,12 +1410,12 @@ function hit() {
   if (S.hat) {
     S.hat = false;
     Audio_.star(); flash();
-    showTip('斗笠 · 挡下一击', 1.2);
+    showTipKey('hat', 1.2);
     if (navigator.vibrate) navigator.vibrate(40);
     return;
   }
   Audio_.hit(); flash();
-  showTip('撞墙 · 行军中断', 1.4);
+  showTipKey('hit', 1.4);
   if (navigator.vibrate) navigator.vibrate(60);
   endGame();
 }
@@ -1399,7 +1434,7 @@ function syncCtl() {
 }
 function toggleMute() {
   KEY.mute = !KEY.mute; Audio_.mute(KEY.mute);
-  showTip(KEY.mute ? '静音' : '音效开', 1.1); syncCtl();
+  showTipKey(KEY.mute ? 'mute' : 'unmute', 1.1); syncCtl();
 }
 function togglePause() {
   if (!S.running || S.over) return;             // 没开局 / 已结算时不响应
@@ -1442,7 +1477,7 @@ function updateHud(dt) {
   if (showHorn) hud.biHornT.textContent = S.hornT.toFixed(1);
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
-  if (on) hud.combo.textContent = `连避 ×${S.streak}`;
+  if (on && hud.comboN.textContent !== String(S.streak)) hud.comboN.textContent = S.streak;  // 只写数字，标签保持静态才能被翻译
 }
 
 function update(dt) {
@@ -1824,6 +1859,7 @@ function update(dt) {
       });
     }
   });
+  syncGateLabels();
 
   if (S.openingCard > 0) {
     S.openingCard -= dt;
@@ -1916,6 +1952,20 @@ if (location.search.includes('selftest')) {
   ok(Math.abs(25000 / 368 - 67.934) < 0.01, '平均 68 里/日');
   ok(MILESTONES.every((m, i) => i === 0 || m.li > MILESTONES[i - 1].li), '里程碑顺序递增');
   ok(MILESTONES[MILESTONES.length - 1].li === 25000, '终点 25000 里');
+  // 静态提示条必须与 MILESTONES 逐条对齐：两边一旦漂移，游戏里弹出的里程碑就是错的
+  const tipItems = document.querySelectorAll('#tip .tip-item[data-tip^="mile-"]');
+  ok(tipItems.length === MILESTONES.length, '提示条条数 = 里程碑数');
+  ok(MILESTONES.every((m, i) => {
+    const el = document.querySelector(`#tip .tip-item[data-tip="mile-${i}"]`);
+    return el
+      && el.querySelector('.tip-date').textContent === m.date
+      && el.querySelector('.tip-name').textContent === m.name
+      && el.querySelector('.tip-li').textContent === `${fmt(m.li)} 里`;
+  }), '提示条文本与 MILESTONES 一致');
+  // 门楼匾额文字已从 canvas 搬到 DOM（canvas 里的像素字浏览器翻译不到），两份同样不能漂
+  const gateEls = document.querySelectorAll('#gateLabels .gate-label');
+  ok(gateEls.length === MILESTONES.length
+    && [...gateEls].every((el, i) => el.textContent.trim() === MILESTONES[i].name), '门楼匾额 DOM 与 MILESTONES 一致');
   ok(Math.abs((1 + 0.70 + 0.80 + 1.03) * 68 - 240) < 1.5, '末段拉满 = 240 里/日');
   ok(SPEED_MAX / 68 <= (1 + 0.70 + 0.80 + 1.03) + 1e-9, '速度上限在可达区间内');
   ok(M_PER_LI * 25000 > 5000 && M_PER_LI * 25000 < 7000, '世界路程 5-7 公里');

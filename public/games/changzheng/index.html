@@ -24,6 +24,12 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{overscroll-behavior:none;margin:0;height:100%;overflow:hidden;background:#0f0c09;font-family:var(--kai);color:var(--ink);user-select:none}
   #stage{position:fixed;inset:0}
+  /* 门楼匾额文字：canvas 纹理里的字浏览器翻译不到（它是像素），
+     所以匾额只画框架，文字铺一层 DOM，位置每帧跟着 3D 投影走 */
+  #gateLabels{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+  .gate-label{position:absolute;left:0;top:0;transform:translate(-50%,-50%);
+    font-family:var(--kai);font-weight:700;color:#241d16;white-space:nowrap;text-align:center;
+    letter-spacing:.02em;line-height:1;opacity:0;will-change:transform,opacity}
   canvas{display:block;width:100%;height:100%;filter:contrast(1.07) saturate(1.06)}
 
   /* ---------- 纸纹 / 暗角 / 做旧 ---------- */
@@ -94,9 +100,10 @@
     color:var(--ink-soft);opacity:.85;margin-top:calc(var(--s) * 0.2);text-align:right}
   .tb-w2{flex:0 1 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
   .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
-  .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.18em;color:var(--ink-soft);opacity:.8;white-space:nowrap;margin-bottom:calc(var(--s) * 0.1)}
+  .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.08em;color:var(--ink-soft);opacity:.8;
+    /* 去 nowrap：英译后标签变长，允许在槽内折行，不溢出到隔壁槽 */
+    line-height:1.2;overflow-wrap:anywhere;margin-bottom:calc(var(--s) * 0.1)}
   /* 数字槽位：等宽数字下 5ch = 5 位数宽，位数变化时不再把邻居挤走；超 5 位按档缩字（不丢精度） */
-  .tb-k{white-space:nowrap}
   .tb-v{font-size:var(--num);font-weight:700;line-height:1.05;white-space:nowrap;letter-spacing:.01em;font-variant-numeric:tabular-nums}
   /* 不预留固定槽（窄屏上 5ch 就会撑爆段宽），只按位数缩字；tabular-nums 保证字号相同时字宽不抖 */
   .tb-v b{display:inline-block;text-align:right}
@@ -120,12 +127,14 @@
     clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
     animation:pulse 3.4s ease-in-out infinite}
   @keyframes pulse{0%,100%{transform:scale(1);opacity:.92}50%{transform:scale(1.07);opacity:1}}
-  h1.big{font-size:min(calc(var(--fs) * 4.6), 13vw);letter-spacing:.22em;margin:0 0 calc(var(--fs) * 0.28);font-weight:700;line-height:1;
+  h1.big{font-size:min(calc(var(--fs) * 4.6), 13vw);letter-spacing:.1em;margin:0 0 calc(var(--fs) * 0.28);font-weight:700;line-height:1;
     text-shadow:2px 3px 0 rgba(168,38,31,.15)}
-  .sub{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.42em;color:var(--ink-soft);margin-bottom:calc(var(--fs) * 0.2)}
-  .poem{font-family:var(--sun-angle,var(--kai));font-size:calc(var(--fs) * 1.15);letter-spacing:.2em;
+  .sub{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.16em;color:var(--ink-soft);margin-bottom:calc(var(--fs) * 0.2)}
+  /* 日期行靠 letter-spacing 疏排，不靠手写空格：手写空格在 320px 下一定折成两行 */
+  .sub-date{letter-spacing:.22em;white-space:nowrap}
+  .poem{font-family:var(--sun-angle,var(--kai));font-size:calc(var(--fs) * 1.15);letter-spacing:.03em;
     color:var(--ink-soft);margin:calc(var(--fs) * 0.9) 0 calc(var(--fs) * 0.3);line-height:1.8}
-  .poem .who{font-family:var(--song);font-size:calc(var(--fs) * 0.92);letter-spacing:.12em;opacity:.65;white-space:nowrap}
+  .poem .who{font-family:var(--song);font-size:calc(var(--fs) * 0.92);letter-spacing:.06em;opacity:.65}
 
   .keys{display:flex;gap:calc(var(--fs) * 1.3);flex-wrap:wrap;justify-content:center;margin:calc(var(--fs) * 1.1) 0 calc(var(--fs) * 0.45);
     font-family:var(--song);font-size:calc(var(--fs) * 1);color:var(--ink-soft)}
@@ -133,27 +142,31 @@
   kbd{font-family:var(--song);font-size:calc(var(--fs) * 1);border:1px solid rgba(36,29,22,.45);border-radius:4px;
     padding:calc(var(--fs) * 0.13) calc(var(--fs) * 0.45);background:rgba(255,255,255,.35)}
   .btn{pointer-events:auto;cursor:pointer;margin-top:calc(var(--fs) * 0.85);border:2px solid var(--ink);background:var(--red);color:#f7efdb;
-    font-family:var(--kai);font-size:calc(var(--fs) * 1.73);letter-spacing:.34em;
+    font-family:var(--kai);font-size:calc(var(--fs) * 1.73);letter-spacing:.12em;
     padding:calc(var(--fs) * 0.65) calc(var(--fs) * 2.5) calc(var(--fs) * 0.65) calc(var(--fs) * 3);transition:.2s;
     box-shadow:0 8px 22px rgba(120,30,24,.35)}
   .btn:hover{background:var(--red-2);transform:translateY(-2px)}
   .btn:active{transform:translateY(0)}
-  .tiny{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.14em;color:var(--ink-soft);opacity:.65;
+  .tiny{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.03em;color:var(--ink-soft);opacity:.65;
     margin-top:calc(var(--fs) * 0.85);line-height:1.7;max-width:42em}
 
   /* 结算 */
-  #over h2{font-size:calc(var(--fs) * 2.3);letter-spacing:.28em;margin:0 0 calc(var(--fs) * 0.1)}
+  #over h2{font-size:calc(var(--fs) * 2.3);letter-spacing:.12em;margin:0 0 calc(var(--fs) * 0.1)}
   .report{width:min(26em,92vw);margin:calc(var(--fs) * 0.85) auto 0;border-top:1px solid rgba(36,29,22,.3);
     display:grid;grid-template-columns:1fr;align-content:start}
-  .row{display:flex;justify-content:space-between;align-items:baseline;padding:calc(var(--fs) * 0.33) calc(var(--s) * 0.3);
+  /* 两列 grid：标签列可折行（英文标签一定比中文长），数值列固定宽度贴右。
+     原来是 flex + 标签 nowrap/ellipsis + 数值 flex:none —— 英文标签会被省略号吃掉，
+     或者把数值整个挤到视口外。 */
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:calc(var(--fs) * 0.95);align-items:baseline;
+    padding:calc(var(--fs) * 0.33) calc(var(--s) * 0.3);
     border-bottom:1px solid rgba(36,29,22,.16);font-family:var(--song);font-size:calc(var(--fs) * 1)}
-  .row span{letter-spacing:.12em;color:var(--ink-soft)}
-  .row b{flex:none;margin-left:calc(var(--fs) * 0.95);font-family:var(--kai);font-size:calc(var(--fs) * 1.3);letter-spacing:.04em}
-  .row>span{min-width:0;line-height:1.45}
+  .row span{letter-spacing:.04em;color:var(--ink-soft)}
+  .row b{justify-self:end;white-space:nowrap;font-family:var(--kai);font-size:calc(var(--fs) * 1.3);letter-spacing:.04em}
+  .row>span{min-width:0;line-height:1.45;overflow-wrap:anywhere}
   .row b.hl{color:var(--red);font-size:calc(var(--fs) * 1.47)}
-  .verdict{font-family:var(--kai);font-size:calc(var(--fs) * 1);letter-spacing:.1em;color:var(--ink-soft);
+  .verdict{font-family:var(--kai);font-size:calc(var(--fs) * 1);letter-spacing:.03em;color:var(--ink-soft);
     margin-top:calc(var(--fs) * 0.7);line-height:1.8;max-width:30em}
-  .sign{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.34em;color:var(--ink-soft);opacity:.6;margin-top:calc(var(--fs) * 0.5)}
+  .sign{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.12em;color:var(--ink-soft);opacity:.6;margin-top:calc(var(--fs) * 0.5)}
 
   #flash{position:fixed;inset:0;z-index:15;pointer-events:none;background:var(--red);opacity:0;transition:opacity .35s}
   /* 顶部通知区：道具状态 + 瞬时提示，放在天上，不挡跑道和人物 */
@@ -161,10 +174,18 @@
     z-index:14;display:flex;flex-direction:column;align-items:center;gap:calc(var(--fs) * 0.4);pointer-events:none;
     width:max-content;max-width:92vw;transition:top .32s ease}
   body.card-on #notice{top:var(--noticeY,calc(env(safe-area-inset-top,0px) + var(--fs) * 6))}
-  #tip{font-family:var(--kai);font-size:calc(var(--fs) * 1.27);letter-spacing:.2em;color:var(--ink);
-    border:1px solid rgba(36,29,22,.45);padding:calc(var(--fs) * 0.4) calc(var(--fs) * 1.1);opacity:0;transition:opacity .35s;white-space:nowrap;
+  #tip{font-family:var(--kai);font-size:calc(var(--fs) * 1.27);letter-spacing:.04em;color:var(--ink);
+    border:1px solid rgba(36,29,22,.45);padding:calc(var(--fs) * 0.4) calc(var(--fs) * 1.1);opacity:0;transition:opacity .35s;
+    text-align:center;   /* 原来是 nowrap：英译后整行溢出屏外，改成可折行 */
     background-color:rgba(244,236,216,.97);box-shadow:0 1px 7px rgba(36,29,22,.18)}
   #tip.on{opacity:1}
+  /* 提示条改成静态节点池：JS 只切 on，不再重写文本，浏览器翻译才不会被冲掉 */
+  /* 未选中的项用「透明 + 叠在中间」而不是 display:none —— 被 display:none 的文本
+     浏览器翻译直接跳过，译后文案永远中文。留在这里才在渲染树里、才会被翻译 */
+  #tip .tip-item{position:absolute;left:50%;top:0;transform:translateX(-50%);width:max-content;
+    opacity:0;pointer-events:none}
+  #tip .tip-item.on{position:static;transform:none;width:auto;opacity:1}
+  #tip .tip-name::before,#tip .tip-li::before{content:' · '}
   /* 道具状态栏：三个槽各自独立，吃几个显示几个 */
   #buffs{display:none;flex-wrap:wrap;justify-content:center;gap:calc(var(--fs) * 0.26)}
   #buffs.on{display:flex}
@@ -181,17 +202,15 @@
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
   @media (max-width:760px){
     .tb-w1{flex:1.6 1 0}
-    .tb-k{letter-spacing:.1em}
-    .row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .row b{text-align:right;white-space:nowrap}
+    .tb-k{letter-spacing:.06em}
     .report{width:100%}
     .verdict{max-width:100%}
     .tiny{width:100%}
-    h1.big{letter-spacing:.1em}
-    .sub{letter-spacing:.12em}
+    h1.big{letter-spacing:.06em}
+    .sub{letter-spacing:.08em}
     .poem{letter-spacing:.02em}
-    .btn{letter-spacing:.18em}
-    #over h2{letter-spacing:.16em}
+    .btn{letter-spacing:.08em}
+    #over h2{letter-spacing:.08em}
     #tip{white-space:normal;text-align:center;line-height:1.5}
   }
   @media (min-width:900px){
@@ -200,7 +219,7 @@
     .verdict{max-width:calc(var(--fs) * 54)}
   }
   @media (min-width:1000px){
-    .tb-k{letter-spacing:.16em}
+    .tb-k{letter-spacing:.08em}
   }
   @media (max-height:640px){
     .poem{display:none}
@@ -240,6 +259,22 @@
 <style>#stage{touch-action:none}</style>
 <body>
 <div id="stage"></div>
+
+<!-- 门楼匾额上的大字（与 MILESTONES 逐条对应）-->
+<div id="gateLabels">
+  <div class="gate-label" data-i="0">于都出发</div>
+  <div class="gate-label" data-i="1">湘江战役</div>
+  <div class="gate-label" data-i="2">通道转兵</div>
+  <div class="gate-label" data-i="3">遵义会议</div>
+  <div class="gate-label" data-i="4">四渡赤水</div>
+  <div class="gate-label" data-i="5">巧渡金沙江</div>
+  <div class="gate-label" data-i="6">强渡大渡河</div>
+  <div class="gate-label" data-i="7">飞夺泸定桥</div>
+  <div class="gate-label" data-i="8">翻越夹金山</div>
+  <div class="gate-label" data-i="9">过草地</div>
+  <div class="gate-label" data-i="10">突破腊子口</div>
+  <div class="gate-label" data-i="11">吴起镇</div>
+</div>
 <div class="fx age"></div>
 <div class="fx grain"></div>
 <div class="fx vig"></div>
@@ -259,7 +294,7 @@
     <div class="tb-sep"></div>
     <div class="tb-sec tb-w2">
       <div class="stars"><span class="five"></span><b id="starNum">0</b></div>
-      <div class="combo" id="combo">连避 ×1</div>
+      <div class="combo" id="combo"><span class="combo-k">连避</span> ×<b id="comboN">1</b></div>
     </div>
     <!-- 行程进度：顶栏下沿整条，带里程碑刻度 -->
     <div id="prog" aria-hidden="true">
@@ -282,14 +317,35 @@
     <div class="bi horn" id="biHorn"><i></i><span>军号</span><b>0.0s</b></div>
     <div class="bi hat" id="biHat"><i></i><span>斗笠</span><b>×1</b></div>
   </div>
-  <div id="tip"></div>
+  <div id="tip">
+    <!-- 12 个里程碑必须写成静态节点（与 game.js 的 MILESTONES 逐条对齐，?debug=1 有自检）：
+         原来是 showTip() 每次重写整段文本，浏览器翻译结果被冲掉 → 里程碑名翻不了、中英夹杂 -->
+    <div class="tip-item" data-tip="mile-0"><span class="tip-date">1934.10.10</span><span class="tip-name">于都出发</span><span class="tip-li">0 里</span></div>
+    <div class="tip-item" data-tip="mile-1"><span class="tip-date">1934.11.27</span><span class="tip-name">湘江战役</span><span class="tip-li">2,160 里</span></div>
+    <div class="tip-item" data-tip="mile-2"><span class="tip-date">1934.12.12</span><span class="tip-name">通道转兵</span><span class="tip-li">3,300 里</span></div>
+    <div class="tip-item" data-tip="mile-3"><span class="tip-date">1935.01.15</span><span class="tip-name">遵义会议</span><span class="tip-li">5,430 里</span></div>
+    <div class="tip-item" data-tip="mile-4"><span class="tip-date">1935.02</span><span class="tip-name">四渡赤水</span><span class="tip-li">6,530 里</span></div>
+    <div class="tip-item" data-tip="mile-5"><span class="tip-date">1935.05.03</span><span class="tip-name">巧渡金沙江</span><span class="tip-li">13,330 里</span></div>
+    <div class="tip-item" data-tip="mile-6"><span class="tip-date">1935.05.25</span><span class="tip-name">强渡大渡河</span><span class="tip-li">14,880 里</span></div>
+    <div class="tip-item" data-tip="mile-7"><span class="tip-date">1935.05.29</span><span class="tip-name">飞夺泸定桥</span><span class="tip-li">15,120 里</span></div>
+    <div class="tip-item" data-tip="mile-8"><span class="tip-date">1935.06.12</span><span class="tip-name">翻越夹金山</span><span class="tip-li">15,800 里</span></div>
+    <div class="tip-item" data-tip="mile-9"><span class="tip-date">1935.08</span><span class="tip-name">过草地</span><span class="tip-li">19,150 里</span></div>
+    <div class="tip-item" data-tip="mile-10"><span class="tip-date">1935.09.17</span><span class="tip-name">突破腊子口</span><span class="tip-li">22,910 里</span></div>
+    <div class="tip-item" data-tip="mile-11"><span class="tip-date">1935.10.19</span><span class="tip-name">吴起镇</span><span class="tip-li">25,000 里</span></div>
+    <!-- 其余短提示同样静态化 -->
+    <div class="tip-item" data-tip="speedup">保持无伤与疾行可提速 —— 最高 240 里 / 日</div>
+    <div class="tip-item" data-tip="hat">斗笠 · 挡下一击</div>
+    <div class="tip-item" data-tip="hit">撞墙 · 行军中断</div>
+    <div class="tip-item" data-tip="mute">静音</div>
+    <div class="tip-item" data-tip="unmute">音效开</div>
+  </div>
 </div>
 
 <!-- 开始页 -->
 <div class="screen" id="start">
   <div class="paper-edge"></div>
   <div class="title-star"></div>
-  <div class="sub">1 9 3 4 · 1 0 —— 1 9 3 6 · 1 0</div>
+  <div class="sub sub-date">1934 · 10 —— 1936 · 10</div>
   <h1 class="big">长 征</h1>
   <div class="sub" style="letter-spacing:.6em;margin-top:2px">二 万 五 千 里</div>
   <div class="poem">红军不怕远征难，万水千山只等闲。<br/>五岭逶迤腾细浪，乌蒙磅礴走泥丸。<br/>金沙水拍云崖暖，大渡桥横铁索寒。<br/>更喜岷山千里雪，三军过后尽开颜。<br/><span class="who">—— 毛泽东《七律·长征》</span></div>
