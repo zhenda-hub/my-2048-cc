@@ -24,7 +24,9 @@
 
     <div class="controls-section">
       <div class="moves-counter">
-        步数：{{ moves }}
+        <!-- 标签与数字必须拆成两个节点：同一个文本节点里写「步数：{{ moves }}」时，
+             每次移动都会重写整段，浏览器翻译结果被冲掉 → 英译后中英夹杂且一直闪 -->
+        <span class="moves-label">步数：</span><b class="moves-value">{{ moves }}</b>
       </div>
       <button class="restart-btn" @click="onRestart">
         {{ gameStatus === 'playing' ? '新游戏' : '再来一局' }}
@@ -168,6 +170,22 @@ const onMute = () => {
   color: #776e65;
   font-size: calc(var(--fs) * 0.82);
   font-weight: bold;
+  /* 英译后标签会变长，允许折行，别把数字挤出去 */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(var(--s) * 0.3);
+  min-width: 0;
+}
+
+.moves-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.moves-value {
+  white-space: nowrap;   /* 数字不许折行 */
+  font-variant-numeric: tabular-nums;
 }
 
 .restart-btn,
