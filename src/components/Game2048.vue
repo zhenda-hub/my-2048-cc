@@ -285,7 +285,12 @@ onUnmounted(() => {
 /* ---- 封面：与其他三个游戏的开始页同构（标题 / 一句说明 / 玩法 / 开始钮） ---- */
 .cover {
   position: fixed;
-  inset: 0;
+  /* 从顶栏下方开始：顶栏（返回游戏库 / 主题钮）是 fixed z-index 30，
+     封面原来 inset:0 全屏会把它盖住；这里直接物理让位，不靠 z-index 抢 */
+  top: calc(var(--s) * 4.6 + env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 50;
   display: flex;
   padding: calc(var(--s) * 2.3);
