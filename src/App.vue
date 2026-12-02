@@ -32,12 +32,18 @@
         </button>
       </div>
       <a
-        class="repo-link"
+        class="star-link"
         :href="REPO_URL"
         target="_blank"
         rel="noopener noreferrer"
       >
-        GitHub · zhenda-hub/my-2048-cc ↗
+        <svg class="star-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path
+            fill="currentColor"
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+          />
+        </svg>
+        喜欢就点个 Star ↗
       </a>
       <footer class="site-footer">
         Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
@@ -293,27 +299,27 @@ onUnmounted(() => {
   box-shadow: 0 calc(var(--s) * 1.3) calc(var(--s) * 3) var(--glow);
 }
 
-/* 首页标题下方：仓库地址 */
-.repo-link {
+/* Star 引导：一行文字链，不加框不加底气，hover 才亮 */
+.star-link {
   margin-top: calc(var(--s) * 2.6);
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--s) * 0.7);
-  padding: calc(var(--s) * 0.8) calc(var(--s) * 1.4);
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-glass);
-  color: var(--accent-text);
-  font-size: calc(var(--fs) * 0.72);
+  gap: calc(var(--s) * 0.55);
+  font-size: calc(var(--fs) * 0.78);
   letter-spacing: 0.04em;
+  color: var(--text-dim);
   text-decoration: none;
-  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.15s ease;
 }
 
-.repo-link:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 calc(var(--s) * 1.6) var(--glow);
+.star-link:hover {
+  color: var(--accent-text);
+}
+
+.star-icon {
+  width: calc(var(--fs) * 0.95);
+  height: calc(var(--fs) * 0.95);
+  flex: none;   /* 防止被 flex 压扁 */
 }
 
 
