@@ -37,16 +37,19 @@ const MILESTONES = [
   { li: 25000, date: '1935.10.19', name: '吴起镇',     sub: '中央红军到达陕北，纵横 11 省，行程二万五千里 —— 长征在这里算走完了。整整一年后，红一、二、四方面军才在会宁、将台堡会师。' },
 ];
 
-/* ---------------- 地貌分区（随行军推进换景） ---------------- */
+/* ---------------- 地貌分区（随行军推进换景） ----------------
+   每个分区必须在对应门楼那一刻切开，否则会出现「门楼写着巧渡金沙江、窗外还是赤水的赭黄」；
+   li 一律取自 MILESTONES（?debug=1 会逐条校验）。唯一例外：陕北黄土 24200，它没有门楼
+   （腊子口之后 290 里进入陕北，再跑 800 里到吴起镇），太晚切就没有黄土可看了。 */
 const ZONES = [
   { li: 0,     name: '湘赣边',   sky: ['#dcdcc6', '#bcc2ab'], ground: '#7f8762', road: '#b6ac86', fog: '#ccd0b9', mtn: ['#3c4a3a', '#56634b', '#7f8a6c'], weather: 'rain',  mtnH: [1.0, 0.82, 0.62] , obA: '#8a8f7a', obB: '#6b5a3a', tree: '#3f5a3a', grass: '#4d5a34'},
-  { li: 2330, name: '湘江',     sky: ['#d6d4c4', '#b3b8ac'], ground: '#6f7758', road: '#ada382', fog: '#c3c7b4', mtn: ['#333c33', '#4b5544', '#707a62'], weather: 'rain',  mtnH: [0.9, 0.8, 0.66] , obA: '#7d8375', obB: '#5f5136', tree: '#354b33', grass: '#48542f'},
-  { li: 3600, name: '黔北赤水', sky: ['#e6dcc0', '#c9bda0'], ground: '#8b8262', road: '#bfb28c', fog: '#d6cbae', mtn: ['#4a4234', '#635a44', '#8b8262'], weather: 'none',  mtnH: [1.0, 0.9, 0.7] , obA: '#9c907a', obB: '#6b5334', tree: '#4a5c38', grass: '#5a5f36'},
-  { li: 13500, name: '金沙江',   sky: ['#d3d8d4', '#aebbb8'], ground: '#6c7a70', road: '#a8a894', fog: '#bfcac4', mtn: ['#3a4744', '#4f605c', '#74867f'], weather: 'none',  mtnH: [1.15, 0.95, 0.7] , obA: '#8b938c', obB: '#5b5540', tree: '#38513f', grass: '#46553b'},
-  { li: 15050, name: '大渡河',   sky: ['#cfd2ca', '#a7aca4'], ground: '#5f6357', road: '#9d9c8c', fog: '#b6bbb2', mtn: ['#2f3733', '#454e46', '#6b7367'], weather: 'none',  mtnH: [1.25, 1.05, 0.75] , obA: '#84867c', obB: '#514b38', tree: '#2f4536', grass: '#3f4a34'},
-  { li: 15650, name: '夹金山',   sky: ['#e9eef2', '#c4ced8'], ground: '#dfe4e8', road: '#d3d7d8', fog: '#e0e7ed', mtn: ['#9aa6b4', '#b3bec9', '#cfd8df'], weather: 'snow',  mtnH: [1.3, 1.1, 0.85] , obA: '#dfe6ea', obB: '#8a8478', tree: '#2f4a3c', grass: '#c8d2d4'},
-  { li: 19000, name: '松潘草地', sky: ['#d8dcc8', '#b6bda8'], ground: '#77804f', road: '#9d9c74', fog: '#c6ccb4', mtn: ['#5a6350', '#737c5e', '#98a07c'], weather: 'none',  mtnH: [0.7, 0.55, 0.4] , obA: '#7e8465', obB: '#4b4632', tree: '#4a5a34', grass: '#5e6b3a'},
-  { li: 23100, name: '腊子口',   sky: ['#d2cdbf', '#a9a496'], ground: '#6a6558', road: '#a09c8a', fog: '#b8b3a6', mtn: ['#3b3830', '#524e42', '#767162'], weather: 'none',  mtnH: [1.35, 1.1, 0.8] , obA: '#8a857a', obB: '#4a4436', tree: '#33452f', grass: '#42472f'},
+  { li: 2160, name: '湘江',     sky: ['#d6d4c4', '#b3b8ac'], ground: '#6f7758', road: '#ada382', fog: '#c3c7b4', mtn: ['#333c33', '#4b5544', '#707a62'], weather: 'rain',  mtnH: [0.9, 0.8, 0.66] , obA: '#7d8375', obB: '#5f5136', tree: '#354b33', grass: '#48542f'},
+  { li: 3300, name: '黔北赤水', sky: ['#e6dcc0', '#c9bda0'], ground: '#8b8262', road: '#bfb28c', fog: '#d6cbae', mtn: ['#4a4234', '#635a44', '#8b8262'], weather: 'none',  mtnH: [1.0, 0.9, 0.7] , obA: '#9c907a', obB: '#6b5334', tree: '#4a5c38', grass: '#5a5f36'},
+  { li: 13330, name: '金沙江',   sky: ['#d3d8d4', '#aebbb8'], ground: '#6c7a70', road: '#a8a894', fog: '#bfcac4', mtn: ['#3a4744', '#4f605c', '#74867f'], weather: 'none',  mtnH: [1.15, 0.95, 0.7] , obA: '#8b938c', obB: '#5b5540', tree: '#38513f', grass: '#46553b'},
+  { li: 14880, name: '大渡河',   sky: ['#cfd2ca', '#a7aca4'], ground: '#5f6357', road: '#9d9c8c', fog: '#b6bbb2', mtn: ['#2f3733', '#454e46', '#6b7367'], weather: 'none',  mtnH: [1.25, 1.05, 0.75] , obA: '#84867c', obB: '#514b38', tree: '#2f4536', grass: '#3f4a34'},
+  { li: 15800, name: '夹金山',   sky: ['#e9eef2', '#c4ced8'], ground: '#dfe4e8', road: '#d3d7d8', fog: '#e0e7ed', mtn: ['#9aa6b4', '#b3bec9', '#cfd8df'], weather: 'snow',  mtnH: [1.3, 1.1, 0.85] , obA: '#dfe6ea', obB: '#8a8478', tree: '#2f4a3c', grass: '#c8d2d4'},
+  { li: 19150, name: '松潘草地', sky: ['#d8dcc8', '#b6bda8'], ground: '#77804f', road: '#9d9c74', fog: '#c6ccb4', mtn: ['#5a6350', '#737c5e', '#98a07c'], weather: 'none',  mtnH: [0.7, 0.55, 0.4] , obA: '#7e8465', obB: '#4b4632', tree: '#4a5a34', grass: '#5e6b3a'},
+  { li: 22910, name: '腊子口',   sky: ['#d2cdbf', '#a9a496'], ground: '#6a6558', road: '#a09c8a', fog: '#b8b3a6', mtn: ['#3b3830', '#524e42', '#767162'], weather: 'none',  mtnH: [1.35, 1.1, 0.8] , obA: '#8a857a', obB: '#4a4436', tree: '#33452f', grass: '#42472f'},
   { li: 24200, name: '陕北黄土', sky: ['#e8d9b6', '#cdb994'], ground: '#b39a6e', road: '#c9b58c', fog: '#ddcba6', mtn: ['#8a6f4a', '#a4885e', '#c0a377'], weather: 'none',  mtnH: [0.95, 0.8, 0.6] , obA: '#b6a179', obB: '#7a6440', tree: '#5a6a3c', grass: '#8a7c48'},
 ];
 
@@ -1966,6 +1969,15 @@ if (location.search.includes('selftest')) {
   const gateEls = document.querySelectorAll('#gateLabels .gate-label');
   ok(gateEls.length === MILESTONES.length
     && [...gateEls].every((el, i) => el.textContent.trim() === MILESTONES[i].name), '门楼匾额 DOM 与 MILESTONES 一致');
+  // 地貌必须在对应门楼那一刻切开，否则「巧渡金沙江」时窗外还是赤水的赭黄，或「翻越夹金山」还没上山就下雪。
+  // 陕北黄土是唯一例外：它没有对应门楼（腊子口之后 290 里进陕北，再 800 里到吴起镇）。
+  const zoneDrift = ZONES.filter((z, i) => i > 0 && z.name !== '陕北黄土' && !MILESTONES.some((m) => m.li === z.li));
+  ok(zoneDrift.length === 0, '地貌切换点都落在门楼上' + (zoneDrift.length ? '：' + zoneDrift.map((z) => z.name).join('、') : ''));
+  ok(ZONES.every((z, i) => i === 0 || z.li > ZONES[i - 1].li), '地貌阈值递增');
+  const zoneAt = (li) => ZONES[zoneFor(li)];
+  ok(zoneAt(13330).name === '金沙江' && zoneAt(14880).name === '大渡河'
+    && zoneAt(15800).name === '夹金山' && zoneAt(19150).name === '松潘草地'
+    && zoneAt(22910).name === '腊子口' && zoneAt(25000).name === '陕北黄土', '关键门楼处的景名对得上');
   ok(Math.abs((1 + 0.70 + 0.80 + 1.03) * 68 - 240) < 1.5, '末段拉满 = 240 里/日');
   ok(SPEED_MAX / 68 <= (1 + 0.70 + 0.80 + 1.03) + 1e-9, '速度上限在可达区间内');
   ok(M_PER_LI * 25000 > 5000 && M_PER_LI * 25000 < 7000, '世界路程 5-7 公里');
