@@ -79,7 +79,7 @@ const S = {
   running: false, over: false, paused: false, t: 0,
   li: 0, pace: 1,
   lane: 1, x: 0, xRoad: 0, y: 0, vy: 0, slide: 0, jumpGrace: 0, jumpBuffer: 0, slideBuffer: 0,
-  streak: 0, stars: 0, maxSpeed: 0, dodged: 0, shoeT: 0, hornT: 0, hat: false, tierGot: [0, 0, 0],
+  streak: 0, stars: 0, maxSpeed: 0, dodged: 0, shoeT: 0, hornT: 0, hat: false, arrived: false, tierGot: [0, 0, 0],
   mileIdx: 0, best: 0,
 };
 const KEY = { left: false, right: false, jump: false, down: false };
@@ -1241,7 +1241,7 @@ let runPhase = 0;
 function resetGame() {
   S.running = false; S.over = false; S.li = 0; S.pace = 1;
   S.lane = 1; S.x = 0; S.xRoad = 0; S.y = 0; S.vy = 0; S.slide = 0; S.jumpGrace = 0; S.jumpBuffer = 0; S.slideBuffer = 0;
-  S.streak = 0; S.stars = 0; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.hornT = 0; S.hat = false;
+  S.streak = 0; S.stars = 0; S.maxSpeed = 0; S.dodged = 0; S.shoeT = 0; S.hornT = 0; S.hat = false; S.arrived = false;
   S.tierGot = [0, 0, 0];
   S.mileIdx = 0; S.endAt = 0; S.openingCard = 0; travel = 0; spawnAccum = 0; pickAccum = 0; propAccum = 0;
   tipTimer = 0;
@@ -1332,6 +1332,7 @@ function endingFor(li) {
 
 let lastHit = -9;
 function hit() {
+  if (S.arrived) return;   // 已到将台堡，不再判死
   if (S.god) return;
   if (S.t >= lastHit + 1.1) lastHit = S.t; else return;
   // 一条命：斗笠永久持有，撞一次即消耗
@@ -1408,6 +1409,7 @@ function update(dt) {
   const streakBonus = Math.min(S.streak, 8) * 0.10;              // 连避最多 +0.8（需连续 8 次）
   const buff = S.shoeT > 0 ? 0.4 : 0;                                // 中级增益
   let target = 1 + progRamp + streakBonus + buff;
+  if (S.arrived) target = 0.45;            // 冲线后收速，像"走到会师门下"
   target = Math.min(target, SPEED_MAX / 68);
   if (S.running) {
     S.pace += (target - S.pace) * Math.min(1, dt * 1.1);         // 加速更黏，像火车起步
@@ -1615,9 +1617,9 @@ function update(dt) {
   if (S.running) {
     const diff = Math.min(1, Math.min(1, Math.max(0, S.pace - 1) / 1.9) * 0.58 + Math.min(1, S.li / 12000) * 0.42);
     spawnAccum += dt;
-    if (spawnAccum > 0.88 - 0.44 * diff) { spawnAccum = 0; spawnObstacle(ZONES[Math.max(0, curZoneIdx)]); }
+    if (!S.arrived && spawnAccum > 0.88 - 0.44 * diff) { spawnAccum = 0; spawnObstacle(ZONES[Math.max(0, curZoneIdx)]); }
     pickAccum += dt;
-    if (pickAccum > 1.7 - 0.45 * diff) { pickAccum = 0; spawnPicks(); }
+    if (!S.arrived && pickAccum > 1.7 - 0.45 * diff) { pickAccum = 0; spawnPicks(); }
     propAccum += dt;
     if (propAccum > 0.13) { propAccum = 0; spawnProp(ZONES[Math.max(0, curZoneIdx)]); }
   }
@@ -1755,13 +1757,21 @@ function update(dt) {
     showMile(M, S.mileIdx);
     Audio_.mile();
     S.mileIdx++;
-    if (M.li >= LI_TOTAL) { S.endAt = S.t + 2.2; }
+    if (M.li >= LI_TOTAL) {
+      // 将台堡到了：不再有障碍和道具，画面就停在门楼前
+      S.arrived = true;
+      for (const o of obPool) { o.active = false; if (o.mesh) o.mesh.visible = false; }
+      for (const p of pickPool) { p.active = false; p.magnet = false; if (p.mesh) p.mesh.visible = false; }   // 池槽的 mesh 是懒创建的，可能是 null
+      S.endAt = S.t + 3.6;
+    }
   }
   gates.forEach((g, i) => {
     if (i === 0) { g.visible = false; return; }   // 起点门不摆（开局直接用卡片交代）
     const M = MILESTONES[i];
-    const d = (M.li - S.li) * M_PER_LI;
-    const op = Math.min(1, Math.max(0, (d - 3) / 10));   // 贴近时淡出，别糊住镜头
+    const last = i === MILESTONES.length - 1;
+    const pinned = S.arrived && last;                    // 冲线后门楼钉在正前方 = 结束画面
+    const d = pinned ? 11 : (M.li - S.li) * M_PER_LI;
+    const op = pinned ? 1 : Math.min(1, Math.max(0, (d - 3) / 10));   // 贴近时淡出，别糊住镜头
     g.visible = op > 0.02;
     if (g.visible) {
       g.userData.mats.forEach((m) => { m.opacity = op; m.depthWrite = op > 0.98; });
@@ -1858,7 +1868,7 @@ $('startBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 
 /* ---------------- 自检（?selftest=1） ---------------- */
-window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, FX };
+window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, obPool, gates, FX };
 if (location.search.includes('selftest')) {
   const log = [];
   const ok = (c, m) => log.push((c ? 'ok   ' : 'FAIL ') + m);
