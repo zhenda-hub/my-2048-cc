@@ -54,14 +54,17 @@ const ZONES = [
    初级：常见，微增益        中级：少一些，实用增益        高级：稀有，强力增益 */
 const PICKS = {
   star: { tier: 1, weight: 520, name: '红星' },
-  horn: { tier: 2, weight: 200, name: '军号' },
-  shoe: { tier: 2, weight: 220, name: '草鞋' },
+  horn: { tier: 2, weight: 210, name: '军号' },
+  shoe: { tier: 2, weight: 90, name: '草鞋' },
   hat: { tier: 3, weight: 60, name: '斗笠' },
 };
+// 光环颜色 = 道具身份；光环大小 = 稀有度（tier.halo）。原来三件全是金色，远景糊成一团黄。
+const PICK_HALO = { star: 0xff5a3c, shoe: 0x8fd45a, horn: 0xff9a3c, hat: 0xcfe8b0 };
+
 const TIERS = {
-  1: { label: '初级', color: 0xd8b98a, halo: 1.7, op: 0.34 },
-  2: { label: '中级', color: 0xe8b93c, halo: 2.3, op: 0.50 },
-  3: { label: '高级', color: 0xffd25a, halo: 3.0, op: 0.72 },
+  1: { label: '初级', color: 0xd8b98a, halo: 1.7, op: 0.30 },
+  2: { label: '中级', color: 0xe8b93c, halo: 2.3, op: 0.42 },   // 光环上色后不用那么浓，太浓会把道具本身糊掉
+  3: { label: '高级', color: 0xffd25a, halo: 3.0, op: 0.58 },
 };
 const PICK_KEYS = Object.keys(PICKS);
 const PICK_TOTAL = PICK_KEYS.reduce((a, k) => a + PICKS[k].weight, 0);
@@ -364,6 +367,26 @@ function blobTexture() {
   const t = new THREE.CanvasTexture(c); return t;
 }
 
+// 坑口贴图。路面是不透明平面，挖到 y<0 的坑壁肉眼根本看不见（已被路面挡住），
+// 所以"深度感"只能靠贴图本身：中心死黑 + 渐变到土黄 + 外缘随机啃缺。
+function pitTexture() {
+  const N = 256, R0 = N / 2, [c, g] = cv(N, N);
+  const grd = g.createRadialGradient(R0, R0, 0, R0, R0, R0);
+  grd.addColorStop(0.00, '#0a0805');
+  grd.addColorStop(0.46, '#130f09');
+  grd.addColorStop(0.64, '#2b2013');
+  grd.addColorStop(0.80, '#5a4830');
+  grd.addColorStop(1.00, '#6f5b3e');
+  g.fillStyle = grd; g.beginPath(); g.arc(R0, R0, R0, 0, 7); g.fill();
+  g.globalCompositeOperation = 'destination-out';           // 外缘啃掉，别是完美圆
+  for (let i = 0; i < 110; i++) {
+    const a = Math.random() * 7, rr = R0 * (0.84 + Math.random() * 0.2);
+    g.beginPath(); g.arc(R0 + Math.cos(a) * rr, R0 + Math.sin(a) * rr, 2 + Math.random() * 8, 0, 7); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+  return new THREE.CanvasTexture(c);
+}
+
 function starTex() {
   const [c, g] = cv(128, 128);
   g.translate(64, 64);
@@ -401,7 +424,7 @@ function flagTexture() {
   g.closePath(); g.fillStyle = '#e7b93f'; g.fill(); g.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-const TEX = { road: roadTexture(), blob: blobTexture(), star: starTex(), flag: flagTexture() };
+const TEX = { road: roadTexture(), blob: blobTexture(), star: starTex(), flag: flagTexture(), pit: pitTexture() };
 
 /* ---------------- 渲染器 / 场景 ---------------- */
 const stage = document.getElementById('stage');
@@ -561,20 +584,16 @@ const REF = {};
 /* 增益特效（吃道具后贴在人物身上）：斗笠护罩 / 军号光环 / 草鞋地环 */
 const FX = {};
 (function buildBuffFx() {
-  // 斗笠：半透明球形护罩（拉长贴合身高）
-  const shield = new THREE.Mesh(
-    new THREE.SphereGeometry(1.0, 18, 12),
-    new THREE.MeshBasicMaterial({ color: 0xe8b93c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
-  );
-  shield.scale.set(0.95, 1.5, 0.95); shield.position.y = 1.3; shield.visible = false;
-  soldier.add(shield);
-  const shieldRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.72, 0.035, 6, 30),
-    new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.85, depthWrite: false })
-  );
-  shieldRing.rotation.x = Math.PI / 2; shieldRing.position.y = 1.2;
-  shield.add(shieldRing);
-  FX.shield = shield; FX.shieldRing = shieldRing;
+  // 斗笠：头上真的戴一顶（竹青锥 + 浅竹檐，压在军帽上方）。
+  // 原来那圈淡青地环看不清是护盾、还抢注意力，已删。
+  const hatFx = new THREE.Group();
+  const hatCap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 16), toon(0x6d8f52));
+  hatCap.position.y = 0.11; outline(hatCap, 1.05); hatFx.add(hatCap);
+  const hatBrim = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.07, 20), toon(0x9ab86a));
+  hatBrim.position.y = 0; outline(hatBrim, 1.03); hatFx.add(hatBrim);
+  hatFx.position.y = 2.23;                 // 军帽顶 y≈2.21，檐必须压在它上面，否则扎进军帽里
+  hatFx.visible = false; soldier.add(hatFx);
+  FX.hat = hatFx;
 
   // 军号：腰部两道旋转金环（号声扩散）
   const horn = new THREE.Group();
@@ -775,10 +794,25 @@ function makeObstacle(type, colA, colB) {
       break;
     }
     case 'pit': {
-      const m = new THREE.Mesh(GEO.pit, new THREE.MeshBasicMaterial({ color: 0x2c2a20, transparent: true, opacity: 0.85 }));
-      m.rotation.x = -Math.PI / 2; m.position.y = 0.04; g.add(m);
-      const m2 = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.75, 16), new THREE.MeshBasicMaterial({ color: 0x4a4331 }));
-      m2.rotation.x = -Math.PI / 2; m2.position.y = 0.05; g.add(m2);
+      const fixedMat = (m) => { m.userData.fixed = true; return m; };   // 坑永远是土色，不跟分区染色
+      const hole = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.3, 3.3),
+        fixedMat(new THREE.MeshBasicMaterial({ map: TEX.pit, transparent: true, depthWrite: false }))
+      );
+      hole.rotation.x = -Math.PI / 2; hole.position.y = 0.03; hole.renderOrder = 1; g.add(hole);
+      const rim = new THREE.Mesh(                                    // 隆起的土沿，给坑口一点立体
+        new THREE.TorusGeometry(1.4, 0.09, 6, 26),
+        fixedMat(toon(0x8a7350))
+      );
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.055; g.add(rim);   // 露出路面，当"翻上来的土沿"
+      for (let i = 0; i < 8; i++) {                                  // 坑口散土块，破掉"完美圆"
+        const a = (i / 8) * Math.PI * 2 + 0.4;
+        const clod = new THREE.Mesh(GEO.rock, fixedMat(toon(0x6b573c)));
+        clod.scale.setScalar(0.1 + (i % 3) * 0.05);
+        clod.position.set(Math.cos(a) * (1.5 + (i % 2) * 0.22), 0.05, Math.sin(a) * (1.5 + (i % 2) * 0.22));
+        clod.rotation.set(i, i * 2.1, i * 3.3);
+        g.add(clod);
+      }
       break;
     }
   }
@@ -801,45 +835,48 @@ function makePick(type) {
     outline(m, 1.09); g.add(m);
   } else if (type === 'shoe') {
     // 草鞋：草黄鞋底 + 三道麻绳
-    const sole = new THREE.Mesh(GEO.shoe, toon(0xc9a961));
+    const sole = new THREE.Mesh(GEO.shoe, toon(0x7f9a4e));          // 草绿：一眼区别于红星/军号
     sole.rotation.z = 0.12; outline(sole, 1.06); g.add(sole);
     for (let i = 0; i < 3; i++) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.36), toon(0x8a6a3a));
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.36), toon(0x54401f));
       strap.position.set(-0.18 + i * 0.18, 0.06, 0); strap.rotation.z = 0.12; g.add(strap);
     }
   } else if (type === 'horn') {
-    // 军号：细长号身 + 喇叭口 + 铜环
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.62, 10), toon(0xc9a227));
-    body.rotation.z = Math.PI / 2; body.position.x = -0.08; outline(body, 1.06); g.add(body);
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.07, 0.3, 12), toon(0xe3b52f));
-    bell.rotation.z = -Math.PI / 2; bell.position.x = 0.3; outline(bell, 1.04); g.add(bell);
+    // 军号：横置加长 + 大喇叭口，整体右倾 25° —— 远处看是"一根横条"，不会和斗笠的伞形混
+    const horn = new THREE.Group();
+    horn.rotation.z = 0.44;
+    g.add(horn);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.095, 1.1, 10), toon(0xb8622e));   // 红铜
+    body.rotation.z = Math.PI / 2; body.position.x = -0.28; outline(body, 1.05); horn.add(body);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.09, 0.34, 14), toon(0xd8792f));   // 亮铜喇叭
+    bell.rotation.z = -Math.PI / 2; bell.position.x = 0.42; outline(bell, 1.04); horn.add(bell);
     for (let i = 0; i < 2; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 6, 12), toon(0x8a6a3a));
-      ring.rotation.y = Math.PI / 2; ring.position.x = -0.1 - i * 0.14; g.add(ring);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.022, 6, 12), toon(0x6b3f1e));
+      ring.rotation.y = Math.PI / 2; ring.position.x = -0.42 - i * 0.2; horn.add(ring);
     }
   } else if (type === 'hat') {
     // 斗笠：竹编锥顶 + 外檐
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.34, 14), toon(0xcaa96a));
-    cap.position.y = 0.14; outline(cap, 1.05); g.add(cap);
-    const brim = new THREE.Mesh(new THREE.ConeGeometry(0.72, 0.13, 16), toon(0xb08f4e));
-    brim.position.y = -0.02; outline(brim, 1.04); g.add(brim);
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 6, 14), toon(0x8a6a3a));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.3, 16), toon(0x6d8f52));   // 竹青
+    cap.position.y = 0.1; outline(cap, 1.05); g.add(cap);
+    const brim = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.1, 20), toon(0x9ab86a));   // 浅竹檐：宽而扁
+    brim.position.y = -0.05; outline(brim, 1.03); g.add(brim);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 6, 14), toon(0x445c2c));
     tie.rotation.x = Math.PI / 2; tie.position.y = -0.06; g.add(tie);
   }
 
   // 等级光环：越大越亮、越稀有；高级再加一圈旋转金环
   const tier = TIERS[PICKS[type].tier];
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: TEX.blob, color: tier.color, transparent: true, opacity: tier.op, depthWrite: false,
+    map: TEX.blob, color: PICK_HALO[type] ?? tier.color, transparent: true, opacity: tier.op, depthWrite: false,
   }));
   halo.scale.setScalar(tier.halo); g.add(halo);
   if (PICKS[type].tier === 3) {
     const halo2 = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: TEX.blob, color: 0xfff3c8, transparent: true, opacity: 0.45, depthWrite: false,
+      map: TEX.blob, color: 0xf0ffe0, transparent: true, opacity: 0.45, depthWrite: false,
     }));
     halo2.scale.setScalar(tier.halo * 0.55); g.add(halo2);
     const spin = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.045, 6, 22),
-      new THREE.MeshBasicMaterial({ color: 0xe8b93c, transparent: true, opacity: 0.85 }));
+      new THREE.MeshBasicMaterial({ color: 0xa8d078, transparent: true, opacity: 0.85 }));
     spin.rotation.x = Math.PI / 2; g.add(spin);
     g.userData.spin = spin;
   }
@@ -1191,9 +1228,12 @@ function spawnObstacle(zone, atD) {
 function spawnPicks(atD) {
   const lane = Math.floor(Math.random() * 3);
   let type0 = S.forcePick || rollPick();
-  // 斗笠/军号是单件，不整串刷（稀有事件不该一次来五个）
-  const single = type0 === 'hat' || type0 === 'horn';
-  const n = single ? 1 : 3 + Math.floor(Math.random() * 3);
+  // 每件道具每次生成几件：斗笠/军号单件，草鞋 2~3，红星 3~5。
+  // 权重只决定"哪种"，这里决定"多少" —— 草鞋曾经也是 3~5，结果占全部道具的 77%。
+  const n = type0 === 'hat' || type0 === 'horn' ? 1
+    : type0 === 'shoe' ? 2 + Math.floor(Math.random() * 2)
+      : 3 + Math.floor(Math.random() * 3);
+  const single = n === 1;
   const arc = single ? false : Math.random() < 0.45;
   const base = atD != null ? atD : 330;
   for (let i = 0; i < n; i++) {
@@ -1531,13 +1571,8 @@ function update(dt) {
   shadowMesh.scale.setScalar(shScale);
   shadowMesh.material.opacity = 0.34 * shScale;
   // 增益特效驱动
-  FX.shield.visible = !!S.hat;
-  if (S.hat) {
-    FX.shield.material.opacity = 0.24 + Math.sin(S.t * 4) * 0.07;
-    const sc = 1 + Math.sin(S.t * 3) * 0.02;
-    FX.shield.scale.set(0.95 * sc, 1.5, 0.95 * sc);
-    FX.shield.rotation.y += dt * 0.8;
-  }
+  FX.hat.visible = !!S.hat;
+  if (S.hat) FX.hat.rotation.y += dt * 0.5;                               // 慢转，别像贴图一样死板
   FX.horn.visible = S.hornT > 0;
   if (S.hornT > 0) {
     FX.horn.rotation.y += dt * 3.2;
