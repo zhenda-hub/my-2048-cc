@@ -56,10 +56,10 @@ const ZONES = [
 /* ---------------- 道具分级 ----------------
    初级：常见，微增益        中级：少一些，实用增益        高级：稀有，强力增益 */
 const PICKS = {
-  star: { tier: 1, weight: 460, name: '红星' },
-  horn: { tier: 2, weight: 160, name: '军号' },
-  shoe: { tier: 2, weight: 180, name: '草鞋' },
-  hat: { tier: 3, weight: 200, name: '斗笠' },
+  star: { tier: 1, weight: 520, name: '红星' },
+  horn: { tier: 2, weight: 200, name: '军号' },
+  shoe: { tier: 2, weight: 220, name: '草鞋' },
+  hat: { tier: 3, weight: 60, name: '斗笠' },
 };
 const TIERS = {
   1: { label: '初级', color: 0xd8b98a, halo: 1.7, op: 0.34 },
@@ -558,6 +558,57 @@ const curveAt = (t, d) => curveX(t + d);
 /* ---------------- 跑者 ---------------- */
 const soldier = new THREE.Group();
 const REF = {};
+
+/* 增益特效（吃道具后贴在人物身上）：斗笠护罩 / 军号光环 / 草鞋地环 */
+const FX = {};
+(function buildBuffFx() {
+  // 斗笠：半透明球形护罩（拉长贴合身高）
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(1.0, 18, 12),
+    new THREE.MeshBasicMaterial({ color: 0xe8b93c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
+  );
+  shield.scale.set(0.95, 1.5, 0.95); shield.position.y = 1.3; shield.visible = false;
+  soldier.add(shield);
+  const shieldRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.035, 6, 30),
+    new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.85, depthWrite: false })
+  );
+  shieldRing.rotation.x = Math.PI / 2; shieldRing.position.y = 1.2;
+  shield.add(shieldRing);
+  FX.shield = shield; FX.shieldRing = shieldRing;
+
+  // 军号：腰部两道旋转金环（号声扩散）
+  const horn = new THREE.Group();
+  for (let i = 0; i < 2; i++) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.68 + i * 0.16, 0.028, 6, 26),
+      new THREE.MeshBasicMaterial({ color: i ? 0xffe8a8 : 0xd8a12a, transparent: true, opacity: 0.7, depthWrite: false })
+    );
+    ring.rotation.x = Math.PI / 2; ring.position.y = 1.15 + i * 0.22;
+    horn.add(ring);
+  }
+  horn.visible = false; soldier.add(horn); FX.horn = horn;
+
+  // 草鞋：身后拖出的速度残影 + 脚下两团扬尘（原来地环+气浪太丑，换掉）
+  const shoe = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const streak = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.05, 0.75 + i * 0.14),
+      new THREE.MeshBasicMaterial({ color: 0xd8c39a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+    );
+    streak.position.set(-0.26 + i * 0.26, 0.5 + i * 0.06, 0.8 + i * 0.1);
+    streak.rotation.x = Math.PI / 2.4;
+    shoe.add(streak);
+  }
+  for (let i = 0; i < 2; i++) {
+    const dust = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: TEX.blob, color: 0xcbb98f, transparent: true, opacity: 0, depthWrite: false,
+    }));
+    dust.scale.setScalar(0.5); dust.position.set(i ? 0.2 : -0.2, 0.18, 0.35);
+    shoe.add(dust);
+  }
+  shoe.visible = false; soldier.add(shoe); FX.shoe = shoe;
+})();
 (function buildSoldier() {
   const cloth = toon(0x7a8570), cloth2 = toon(0x8f8a66), skin = toon(0xc9a27a);
   const dark = toon(0x3b3a2e), pack = toon(0x6d6242);
@@ -1149,7 +1200,7 @@ function spawnPicks(atD) {
     const type = type0;
     const slot = getPickMesh(type);
     if (!slot) return;
-    slot.active = true; slot.tested = false; slot.pulled = false; slot.d = d; slot.lane = lane;
+    slot.active = true; slot.tested = false; slot.magnet = false; slot.d = d; slot.lane = lane;
     slot.baseY = arc ? 1.0 + Math.sin((i / Math.max(1, n - 1)) * Math.PI) * 1.9 : 1.25;
     slot.mesh.visible = true;
     slot.mesh.position.set(LANES[lane] + curveAt(travel, d), slot.baseY, -d);
@@ -1280,10 +1331,11 @@ let lastHit = -9;
 function hit() {
   if (S.god) return;
   if (S.t >= lastHit + 1.1) lastHit = S.t; else return;
-  // 一条命：有斗笠就免死一次（破盾），否则直接结算
+  // 一条命：斗笠永久持有，撞一次即消耗
   if (S.hat) {
-    S.hat = false; Audio_.star(); flash();
-    showTip('斗笠 · 挡下一次撞击', 1.3);
+    S.hat = false;
+    Audio_.star(); flash();
+    showTip('斗笠 · 挡下一击', 1.2);
     if (navigator.vibrate) navigator.vibrate(40);
     return;
   }
@@ -1333,7 +1385,10 @@ function updateHud(dt) {
   } else if (hud.buff.classList.contains('on')) {
     hud.buff.className = '';
   }
-  if (hud.hatBadge) hud.hatBadge.classList.toggle('on', !!S.hat);
+  if (hud.hatBadge) {
+    hud.hatBadge.classList.toggle('on', !!S.hat);
+    if (S.hat) hud.hatBadge.textContent = '护';
+  }
   const on = S.streak > 0;
   hud.combo.classList.toggle('on', on);
   if (on) hud.combo.textContent = `连避 ×${S.streak}`;
@@ -1463,6 +1518,31 @@ function update(dt) {
   const shScale = Math.max(0.45, 1 - S.y * 0.22);
   shadowMesh.scale.setScalar(shScale);
   shadowMesh.material.opacity = 0.34 * shScale;
+  // 增益特效驱动
+  FX.shield.visible = !!S.hat;
+  if (S.hat) {
+    FX.shield.material.opacity = 0.24 + Math.sin(S.t * 4) * 0.07;
+    const sc = 1 + Math.sin(S.t * 3) * 0.02;
+    FX.shield.scale.set(0.95 * sc, 1.5, 0.95 * sc);
+    FX.shield.rotation.y += dt * 0.8;
+  }
+  FX.horn.visible = S.hornT > 0;
+  if (S.hornT > 0) {
+    FX.horn.rotation.y += dt * 3.2;
+    FX.horn.scale.setScalar(1 + Math.sin(S.t * 6) * 0.06);
+  }
+  FX.shoe.visible = S.shoeT > 0;
+  if (S.shoeT > 0) {
+    FX.shoe.children.forEach((m, i) => {
+      const ph = S.t * 12 + i * 1.7;
+      if (m.isSprite) {
+        m.material.opacity = 0.14 + Math.abs(Math.sin(ph)) * 0.22;
+        m.scale.setScalar(0.4 + Math.abs(Math.sin(ph)) * 0.25);
+      } else {
+        m.material.opacity = 0.18 + Math.abs(Math.sin(ph)) * 0.42;
+      }
+    });
+  }
   soldier.rotation.z = sliding ? 0 : Math.sin(runPhase) * 0.035;
   soldier.rotation.x = sliding ? 0 : (S.y > 0.05 ? 0.14 : 0.05);
 
@@ -1534,7 +1614,7 @@ function update(dt) {
     spawnAccum += dt;
     if (spawnAccum > 0.88 - 0.44 * diff) { spawnAccum = 0; spawnObstacle(ZONES[Math.max(0, curZoneIdx)]); }
     pickAccum += dt;
-    if (pickAccum > 2.4 - 0.6 * diff) { pickAccum = 0; spawnPicks(); }
+    if (pickAccum > 1.7 - 0.45 * diff) { pickAccum = 0; spawnPicks(); }
     propAccum += dt;
     if (propAccum > 0.13) { propAccum = 0; spawnProp(ZONES[Math.max(0, curZoneIdx)]); }
   }
@@ -1595,52 +1675,66 @@ function update(dt) {
     }
   }
 
-  // —— 收集物推进与碰撞 ——
+  // —— 收集物：推进 / 军号吸附 / 拾取 ——
+  // 一套机制，不叠补丁：
+  //   · p.d 是"距离玩家多远"，每帧统一减去世界推进
+  //   · 军号锁定后，p.d 朝 0 收敛（等于抵消滚动），x/y 同时朝玩家胸口收敛
+  //   · 拾取只用一条判定：贴身球（被吸过来的用小球，路过的用原来的横向/纵向阈值）
+  const MAG_RANGE = 16, MAG_SIDE = 5.8, MAG_UP = 3.4, MAG_PULL = 11;   // SIDE 必须 > 车道间距 5.2，否则对面车道吸不到
   for (let i = pickPool.length - 1; i >= 0; i--) {
     const p = pickPool[i];
     if (!p.active) continue;
+
     const prevD = p.d;
     p.d -= worldSpeed * dt;
-    if (p.d < -14) { p.active = false; p.mesh.visible = false; p.tested = false; continue; }
-    const cx = LANES[p.lane] + curveAt(travel, p.d);
-    const bobY = p.baseY + Math.sin(S.t * 3 + p.d) * 0.12;
-    // 军号：进入范围就锁定，改成"往玩家身上飞"，不再每帧重置回车道
-    if (S.hornT > 0 && S.running && !p.pulled) {
-      const mdx = cx - S.xRoad, mdy = bobY - (S.y + 0.9);
-      if (Math.abs(mdx) < 5.5 && Math.abs(mdy) < 5.5 && p.d < 16 && p.d > -1) {
-        p.pulled = true; p.backLane = p.lane; p.backY = p.baseY;
+
+    // ① 军号：只吸红星，进入范围即锁定
+    if (p.type === 'star' && !p.magnet && S.hornT > 0 && S.running) {
+      // 判定用"道路坐标"（S.xRoad 就是这个空间），别拿世界坐标直接减
+      const roadX = LANES[p.lane] + curveAt(travel, p.d) - curveAtPlayer;
+      if (p.d < MAG_RANGE && p.d > 0 &&
+          Math.abs(roadX - S.xRoad) < MAG_SIDE &&
+          Math.abs(p.baseY - (S.y + 0.9)) < MAG_UP) {
+        p.magnet = true;
       }
     }
-    if (p.pulled && S.hornT > 0) {
-      const k = Math.min(1, dt * 7);
-      p.mesh.position.x += (S.xRoad - p.mesh.position.x) * k;
+
+    // ② 位置：被吸的朝玩家收敛，其余沿车道后退
+    if (p.magnet) {
+      const k = Math.min(1, dt * MAG_PULL);
+      p.d += (0 - p.d) * k;                                   // 距离朝 0 收敛
+      p.mesh.position.x += (S.x - p.mesh.position.x) * k;   // 玩家世界坐标是 S.x，S.xRoad 是道路坐标
       p.mesh.position.y += ((S.y + 0.9) - p.mesh.position.y) * k;
       p.mesh.position.z = -p.d;
-      p.d -= (12 + Math.max(0, 16 - p.d) * 1.5) * dt;
     } else {
-      p.pulled = false;
-      p.mesh.position.set(cx, bobY, -p.d);
+      p.mesh.position.set(LANES[p.lane] + curveAt(travel, p.d),
+                          p.baseY + Math.sin(S.t * 3 + p.d) * 0.12, -p.d);
     }
     p.mesh.rotation.y += dt * 2.4;
     if (p.mesh.userData.spin) p.mesh.userData.spin.rotation.z += dt * 3.2;
-    if (S.running && p.d < 1.8 && p.d > -1.8) {
-      const grab = S.hornT > 0;   // 军号：吸附范围放大（只作用于拾取，不改碰撞）
-      const px = p.pulled ? p.mesh.position.x : LANES[p.lane];
-      const py = p.pulled ? p.mesh.position.y : p.baseY;
-      const near = Math.abs(S.xRoad - px) < (grab ? 3.6 : 1.3) && Math.abs((S.y + 0.9) - py) < (grab ? 3.5 : 1.7);
-      if (near) {
-        p.active = false; p.mesh.visible = false;
-        S.tierGot[PICKS[p.type].tier - 1]++;
-        const tag = TIERS[PICKS[p.type].tier].label + ' · ';
-        if (p.type === 'star') { S.stars++; Audio_.star(); }
-        else if (p.type === 'shoe') { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
-        else if (p.type === 'horn') { S.hornT = 6; Audio_.star(); showTip(tag + '军号 · 6 秒吸附', 1.3); }
-        else {   // 斗笠
-          if (S.hat) { S.stars += 300; showTip(tag + '斗笠重叠 · 星数 +300', 1.2); }
-          else { S.hat = true; Audio_.star(); showTip(tag + '斗笠 · 护盾', 1.4); }
-        }
+
+    // ③ 拾取：扫掠窗口（防掉帧跳过）+ 横向/纵向
+    const roadXNow = p.magnet ? (p.mesh.position.x - curveAtPlayer) : LANES[p.lane];
+    const dx = roadXNow - S.xRoad;
+    const dy = p.mesh.position.y - (S.y + 0.9);
+    const crossed = prevD > -1.2 && p.d < 1.2;
+    const reach = p.magnet ? (Math.hypot(dx, dy) < 1.05) : (Math.abs(dx) < 1.3 && Math.abs(dy) < 1.7);
+    if (S.running && crossed && reach) {
+      p.active = false; p.mesh.visible = false; p.magnet = false;
+      if (p.type !== 'star') S.tierGot[PICKS[p.type].tier - 1]++;
+      const tag = TIERS[PICKS[p.type].tier].label + ' · ';
+      if (p.type === 'star') { S.stars++; Audio_.star(); }
+      else if (p.type === 'shoe') { S.shoeT = 6; Audio_.star(); showTip(tag + '草鞋 · 6 秒疾行', 1.2); }
+      else if (p.type === 'horn') { S.hornT = 10; Audio_.star(); showTip(tag + '军号 · 10 秒吸附', 1.3); }
+      else {   // 斗笠：永久护盾，只挡一次
+        if (S.hat) showTip(tag + '斗笠 · 已有护盾', 1.0);
+        else { S.hat = true; Audio_.star(); showTip(tag + '斗笠 · 护盾', 1.4); }
       }
+      continue;
     }
+
+    // ④ 回收
+    if (p.d < -14) { p.active = false; p.mesh.visible = false; p.magnet = false; }
   }
 
   // —— 装饰推进 ——
@@ -1761,7 +1855,7 @@ $('startBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 
 /* ---------------- 自检（?selftest=1） ---------------- */
-window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool };
+window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, FX };
 if (location.search.includes('selftest')) {
   const log = [];
   const ok = (c, m) => log.push((c ? 'ok   ' : 'FAIL ') + m);
