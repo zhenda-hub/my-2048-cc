@@ -1377,6 +1377,18 @@ if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); t
 
 syncCtl();
 
+// 进度条上的里程碑刻度（静默生成一次，终点不画）
+(function buildProgTicks() {
+  const box = document.getElementById('progTicks');
+  if (!box) return;
+  for (const M of MILESTONES) {
+    if (!M.li || M.li >= LI_TOTAL) continue;
+    const b = document.createElement('b');
+    b.style.left = (M.li / LI_TOTAL * 100) + '%';
+    box.appendChild(b);
+  }
+})();
+
 function updateHud(dt) {
   setNum(hud.distNum, fmt(S.li));
   hud.distBar.style.width = Math.min(100, S.li / LI_TOTAL * 100) + '%';

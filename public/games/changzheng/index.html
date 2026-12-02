@@ -66,6 +66,15 @@
     border-bottom:1px solid rgba(36,29,22,.16);
     box-shadow:0 2px 12px rgba(30,20,10,.09)}
   .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
+  /* 行程进度条：贴在顶栏下沿，整条通铺，红金渐变 + 光晕 + 里程碑刻度 */
+  #prog{position:absolute;left:0;right:0;bottom:0;height:max(10px, calc(var(--s) * 0.85));
+    background:rgba(36,29,22,.30);box-shadow:inset 0 1px 4px rgba(36,29,22,.42);overflow:hidden;border-radius:1px}
+  #prog i{display:block;height:100%;width:0;
+    background:linear-gradient(90deg,#8f1d17,#c2342a 55%,#d9a33a);
+    box-shadow:0 0 10px rgba(194,52,42,.75),0 0 3px rgba(255,210,90,.9);
+    transition:width .2s linear}
+  #progTicks{position:absolute;inset:0;pointer-events:none}
+  #progTicks b{position:absolute;top:0;width:1px;height:100%;background:rgba(244,236,216,.5)}
   .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
   .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
   .tb-w1{flex:1.75 1 0}
@@ -238,7 +247,6 @@
     <div class="tb-sec tb-w1">
       <div class="tb-k">行 程 · 里</div>
       <div class="tb-v"><b id="distNum">0</b></div>
-      <div class="bar"><i id="distBar"></i></div>
     </div>
     <div class="tb-sep"></div>
     <div class="tb-sec">
@@ -250,6 +258,11 @@
     <div class="tb-sec tb-w2">
       <div class="stars"><span class="five"></span><b id="starNum">0</b></div>
       <div class="combo" id="combo">连避 ×1</div>
+    </div>
+    <!-- 行程进度：顶栏下沿整条，带里程碑刻度 -->
+    <div id="prog" aria-hidden="true">
+      <i id="distBar"></i>
+      <div id="progTicks"></div>
     </div>
   </div>
   <div id="ctl">
