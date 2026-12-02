@@ -9,6 +9,8 @@ export interface GameEntry {
   name: string;
   desc: string;
   icon: string;
+  /** classic = 经典复刻，original = 本库原创 */
+  origin: 'classic' | 'original';
   /**
    * component: 直接渲染 Vue 组件（状态和 2048 共享一套工具链）
    * iframe:    加载 public/games 下的独立 HTML 游戏（自带引擎，互不污染）
@@ -28,6 +30,7 @@ export const GAMES: GameEntry[] = [
     name: '2048',
     desc: '经典数字合成益智游戏',
     icon: '🔢',
+    origin: 'classic',
     kind: 'component',
     component: Game2048,
   },
@@ -36,6 +39,7 @@ export const GAMES: GameEntry[] = [
     name: '霓虹跑酷 3D',
     desc: '无尽跑酷 · 跳跃 / 滑铲 · 收集金币',
     icon: '🏃',
+    origin: 'original',
     kind: 'iframe',
     entry: 'games/neon-runner.html',
     fullscreen: true,
@@ -45,6 +49,7 @@ export const GAMES: GameEntry[] = [
     name: '长征 3D',
     desc: '二万五千里 · 泸定桥急行军 · 3D 跑酷',
     icon: '🚩',
+    origin: 'original',
     kind: 'iframe',
     entry: 'games/changzheng/index.html',
     fullscreen: true,
@@ -54,6 +59,7 @@ export const GAMES: GameEntry[] = [
     name: '贪吃蛇',
     desc: '霓虹贪吃蛇 · 方向键或滑屏',
     icon: '🐍',
+    origin: 'original',
     kind: 'iframe',
     entry: 'games/snake.html',
     fullscreen: true,
@@ -62,4 +68,9 @@ export const GAMES: GameEntry[] = [
 
 export function getGame(id: string): GameEntry | undefined {
   return GAMES.find((game) => game.id === id);
+}
+
+/** 卡片角标文案：原版（经典复刻） / 原创（自制玩法） */
+export function originLabel(origin: GameEntry['origin']): string {
+  return origin === 'classic' ? '原版' : '原创';
 }

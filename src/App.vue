@@ -5,6 +5,32 @@
       <button class="theme-btn" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
       <h1 class="lib-title">星图与尘埃的游戏库</h1>
       <p class="lib-sub">Starchart &amp; Dust Game Library</p>
+      <p class="lib-note">支持电脑 · 平板 · 手机，任意尺寸自适应</p>
+      <div class="lib-filters" role="group" aria-label="按来源筛选">
+        <button
+          v-for="f in FILTERS"
+          :key="f.id"
+          class="filter-chip"
+          :class="{ active: filter === f.id }"
+          :aria-pressed="filter === f.id"
+          @click="filter = f.id"
+        >
+          {{ f.label }}<span class="chip-count">{{ counts[f.id] }}</span>
+        </button>
+      </div>
+      <div class="game-grid">
+        <button
+          v-for="game in filteredGames"
+          :key="game.id"
+          class="game-card"
+          @click="open(game.id)"
+        >
+          <div class="card-icon">{{ game.icon }}</div>
+          <span class="card-badge" :class="game.origin">{{ originLabel(game.origin) }}</span>
+          <div class="card-title">{{ game.name }}</div>
+          <div class="card-desc">{{ game.desc }}</div>
+        </button>
+      </div>
       <a
         class="repo-link"
         :href="REPO_URL"
@@ -13,18 +39,6 @@
       >
         GitHub · zhenda-hub/my-2048-cc ↗
       </a>
-      <div class="game-grid">
-        <button
-          v-for="game in GAMES"
-          :key="game.id"
-          class="game-card"
-          @click="open(game.id)"
-        >
-          <div class="card-icon">{{ game.icon }}</div>
-          <div class="card-title">{{ game.name }}</div>
-          <div class="card-desc">{{ game.desc }}</div>
-        </button>
-      </div>
       <footer class="site-footer">
         Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
       </footer>
@@ -56,14 +70,31 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { GAMES, getGame } from '@/games/registry';
-import type { GameId } from '@/games/registry';
+import { GAMES, getGame, originLabel } from '@/games/registry';
+import type { GameEntry, GameId } from '@/games/registry';
 
 /** 'home' = 游戏库列表；其余为注册表里的游戏 id */
 const currentGame = ref<GameId | 'home'>('home');
 const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
 const activeGame = computed(() => (currentGame.value === 'home' ? undefined : getGame(currentGame.value)));
+
+/* ---- 来源筛选：全部 / 原版 / 原创 ---- */
+type Filter = 'all' | GameEntry['origin'];
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'classic', label: '原版' },
+  { id: 'original', label: '原创' },
+];
+const filter = ref<Filter>('all');
+const counts = computed<Record<Filter, number>>(() => ({
+  all: GAMES.length,
+  classic: GAMES.filter((g) => g.origin === 'classic').length,
+  original: GAMES.filter((g) => g.origin === 'original').length,
+}));
+const filteredGames = computed(() =>
+  filter.value === 'all' ? GAMES : GAMES.filter((g) => g.origin === filter.value)
+);
 
 /* ---- 主题：初始值由 index.html 的内联脚本写入，这里只负责切换与持久化 ---- */
 const theme = ref<'light' | 'dark'>(
@@ -180,8 +211,61 @@ onUnmounted(() => {
   color: var(--text-dim);
 }
 
+/* 能力说明：跟卡片区分开，字号小一号、颜色弱一级 */
+.lib-note {
+  margin-top: calc(var(--s) * 1.5);
+  font-size: calc(var(--fs) * 0.85);
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  color: var(--text-mute);
+}
+
+/* 来源筛选：胶囊按钮，选中态用强调色描边 + 微光，与 game-card 的 hover 同一语言 */
+.lib-filters {
+  margin-top: calc(var(--s) * 2.1);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(var(--s) * 0.8);
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--s) * 0.55);
+  min-height: calc(var(--fs) * 2.6);   /* 44px 触控下限 */
+  padding: 0 calc(var(--s) * 1.5);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: calc(var(--fs) * 0.82);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.filter-chip:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.filter-chip.active {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--glow);
+  box-shadow: 0 0 calc(var(--s) * 1.4) var(--glow);
+}
+
+.chip-count {
+  font-size: calc(var(--fs) * 0.7);
+  opacity: 0.72;
+}
+
 .game-grid {
-  margin-top: calc(var(--s) * 3.9);
+  margin-top: calc(var(--s) * 2.6);
   display: flex;
   gap: calc(var(--s) * 2.1);
   flex-wrap: wrap;
@@ -192,6 +276,7 @@ onUnmounted(() => {
   width: calc(var(--fs) * 14);
   padding: calc(var(--s) * 2.6) calc(var(--s) * 1.75);
   border-radius: 16px;
+  position: relative;
   cursor: pointer;
   background: var(--surface-glass);
   border: 1px solid var(--line);
@@ -210,7 +295,7 @@ onUnmounted(() => {
 
 /* 首页标题下方：仓库地址 */
 .repo-link {
-  margin-top: calc(var(--s) * 1.6);
+  margin-top: calc(var(--s) * 2.6);
   display: inline-flex;
   align-items: center;
   gap: calc(var(--s) * 0.7);
@@ -235,6 +320,25 @@ onUnmounted(() => {
 .card-icon {
   font-size: calc(var(--fs) * 2.9);
   line-height: 1;
+}
+
+/* 角标：原版 = 中性描边，原创 = 强调色 */
+.card-badge {
+  position: absolute;
+  top: calc(var(--s) * 0.8);
+  right: calc(var(--s) * 0.8);
+  padding: calc(var(--s) * 0.18) calc(var(--s) * 0.6);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: calc(var(--fs) * 0.72);   /* 手机 12.2px，触底但不再小 */
+  line-height: 1.6;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.card-badge.original {
+  border-color: var(--line-strong);
+  color: var(--accent-text);
 }
 
 .card-title {
