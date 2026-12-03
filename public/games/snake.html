@@ -385,7 +385,7 @@
   const headHist = [];    // 最近几次蛇头位置，用来检测来回振荡
   const flesh = new Set(); // 龙级"已铺实"的格子：龙身走过的地方会留下来，最后铺满全屏
   let score = 0, chain = 0, lastEatAt = -1e9;
-  let tickMs = 150, acc = 0, p = 0;
+  let tickMs = 200, acc = 0, p = 0;
   let shake = 0, flash = 0;
   let best = +(localStorage.getItem('neon-snake-best') || 0);
 
@@ -712,7 +712,7 @@
     prev = cells.map(c => ({ ...c }));
     dir = { x: 1, y: 0 }; dirQueue = [];
     score = 0; chain = 0; lastEatAt = -1e9;
-    tickMs = 150; acc = 0; p = 0; shake = 0; flash = 0;
+    tickMs = 200; acc = 0; p = 0; shake = 0; flash = 0;
     particles.length = 0; floats.length = 0; ripples.length = 0; celebrated = false;
     shieldCharges = 0; sinceShield = 0; eatenTotal = 0;
     dragonT = 0; lastRain = 0; foods = []; celebratedWin = false; stuckTicks = 0; dragonForm = false; devoured = false; headHist.length = 0; flesh.clear(); deathReason = ""; finaleOn = false; finaleAcc = 0;
@@ -1327,8 +1327,8 @@
     });
 
     shake = Math.min(.9, shake + .35);
-    const tickFloor = A2.steady ? 95 : 70;   // L6 定鳞：最快只到 95ms
-    tickMs = Math.max(tickFloor, 152 - (cells.length - 3) * 2.2);
+    const tickFloor = A2.steady ? 130 : 100;  // L6 定鳞：最快只到 130ms
+    tickMs = Math.max(tickFloor, 200 - (cells.length - 3) * 1.8);
     hud(true);
 
     const base = 520 + Math.min(chain, 8) * 45;
