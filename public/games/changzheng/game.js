@@ -144,22 +144,41 @@ const Audio_ = (() => {
     src.connect(f); f.connect(gn); gn.connect(master); src.start();
   };
   /* ---------- 背景乐：程序化行军曲 ----------
-     100 BPM 起，随 pace 最高提速到 166 BPM；2/4 拍军鼓 + 低音 + 五声音阶旋律 */
+     100 BPM 起，随 pace 最高提速到 166 BPM；2/4 拍军鼓 + 低音 + 五声音阶旋律
+     旋律 4 句（A-B-C-D 起承转合）各 2 小节，一轮 8 小节 ≈ 19 秒再循环 */
   let music = null, bgmTimer = null, bgmStep = 0, bgmNext = 0, bgmBpm = 100, bgmOn = false;
   const NOTE = {
-    D2: 73.42, A2: 110, D3: 146.83, A3: 220,
+    D2: 73.42, E2: 82.41, B2: 123.47, A2: 110, D3: 146.83, E3: 164.81, Fs3: 185, A3: 220,
     D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88,
     D5: 587.33, E5: 659.25, Fs5: 739.99, A5: 880,
   };
-  // 两个小节 × 8 个八分音符；D 大调五声（1 2 3 5 6）
-  const LEAD_A = [
-    'D5', 'D5', 'B4', 'D5', 'A4', null, 'A4', null,
-    'B4', 'B4', 'A4', 'E4', 'D4', null, null, null,
+  /* 旋律：A 徵调式（A B D E F#）—— 陕北民歌 + 军旅进行曲的骨架
+     每句 2 小节（4/4，八分音符 = 1 步，共 16 步）；8 句一轮 = 16 小节
+     100 BPM 一轮 ≈ 38 秒；随 pace 提到 166 BPM ≈ 23 秒。起承转合 + 二段变奏。 */
+  const PHRASES = [
+    // 起：主题上扬，落回属音
+    ['D5', null, 'E5', 'Fs5', 'E5', null, 'D5', null, 'B4', null, null, 'A4', 'B4', null, 'D5', null],
+    // 承：作答，回主音
+    ['A4', null, 'B4', 'D5', 'E5', null, 'D5', null, 'A4', null, null, null, 'E4', null, 'A4', null],
+    // 转：推向高音区
+    ['D5', 'E5', 'Fs5', 'A5', 'Fs5', null, 'E5', null, 'D5', null, 'E5', null, 'Fs5', null, 'A5', null],
+    // 合：落回主音收句
+    ['Fs5', 'E5', 'D5', 'B4', 'A4', null, 'B4', null, 'A4', null, null, null, null, null, null, null],
+    // 二段·低起
+    ['A4', 'B4', 'D5', null, 'E5', null, 'Fs5', null, 'E5', null, 'D5', null, 'B4', null, 'A4', null],
+    ['B4', null, 'D5', 'E5', 'Fs5', null, 'E5', null, 'D5', null, 'B4', null, 'A4', null, null, null],
+    // 再上高潮（最强）
+    ['E5', 'Fs5', 'A5', null, 'Fs5', null, 'E5', null, 'A5', null, 'Fs5', null, 'E5', null, 'D5', null],
+    // 终止
+    ['B4', 'D5', 'E5', 'D5', 'B4', null, 'A4', null, 'A4', null, null, null, null, null, null, null],
   ];
-  const LEAD_B = [           // 第二段变奏：上下句对答，避免两小节无限重复
-    'A4', 'A4', 'B4', 'D5', 'E5', null, 'D5', null,
-    'B4', 'A4', 'B4', null, 'A4', null, null, null,
+  // 每句和声（主音 + 五度衬底），低音走位 —— 不要 16 小节全吊在一个调上
+  const CHORDS = [
+    ['D3', 'A3'], ['A2', 'E3'], ['D3', 'A3'], ['A2', 'E3'],
+    ['B2', 'Fs3'], ['B2', 'Fs3'], ['D3', 'A3'], ['A2', 'E3'],
   ];
+  const BASS = ['D2', 'A2', 'D2', 'A2', 'B2', 'B2', 'D2', 'A2'];
+  const FILL = [0, 1, 0, 0, 1, 0, 1, 1];   // 这几句的第二小节尾巴加小鼓连击
   const musicInit = () => {
     init();
     if (!ctx || music) return !!music;
@@ -193,14 +212,42 @@ const Audio_ = (() => {
     o.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.03);
   };
   const mLead = (t, n, dur) => {
-    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
-    o.type = 'square'; o.frequency.setValueAtTime(NOTE[n], t);
-    f.type = 'lowpass'; f.frequency.value = 2100;
+    // 竹笛/噴呐味：三角波主体 + 微失谐泛音 + 5Hz 颤音，低通当气息
+    const f0 = NOTE[n];
+    const g = ctx.createGain(), lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass'; lpf.frequency.value = 2500; lpf.Q.value = 0.7;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.095, t + 0.018);
+    g.gain.linearRampToValueAtTime(0.085, t + 0.03);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(f); f.connect(g); g.connect(music);
-    o.start(t); o.stop(t + dur + 0.03);
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o1.type = 'triangle'; o1.frequency.setValueAtTime(f0, t);
+    o2.type = 'sawtooth'; o2.frequency.setValueAtTime(f0, t); o2.detune.setValueAtTime(5, t);
+    g2.gain.value = 0.22;
+    lfo.frequency.value = 5.2; lg.gain.value = f0 * 0.006;
+    lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+    o1.connect(lpf); o2.connect(g2); g2.connect(lpf); lpf.connect(g); g.connect(music);
+    [o1, o2, lfo].forEach((o) => { o.start(t); o.stop(t + dur + 0.05); });
+  };
+  // 和声衬底：每句一个长音（主音 + 五度），换个和弦就不像卡带了
+  const mPad = (t, ns, dur) => ns.forEach((n) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(NOTE[n], t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.6);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.05);
+  });
+  // 句头铜钹：噪声 + 高通
+  const mCym = (t) => {
+    const len = Math.floor(ctx.sampleRate * 1.1);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 4200;
+    const g = ctx.createGain(); g.gain.value = 0.05;
+    src.connect(f); f.connect(g); g.connect(music); src.start(t);
   };
   const schedule = () => {
     if (!bgmOn || !ctx) return;
@@ -208,14 +255,17 @@ const Audio_ = (() => {
     const stepDur = 60 / bgmBpm / 2;          // 八分音符
     if (bgmNext < ctx.currentTime - 0.1) bgmNext = ctx.currentTime + 0.05;  // 掉帧后对齐，别补一串
     while (bgmNext < ctx.currentTime + 0.2) {
-      const s = bgmStep % 16, bar = s % 8;
-      if (bar === 0) { mKick(bgmNext, false); mBass(bgmNext, 'D2', stepDur * 1.7); }
-      if (bar === 4) { mKick(bgmNext, true); mBass(bgmNext, 'A2', stepDur * 1.7); }
+      const s = bgmStep % 16;                                   // 句内步（0-15）
+      const pi = Math.floor(bgmStep / 16) % PHRASES.length;     // 第几句
+      const bar = s % 8, n = PHRASES[pi][s];
+      if (s === 0) { mKick(bgmNext, false); mCym(bgmNext); mPad(bgmNext, CHORDS[pi], stepDur * 16 * 0.97); }
+      if (bar === 0) mBass(bgmNext, BASS[pi], stepDur * 1.6);
+      if (bar === 4) mBass(bgmNext, CHORDS[pi][0], stepDur * 1.6);
+      if (bar === 0 || bar === 4) mKick(bgmNext, bar === 4);
       if (bar === 2) mSnare(bgmNext, false);
       if (bar === 6) mSnare(bgmNext, true);
-      const phrase = (Math.floor(bgmStep / 16) % 2) ? LEAD_B : LEAD_A;
-      const n = phrase[s];
-      if (n) mLead(bgmNext, n, stepDur * 0.85);
+      if (FILL[pi] && s >= 13) { mSnare(bgmNext, true); mSnare(bgmNext + stepDur * 0.5, true); }   // 小鼓连击带下一句
+      if (n) mLead(bgmNext, n, stepDur * 0.9);
       bgmNext += stepDur;
       bgmStep++;
     }
@@ -243,7 +293,16 @@ const Audio_ = (() => {
       }
     },
     bgmTempo(pace) { bgmBpm = 100 + Math.min(66, Math.max(0, (pace - 1) * 26)); },
-    bgmState() { return { on: bgmOn, step: bgmStep, bpm: Math.round(bgmBpm) }; },
+    bgmState() {
+      return {
+        on: bgmOn, step: bgmStep, bpm: Math.round(bgmBpm),
+        phrases: PHRASES.length,
+        loopSec: +(PHRASES.length * 16 * (60 / bgmBpm / 2)).toFixed(1),
+        // 音名拼错（如 'F#5' 而表里是 'Fs5'）会让 NOTE[n] 变 undefined，
+        // 然后 setValueAtTime(undefined) 抛 non-finite，整个调度循环每 tick 断一次 → 听不见旋律
+        badNotes: [...new Set([].concat(...PHRASES).filter((n) => n && !(n in NOTE)))],
+      };
+    },
     star() { init(); tone(1180, 0.14, 'triangle', 0.26); setTimeout(() => tone(1560, 0.16, 'triangle', 0.16), 55); },
     hit() { init(); noise(0.32, 0.5, 260); tone(120, 0.3, 'sawtooth', 0.22, 60); },
     jump() { init(); tone(420, 0.12, 'square', 0.1, 620); },
@@ -1983,6 +2042,10 @@ if (location.search.includes('selftest')) {
   ok(M_PER_LI * 25000 > 5000 && M_PER_LI * 25000 < 7000, '世界路程 5-7 公里');
   ok(MILESTONES.some((m) => m.name === '飞夺泸定桥'), '含飞夺泸定桥');
   ok(Math.abs(curveX(1) - curveX(0)) < 1, '弯道连续');
+  // 背景乐：8 句 × 16 步结构完整，一轮循环够长（不然就是两小节无限卡带）
+  const bg = Audio_.bgmState();
+  ok(bg.phrases >= 8 && bg.loopSec >= 30, `背景乐一轮 ${bg.phrases} 句 / ${bg.loopSec} 秒`);
+  ok(bg.badNotes.length === 0, '背景乐音名都在音高表里' + (bg.badNotes.length ? '：' + bg.badNotes.join('、') : ''));
   // 跳跃穿越测试：在 d=trigger 处按跳，看障碍最终是「过」还是「撞」
   const jumpProbe = (trigger) => {
     resetGame(); S.running = true; S.god = false;
