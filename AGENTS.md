@@ -35,7 +35,19 @@
 npm run type-check      # vue-tsc --noEmit
 npm run test:run        # 78 用例
 npm run build           # 生产构建，能暴露 <component :is> / 动态 import 之类的问题
+npm run test:e2e        # Playwright 冒烟（路由/分享链接/公告/窄屏不溢出），会用本机 Chrome
 ```
+
+E2E 的几个固定设定（改了会出坑）：
+
+- **文件名叫 `*.e2e.ts`**，不要叫 `*.spec.ts` —— vitest 默认 include 是 `*.test./*.spec.`，叫 spec 会被
+  `npm run test:run` 当成单测跑，然后在 happy-dom 里报一堆没见过的错
+- `playwright.config.ts` 里 `channel: 'chrome'` —— 用本机装的 Chrome，**不要跑 `npx playwright install`**
+  （那会额外下载 ~150MB 的 Chromium，本机 Chrome 完全够用）
+- 端口固定 5501 + `--strictPort`：避开 Windows 保留段 5119-5218，端口被占就立刻失败，
+  不会默默换端口把测试跑到旧服务上
+- `webServer` 会先 `npm run build` 再起 preview，测的是**构建产物**，不是 dev server
+- 只测「壳」（路由、分享链接、公告页、窄屏溢出）。四个游戏的玩法各有机器人自测（`?selftest=1`）
 
 改了跑酷的 HTML 时额外做语法检查（它是 `public/` 静态资源，`vue-tsc` 管不到）：
 

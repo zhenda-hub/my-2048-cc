@@ -5,6 +5,11 @@ node_modules/
 
 # Testing
 coverage/
+# Playwright 产物
+test-results/
+playwright-report/
+blob-report/
+.playwright/
 
 # Production
 dist/
