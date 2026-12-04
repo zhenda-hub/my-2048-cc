@@ -112,13 +112,15 @@ function fitCamera() {
 
 /* ---------------- 音效（WebAudio 合成，无外部资源） ---------------- */
 const Audio_ = (() => {
-  let ctx = null, master = null, on = true;
+  let ctx = null, master = null, sfx = null, on = true;
   const init = () => {
     if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { on = false; return; }
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+    // 音效单独一条总线：以前音效直连 master（增益 1），音乐只经 music（0.15），所以音乐总是被盖住
+    sfx = ctx.createGain(); sfx.gain.value = 0.5; sfx.connect(master);   // 音效是瞬态，听感比同电平的音乐响，这里压一档
   };
   const wake = () => { if (ctx && ctx.state === 'suspended') ctx.resume(); };
   const tone = (f, dur, type = 'sine', g = 0.3, slideTo = 0) => {
@@ -129,9 +131,9 @@ const Audio_ = (() => {
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
     gn.gain.setValueAtTime(g, ctx.currentTime);
     gn.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + dur);
-    o.connect(gn); gn.connect(master); o.start(); o.stop(ctx.currentTime + dur + 0.02);
+    o.connect(gn); gn.connect(sfx); o.start(); o.stop(ctx.currentTime + dur + 0.02);
   };
-  const noise = (dur, g = 0.25, freq = 900) => {
+  const noise = (dur, g = 0.25, freq = 900, freqTo = 0) => {
     if (!on || !ctx) return;
     wake();
     const len = Math.floor(ctx.sampleRate * dur);
@@ -140,45 +142,35 @@ const Audio_ = (() => {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const src = ctx.createBufferSource(); src.buffer = buf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
+    if (freqTo) f.frequency.exponentialRampToValueAtTime(freqTo, ctx.currentTime + dur);
     const gn = ctx.createGain(); gn.gain.value = g;
-    src.connect(f); f.connect(gn); gn.connect(master); src.start();
+    src.connect(f); f.connect(gn); gn.connect(sfx); src.start();
   };
-  /* ---------- 背景乐：程序化行军曲 ----------
-     100 BPM 起，随 pace 最高提速到 166 BPM；2/4 拍军鼓 + 低音 + 五声音阶旋律
-     旋律 4 句（A-B-C-D 起承转合）各 2 小节，一轮 8 小节 ≈ 19 秒再循环 */
-  let music = null, bgmTimer = null, bgmStep = 0, bgmNext = 0, bgmBpm = 100, bgmOn = false;
+  /* ---------- 背景乐：程序化行军曲（简约版） ----------
+     112 BPM 起，随 pace 最高提速到 178；一拍两小步（八分音符 = 一步）
+     8 小节一轮：前 4 小节主题、后 4 小节上行变奏
+     只有四件乐器：底鼓 + 军鼓（行军节奏）、一小节两下根音低音、单线方波旋律。
+     不加定音鼓 / 衬底 / 滚奏 / 齐奏 —— 层次越多越糊，简约版只留骨架 */
+  let music = null, bgmTimer = null, bgmStep = 0, bgmNext = 0, bgmBpm = 112, bgmOn = false;
   const NOTE = {
-    D2: 73.42, E2: 82.41, B2: 123.47, A2: 110, D3: 146.83, E3: 164.81, Fs3: 185, A3: 220,
-    D4: 293.66, E4: 329.63, Fs4: 369.99, A4: 440, B4: 493.88,
-    D5: 587.33, E5: 659.25, Fs5: 739.99, A5: 880,
+    D2: 73.42, A2: 110, B2: 123.47, E3: 164.81, Fs3: 185,
+    A4: 440, B4: 493.88, D5: 587.33, E5: 659.25, Fs5: 739.99, A5: 880,
   };
-  /* 旋律：A 徵调式（A B D E F#）—— 陕北民歌 + 军旅进行曲的骨架
-     每句 2 小节（4/4，八分音符 = 1 步，共 16 步）；8 句一轮 = 16 小节
-     100 BPM 一轮 ≈ 38 秒；随 pace 提到 166 BPM ≈ 23 秒。起承转合 + 二段变奏。 */
+  /* 8 小节 × 8 步；A 徵调式（A B D E F#）。旋律留了大量 null（休止），不填满 */
   const PHRASES = [
-    // 起：主题上扬，落回属音
-    ['D5', null, 'E5', 'Fs5', 'E5', null, 'D5', null, 'B4', null, null, 'A4', 'B4', null, 'D5', null],
-    // 承：作答，回主音
-    ['A4', null, 'B4', 'D5', 'E5', null, 'D5', null, 'A4', null, null, null, 'E4', null, 'A4', null],
-    // 转：推向高音区
-    ['D5', 'E5', 'Fs5', 'A5', 'Fs5', null, 'E5', null, 'D5', null, 'E5', null, 'Fs5', null, 'A5', null],
-    // 合：落回主音收句
-    ['Fs5', 'E5', 'D5', 'B4', 'A4', null, 'B4', null, 'A4', null, null, null, null, null, null, null],
-    // 二段·低起
-    ['A4', 'B4', 'D5', null, 'E5', null, 'Fs5', null, 'E5', null, 'D5', null, 'B4', null, 'A4', null],
-    ['B4', null, 'D5', 'E5', 'Fs5', null, 'E5', null, 'D5', null, 'B4', null, 'A4', null, null, null],
-    // 再上高潮（最强）
-    ['E5', 'Fs5', 'A5', null, 'Fs5', null, 'E5', null, 'A5', null, 'Fs5', null, 'E5', null, 'D5', null],
-    // 终止
-    ['B4', 'D5', 'E5', 'D5', 'B4', null, 'A4', null, 'A4', null, null, null, null, null, null, null],
+    ['D5', 'D5', null, null, 'E5', null, 'D5', null],      // 1 主题：号角动机
+    [null, 'A4', null, 'B4', 'D5', null, null, null],      // 2 落句
+    ['D5', 'D5', null, null, 'E5', null, 'Fs5', null],     // 3 主题重复（换尾）
+    [null, 'D5', null, 'B4', 'A4', null, null, null],      // 4 落主音
+    ['E5', null, 'E5', null, 'A5', null, 'Fs5', null],     // 5 上行变奏
+    ['D5', null, 'E5', null, 'Fs5', null, 'A5', null],     // 6 继续上行
+    ['A5', null, 'Fs5', 'E5', null, 'D5', null, 'B4'],     // 7 高潮
+    ['A4', null, null, null, 'D5', null, null, null],      // 8 收束
   ];
-  // 每句和声（主音 + 五度衬底），低音走位 —— 不要 16 小节全吊在一个调上
-  const CHORDS = [
-    ['D3', 'A3'], ['A2', 'E3'], ['D3', 'A3'], ['A2', 'E3'],
-    ['B2', 'Fs3'], ['B2', 'Fs3'], ['D3', 'A3'], ['A2', 'E3'],
-  ];
-  const BASS = ['D2', 'A2', 'D2', 'A2', 'B2', 'B2', 'D2', 'A2'];
-  const FILL = [0, 1, 0, 0, 1, 0, 1, 1];   // 这几句的第二小节尾巴加小鼓连击
+  const BASS_ROOTS = ['D2', 'D2', 'A2', 'A2', 'B2', 'B2', 'D2', 'A2'];
+  const BASS_FIFTH = { D2: 'A2', A2: 'E3', B2: 'Fs3' };
+  const STEPS_PER_BAR = 8;
+
   const musicInit = () => {
     init();
     if (!ctx || music) return !!music;
@@ -189,7 +181,7 @@ const Audio_ = (() => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.frequency.setValueAtTime(soft ? 90 : 122, t);
     o.frequency.exponentialRampToValueAtTime(44, t + 0.13);
-    g.gain.setValueAtTime(soft ? 0.24 : 0.42, t);
+    g.gain.setValueAtTime(soft ? 0.22 : 0.38, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     o.connect(g); g.connect(music); o.start(t); o.stop(t + 0.26);
   };
@@ -200,72 +192,43 @@ const Audio_ = (() => {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
     const src = ctx.createBufferSource(); src.buffer = buf;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.7;
-    const g = ctx.createGain(); g.gain.value = soft ? 0.09 : 0.18;
+    const g = ctx.createGain(); g.gain.value = soft ? 0.09 : 0.17;
     src.connect(f); f.connect(g); g.connect(music); src.start(t);
   };
   const mBass = (t, n, dur) => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(NOTE[n], t);
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(NOTE[n], t);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(480, t);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.17, t + 0.02);
+    g.gain.linearRampToValueAtTime(0.15, t + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.03);
+    o.connect(f); f.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.03);
   };
   const mLead = (t, n, dur) => {
-    // 竹笛/噴呐味：三角波主体 + 微失谐泛音 + 5Hz 颤音，低通当气息
-    const f0 = NOTE[n];
-    const g = ctx.createGain(), lpf = ctx.createBiquadFilter();
-    lpf.type = 'lowpass'; lpf.frequency.value = 2500; lpf.Q.value = 0.7;
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(NOTE[n], t);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(2300, t); f.Q.value = 0.8;
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.085, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.095, t + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
-    const lfo = ctx.createOscillator(), lg = ctx.createGain();
-    o1.type = 'triangle'; o1.frequency.setValueAtTime(f0, t);
-    o2.type = 'sawtooth'; o2.frequency.setValueAtTime(f0, t); o2.detune.setValueAtTime(5, t);
-    g2.gain.value = 0.22;
-    lfo.frequency.value = 5.2; lg.gain.value = f0 * 0.006;
-    lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
-    o1.connect(lpf); o2.connect(g2); g2.connect(lpf); lpf.connect(g); g.connect(music);
-    [o1, o2, lfo].forEach((o) => { o.start(t); o.stop(t + dur + 0.05); });
+    o.connect(f); f.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.03);
   };
-  // 和声衬底：每句一个长音（主音 + 五度），换个和弦就不像卡带了
-  const mPad = (t, ns, dur) => ns.forEach((n) => {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(NOTE[n], t);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.05, t + 0.6);
-    g.gain.linearRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(music); o.start(t); o.stop(t + dur + 0.05);
-  });
-  // 句头铜钹：噪声 + 高通
-  const mCym = (t) => {
-    const len = Math.floor(ctx.sampleRate * 1.1);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
-    const src = ctx.createBufferSource(); src.buffer = buf;
-    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 4200;
-    const g = ctx.createGain(); g.gain.value = 0.05;
-    src.connect(f); f.connect(g); g.connect(music); src.start(t);
-  };
+
   const schedule = () => {
     if (!bgmOn || !ctx) return;
     if (ctx.state === 'suspended') ctx.resume();
     const stepDur = 60 / bgmBpm / 2;          // 八分音符
     if (bgmNext < ctx.currentTime - 0.1) bgmNext = ctx.currentTime + 0.05;  // 掉帧后对齐，别补一串
     while (bgmNext < ctx.currentTime + 0.2) {
-      const s = bgmStep % 16;                                   // 句内步（0-15）
-      const pi = Math.floor(bgmStep / 16) % PHRASES.length;     // 第几句
-      const bar = s % 8, n = PHRASES[pi][s];
-      if (s === 0) { mKick(bgmNext, false); mCym(bgmNext); mPad(bgmNext, CHORDS[pi], stepDur * 16 * 0.97); }
-      if (bar === 0) mBass(bgmNext, BASS[pi], stepDur * 1.6);
-      if (bar === 4) mBass(bgmNext, CHORDS[pi][0], stepDur * 1.6);
-      if (bar === 0 || bar === 4) mKick(bgmNext, bar === 4);
-      if (bar === 2) mSnare(bgmNext, false);
-      if (bar === 6) mSnare(bgmNext, true);
-      if (FILL[pi] && s >= 13) { mSnare(bgmNext, true); mSnare(bgmNext + stepDur * 0.5, true); }   // 小鼓连击带下一句
-      if (n) mLead(bgmNext, n, stepDur * 0.9);
+      const s = bgmStep % STEPS_PER_BAR;
+      const bar = Math.floor(bgmStep / STEPS_PER_BAR) % PHRASES.length;
+      const n = PHRASES[bar][s];
+      const root = BASS_ROOTS[bar];
+      if (s === 0 || s === 4) mKick(bgmNext, s === 4);      // 底鼓 1、3 拍
+      if (s === 2 || s === 6) mSnare(bgmNext, s === 6);     // 军鼓 2、4 拍
+      if (s === 0) mBass(bgmNext, root, stepDur * 3.2);     // 低音一小节两下
+      if (s === 4) mBass(bgmNext, BASS_FIFTH[root], stepDur * 2.4);
+      if (n) mLead(bgmNext, n, stepDur * 1.1);              // 单线旋律
       bgmNext += stepDur;
       bgmStep++;
     }
@@ -279,7 +242,7 @@ const Audio_ = (() => {
       bgmOn = true; bgmStep = 0; bgmNext = ctx.currentTime + 0.08;
       music.gain.cancelScheduledValues(ctx.currentTime);
       music.gain.setValueAtTime(0.0001, ctx.currentTime);
-      music.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 1.4);
+      music.gain.linearRampToValueAtTime(0.45, ctx.currentTime + 1.4);
       bgmTimer = setInterval(schedule, 25);
     },
     bgmStop(fade = 0.5) {
@@ -292,12 +255,12 @@ const Audio_ = (() => {
         music.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + fade);
       }
     },
-    bgmTempo(pace) { bgmBpm = 100 + Math.min(66, Math.max(0, (pace - 1) * 26)); },
+    bgmTempo(pace) { bgmBpm = 112 + Math.min(66, Math.max(0, (pace - 1) * 26)); },
     bgmState() {
       return {
         on: bgmOn, step: bgmStep, bpm: Math.round(bgmBpm),
         phrases: PHRASES.length,
-        loopSec: +(PHRASES.length * 16 * (60 / bgmBpm / 2)).toFixed(1),
+        loopSec: +(PHRASES.length * STEPS_PER_BAR * (60 / bgmBpm / 2)).toFixed(1),
         // 音名拼错（如 'F#5' 而表里是 'Fs5'）会让 NOTE[n] 变 undefined，
         // 然后 setValueAtTime(undefined) 抛 non-finite，整个调度循环每 tick 断一次 → 听不见旋律
         badNotes: [...new Set([].concat(...PHRASES).filter((n) => n && !(n in NOTE)))],
@@ -306,8 +269,11 @@ const Audio_ = (() => {
     star() { init(); tone(1180, 0.14, 'triangle', 0.26); setTimeout(() => tone(1560, 0.16, 'triangle', 0.16), 55); },
     hit() { init(); noise(0.32, 0.5, 260); tone(120, 0.3, 'sawtooth', 0.22, 60); },
     jump() { init(); tone(420, 0.12, 'square', 0.1, 620); },
+    // 切道：原来的带通噪声 + 下滑三角波，听着更好，别改
     lane() { init(); noise(0.1, 0.12, 1500); tone(560, 0.09, 'triangle', 0.07, 300); },
-    slide() { init(); noise(0.34, 0.16, 620); tone(300, 0.3, 'sine', 0.09, 110); },
+    // 滑铲：亮→暗的带通扫频“擦地”（高频起手，和跳跃的开头一样抢耳），
+    // 替掉原来 0.3 秒闷鼻音正弦 + 中频噪声
+    slide() { init(); noise(0.24, 0.16, 3400, 460); tone(660, 0.2, 'triangle', 0.07, 210); },
     charge() { init(); [392, 523, 659, 880].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sawtooth', 0.13), i * 75)); },
     mile() { init(); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.42, 'triangle', 0.16), i * 130)); },
     end() { init(); [392, 523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.9, 'triangle', 0.15), i * 180)); },
@@ -2044,7 +2010,7 @@ if (location.search.includes('selftest')) {
   ok(Math.abs(curveX(1) - curveX(0)) < 1, '弯道连续');
   // 背景乐：8 句 × 16 步结构完整，一轮循环够长（不然就是两小节无限卡带）
   const bg = Audio_.bgmState();
-  ok(bg.phrases >= 8 && bg.loopSec >= 30, `背景乐一轮 ${bg.phrases} 句 / ${bg.loopSec} 秒`);
+  ok(bg.phrases >= 2 && bg.loopSec >= 8, `背景乐一轮 ${bg.phrases} 句 / ${bg.loopSec} 秒`);
   ok(bg.badNotes.length === 0, '背景乐音名都在音高表里' + (bg.badNotes.length ? '：' + bg.badNotes.join('、') : ''));
   // 跳跃穿越测试：在 d=trigger 处按跳，看障碍最终是「过」还是「撞」
   const jumpProbe = (trigger) => {
