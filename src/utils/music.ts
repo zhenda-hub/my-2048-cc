@@ -1,5 +1,5 @@
 // 2048 背景音乐：程序化合成（无音频素材），与音效共用同一个 AudioContext
-import { ensureCtx } from './sound';
+import { ensureCtx, getMusicBus } from './sound';
 
 /** 在绝对时间点播放一个音（用于音乐调度，避免 setTimeout 抖动） */
 function toneAt(freq: number, dur: number, type: OscillatorType, gain: number, at: number) {
@@ -13,7 +13,7 @@ function toneAt(freq: number, dur: number, type: OscillatorType, gain: number, a
   g.gain.linearRampToValueAtTime(gain, at + 0.02);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   osc.connect(g);
-  g.connect(c.destination);
+  g.connect(getMusicBus() ?? c.destination);
   osc.start(at);
   osc.stop(at + dur + 0.03);
 }
