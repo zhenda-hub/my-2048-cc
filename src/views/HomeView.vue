@@ -47,7 +47,7 @@
       喜欢就点个 Star ↗
     </a>
     <footer class="site-footer">
-      Copyright © 2023-2026 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
+      Copyright © 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
     </footer>
   </div>
 </template>
