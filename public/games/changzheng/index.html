@@ -153,17 +153,18 @@
   /* 结算 */
   #over h2{font-size:calc(var(--fs) * 2.3);letter-spacing:.12em;margin:0 0 calc(var(--fs) * 0.1)}
   .report{width:min(26em,92vw);margin:calc(var(--fs) * 0.85) auto 0;border-top:1px solid rgba(36,29,22,.3);
-    display:grid;grid-template-columns:1fr;align-content:start}
+    display:grid;grid-template-columns:1fr;align-content:start;grid-auto-flow:row}
   /* 两列 grid：标签列可折行（英文标签一定比中文长），数值列固定宽度贴右。
      原来是 flex + 标签 nowrap/ellipsis + 数值 flex:none —— 英文标签会被省略号吃掉，
      或者把数值整个挤到视口外。 */
   .row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:calc(var(--fs) * 0.95);align-items:baseline;
-    padding:calc(var(--fs) * 0.33) calc(var(--s) * 0.3);
+    padding:calc(var(--fs) * 0.33) calc(var(--s) * 0.3);min-height:calc(var(--fs) * 2.35);
     border-bottom:1px solid rgba(36,29,22,.16);font-family:var(--song);font-size:calc(var(--fs) * 1)}
   .row span{letter-spacing:.04em;color:var(--ink-soft)}
-  .row b{justify-self:end;white-space:nowrap;font-family:var(--kai);font-size:calc(var(--fs) * 1.3);letter-spacing:.04em}
+  /* 值统一一档字号（原先 1.3em / 高亮 1.47em 两档混排，2 列时参差明显）；高亮只换颜色 */
+  .row b{justify-self:end;white-space:nowrap;font-family:var(--kai);font-size:calc(var(--fs) * 1.22);letter-spacing:.04em}
   .row>span{min-width:0;line-height:1.45;overflow-wrap:anywhere}
-  .row b.hl{color:var(--red);font-size:calc(var(--fs) * 1.47)}
+  .row b.hl{color:var(--red)}
   .verdict{font-family:var(--kai);font-size:calc(var(--fs) * 1);letter-spacing:.03em;color:var(--ink-soft);
     margin-top:calc(var(--fs) * 0.7);line-height:1.8;max-width:30em}
   .sign{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.12em;color:var(--ink-soft);opacity:.6;margin-top:calc(var(--fs) * 0.5)}
@@ -214,8 +215,10 @@
     #tip{white-space:normal;text-align:center;line-height:1.5}
   }
   @media (min-width:900px){
-    /* 结算表在宽屏改两列：8 行高度减半，1080p 也不用滚 */
-    .report{grid-template-columns:1fr 1fr;column-gap:calc(var(--fs) * 2);width:auto;max-width:calc(var(--fs) * 54)}
+    /* 结算表两列：按列排（1-4 在左、5-8 在右），每项标签紧贴自己的值。
+       原来是默认按行排 → 变成「标签|值|标签|值」四列，配对被打散，所以显得乱 */
+    .report{grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(4,auto);
+      column-gap:calc(var(--fs) * 2);width:auto;max-width:calc(var(--fs) * 54)}
     .verdict{max-width:calc(var(--fs) * 54)}
   }
   @media (min-width:1000px){
@@ -233,12 +236,26 @@
     #over .title-star{width:calc(var(--fs) * 1.4);height:calc(var(--fs) * 1.4);margin-bottom:calc(var(--fs) * 0.15)}
     #over .sub{font-size:calc(var(--fs) * 0.82)}
     .report{margin-top:calc(var(--fs) * 0.45)}
-    .row{padding:calc(var(--fs) * 0.2) calc(var(--s) * 0.3);font-size:calc(var(--fs) * 0.88)}
+    .row{padding:calc(var(--fs) * 0.2) calc(var(--s) * 0.3);min-height:calc(var(--fs) * 2);font-size:calc(var(--fs) * 0.88)}
     .row b{font-size:calc(var(--fs) * 1.1);margin-left:calc(var(--fs) * 0.7)}
-    .row b.hl{font-size:calc(var(--fs) * 1.22)}
     .verdict{font-size:calc(var(--fs) * 0.86);line-height:1.55;margin-top:calc(var(--fs) * 0.5)}
     #over .btn{margin-top:calc(var(--fs) * 0.6)}
     #over .sign{margin-top:calc(var(--fs) * 0.35);font-size:calc(var(--fs) * 0.78)}
+  }
+
+  /* 很矮的屏（320x568 一类）：结算页必须一屏装下，否则滚动时文字会穿过固定的装饰框。
+     先把装饰落款去掉，再压标题/报表/判词，实测 320x568 可压进 568 */
+  @media (max-height: 700px){
+    #over{padding-top:calc(var(--s) * 0.9);padding-bottom:calc(var(--s) * 0.9)}
+    #over .sign{display:none}
+    #over h2{font-size:calc(var(--fs) * 1.55);letter-spacing:.1em;margin-bottom:calc(var(--s) * 0.2)}
+    #over .sub{font-size:calc(var(--fs) * 0.76);line-height:1.35}
+    #over .title-star{width:calc(var(--fs) * 1.1);height:calc(var(--fs) * 1.1);margin-bottom:0}
+    .report{margin-top:calc(var(--fs) * 0.3)}
+    .row{padding:calc(var(--fs) * 0.12) calc(var(--s) * 0.3);min-height:calc(var(--fs) * 1.75);font-size:calc(var(--fs) * 0.84)}
+    .row b{font-size:calc(var(--fs) * 1.02)}
+    #over .verdict{font-size:calc(var(--fs) * 0.78);line-height:1.45;margin-top:calc(var(--fs) * 0.35)}
+    #over .btn{margin-top:calc(var(--fs) * 0.45);padding:calc(var(--s) * 0.4) calc(var(--s) * 1.9);font-size:calc(var(--fs) * 0.95)}
   }
 
   /* 窄屏/矮屏：开始页要塞进一屏（内容 924 > 视口 703 时，装饰框 inset:14px 是固定在视口上的，
@@ -374,7 +391,7 @@
     <div class="row"><span>行程里程</span><b class="hl" id="rDist">0 里</b></div>
     <div class="row"><span>折算公里</span><b id="rKm">0 公里</b></div>
     <div class="row"><span>本局最高行军速度</span><b class="hl" id="rSpeed">0 里 / 日</b></div>
-    <div class="row"><span>占史实峰值<br>240 里 / 日</span><b id="rRatio">—</b></div>
+    <div class="row"><span>占史实峰值 240 里 / 日</span><b id="rRatio">—</b></div>
     <div class="row"><span>行军天数</span><b id="rDay">1 天</b></div>
     <div class="row"><span>缴获红星 / 避过险阻</span><b id="rStar">0 / 0</b></div>
     <div class="row"><span>拾获道具（初 / 中 / 高）</span><b id="rTier">0 / 0 / 0</b></div>
