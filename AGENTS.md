@@ -63,6 +63,23 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 
 若环境没有视觉模型（本机就没有），**不要假装看过截图**——用 CDP 量数值。
 
+## 路由与分享链接（hash 模式）
+
+原来游戏切换只是 `App.vue` 里一个 ref，URL 从不变化 → 分享出去的永远是游戏库首页，
+后退键也没记录。现在接了 `vue-router`：
+
+- 路由表在 `src/router.ts`：`/` → `views/HomeView.vue`，`/game/:id` → `views/GameView.vue`，其余路径 redirect 回首页
+- **用 hash 不用 history**：GitHub Pages 是纯静态托管，没有服务端重写，history 模式下直接访问
+  `/my-2048-cc/game/snake` 会 404（要修就得加 `404.html` 兜底，没必要）
+- 分享链接形如 `…/my-2048-cc/#/game/snake`，`id` 就是 `registry.ts` 里的 `id`
+- 未知/拼错的 id 由路由的 `beforeEnter` 拦回首页。**不要挪回组件里做**：
+  组件那时已经开始渲染，会闪一帧空白
+- 加游戏仍然只改 `registry.ts`：路由用的是 `:id` 占位，不用动 router
+- 回顶部由路由的 `scrollBehavior` 负责，视图里不要再手动 `scrollTo`
+- 主题状态是模块级单例 `src/composables/useTheme.ts`（首页与游戏视图各有一个切换按钮，
+  必须共用一份），不要在视图里各 `ref` 一个
+- `App.vue` 只留 `<RouterView />` + `--vh` 量高；两个视图不要再塞回 `App.vue`
+
 ## 常见任务
 
 ### 加一个游戏
