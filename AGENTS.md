@@ -88,6 +88,41 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
   **必须先有用户手势才能 `start()`**，静音状态存 localStorage `2048-muted`；组件卸载时 `music.stop()`
 - 做新玩法/改手感前先读 `docs/game-design-notes.md`（核心循环 / juice / 心流 / 最小要素清单 / 对照评估）
 
+## 音频：音乐与音效必须分总线（踩过）
+
+症状：背景音乐要么听不见、要么盖住音效；调音量数字怎么调都不对。
+
+**根因是接线不是数值**：音效直连 `master`（gain 1），音乐却多过一道单独 gain
+（2048 曾是 `0.15`、贪吃蛇贝斯 `0.05`、长征 `0.15`），相差 6–10 倍。
+在一个错误的比值上加减常数，永远调不回来。
+
+固定做法（4 个游戏现已统一）：
+
+- 三条总线：`master → destination`，`master` 下挂 `music` 与 `sfx`，二者互不相连
+- 所有音乐音符只接 `music`，所有音效只接 `sfx`；**禁止任何声音直连 `destination`**
+- 基准取霓虹跑酷（`public/games/neon-runner.html` 的 `musicGain 0.4 / sfxGain 0.5 / master 0.9`）
+- 当前总线值：2048 `music 2.6 / sfx 1.2`、贪吃蛇 `music 4.0 / sfx 0.9`、长征 `music 0.45 / sfx 0.5`、霓虹 `0.4 / 0.5`
+  （各游戏自己的音符电平不同，所以总线值不能互相抄）
+- 目标听感：**音乐峰值比音效峰值高 8–11 dB**（音乐铺底、音效点缀）。
+  <6 dB 音效会顶，>14 dB 音乐发糊
+
+怎么量（不要靠猜，本机没有视觉/听觉模型）：
+
+1. Chrome headless + CDP（`ws` 模块），`Page.addScriptToEvaluateOnNewDocument` 里包
+   `AudioContext.prototype.createGain`
+2. 给第 1、2 个 gain 节点（master 之后创建的 `sfx` / `music`）各接一个 `AnalyserNode(fftSize = 2048)`
+3. 每 20ms 取 `getFloatTimeDomainData` 算 RMS，连采 8–12 秒，取峰值/均值换算 dBFS
+4. 音效要靠游戏事件触发：用 `?auto=1&bot=1` 让机器人自己跑（不断跳/滑/切道）
+5. 判定：`音乐峰值 − 音效峰值 ∈ [8, 11] dB`
+
+改音乐本身时的额外约束：
+
+- 加鼓/加衬底会让峰值和均值一起涨（长征加定音鼓后峰值从 −20.3 涨到 −17.6 dBFS），**改完必须复测**
+- 层数越多越糊：长征最终只留 底鼓 / 军鼓 / 低音 / 单线旋律 四件，定音鼓、衬底、滚奏、齐奏都删了
+- 音名表里是 `Fs5` 不是 `F#5`；拼错 → `NOTE[n]` 为 undefined → `setValueAtTime(undefined)` 抛 non-finite
+  → 整个调度每 tick 断一次，表现为「背景乐没声」（长征踩过，`?selftest=1` 的 `badNotes` 断言就是防这个）
+- 改完同时跑 `?selftest=1`（无头 Chrome `--dump-dom` 抓 `<title>SELFTEST PASS`）+ 上面那套 dBFS 实测
+
 ## 跑酷 / 贪吃蛇的机器人约定
 
 - 跑酷：12ms 一次决策，空车道优先、墙必躲、low 跳 / bar 滑（`docs/neon-runner-bot.md`）
