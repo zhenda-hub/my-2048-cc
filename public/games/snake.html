@@ -421,7 +421,18 @@
   }
 
   // ---- audio / haptics ----
-  let ac = null, muted = false;
+  let ac = null, master = null, sfxBus = null, musicBus = null, muted = false;
+  /** 音频初始化：三条总线（master → destination，音效/音乐各一条），避免音乐与音效直连 destination 互相抢 */
+  function ensureAudio() {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+      musicBus = ac.createGain(); musicBus.gain.value = 4.0; musicBus.connect(master);   // 音乐稀疏，抬一档
+      sfxBus = ac.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);        // 音效是瞬态，压一档
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
 
   // ---- 背景音乐：程序化 chiptune（无素材、零依赖）----
   // Am - F - C - G 四小节循环；八分音符一步；低音 + 琶音
@@ -441,9 +452,9 @@
       const st = musicStep % 8;
       const ch = PROG[bar];
       const delay = Math.max(0, musicNextAt - ac.currentTime);
-      if (st === 0 || st === 4) tone(ch.bass, 0.42, 'sine', 0.05, 1, delay);          // 低音
-      tone(ch.arp[st % 3], 0.12, 'triangle', 0.022, 1, delay);                        // 琶音
-      if (st === 2 || st === 6) tone(ch.arp[2] * 2, 0.07, 'sine', 0.012, 1, delay);   // 高音点缀
+      if (st === 0 || st === 4) tone(ch.bass, 0.42, 'sine', 0.05, 1, delay, musicBus);          // 低音
+      tone(ch.arp[st % 3], 0.12, 'triangle', 0.022, 1, delay, musicBus);                        // 琶音
+      if (st === 2 || st === 6) tone(ch.arp[2] * 2, 0.07, 'sine', 0.012, 1, delay, musicBus);   // 高音点缀
       musicNextAt += MUSIC_STEP;
       musicStep++;
     }
@@ -452,8 +463,7 @@
   function startMusic() {
     if (muted || musicOn) return;
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === 'suspended') ac.resume();
+      ensureAudio();
     } catch (e) { return; }
     musicOn = true;
     if (musicNextAt < ac.currentTime) musicNextAt = ac.currentTime + 0.06;
@@ -474,10 +484,10 @@
     if (muted || !navigator.vibrate) return;
     try { navigator.vibrate(pattern); } catch (e) { /* iOS 不支持，静默降级 */ }
   }
-  function tone(freq, dur, type = 'sine', vol = .06, slide = 1, delay = 0) {
+  function tone(freq, dur, type = 'sine', vol = .06, slide = 1, delay = 0, bus = null) {
     if (muted) return;
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (!ac) ensureAudio();
       const t0 = ac.currentTime + delay;
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = type;
@@ -486,7 +496,7 @@
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(vol, t0 + .012);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g); g.connect(ac.destination);
+      o.connect(g); g.connect(bus || sfxBus || ac.destination);
       o.start(t0); o.stop(t0 + dur + .02);
     } catch (e) { /* 音频不可用就静默 */ }
   }
