@@ -197,7 +197,9 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 
 - **端口**：Windows 保留了 `5119–5218` 等网段，绑 5173/5180 会 `EACCES`。起服务时换未被排除的端口（5500 / 5900 可用），并用 `--strictPort` 让失败立刻暴露
 - **`base`**：`vite.config.ts` 固定 `/my-2048-cc/`，所有静态路径都要拼 `import.meta.env.BASE_URL`
-- **跑酷需要联网**：Three.js 从 cdnjs 加载 r128，断网时该游戏会显示"加载失败"，2048 不受影响
+- **Three.js 全部本地化**（不再依赖外网）：`public/games/vendor/three-r128.min.js`（跑酷用，603KB 的 UMD 构建，暴露全局 `THREE`）、`games/changzheng/vendor/three.module.js`（长征用，1.24MB 的 r160 dev 构建，走 importmap）
+  - **两个游戏用的不是同一个版本**（跑酷 r128 / 长征 r160）：跑酷的代码按 r128 的 API 写，升级到 r160 要改 `outputEncoding`→`outputColorSpace`、光照与色彩管理默认值，别直接换成长征那份
+  - 曾经跑酷从 `cdnjs.cloudflare.com` 加载 r128：国内手机大面积不通 → 白屏「加载失败」，这是把它搬进 `vendor/` 的原因
 - **iframe 游戏**：`public/games/*` 不会被 Vite 处理，改完刷新即可，别指望 HMR
 - **iframe 游戏不要用 `window` 的 `blur` 暂停**：点在顶栏、切窗口、鼠标移出都会触发 `blur`，表现为“鼠标一离开就暂停”。只用 `visibilitychange` + `document.hidden`（贪吃蛇踩过，已修）
 - **`@vitest/coverage-v8` 没装**：`npm run test:coverage` 会失败，别在文档里宣传它

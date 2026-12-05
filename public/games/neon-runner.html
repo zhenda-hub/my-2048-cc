@@ -173,7 +173,9 @@
 <div id="ms"><div class="ms-name"></div><div class="ms-sub"></div></div>
 <div id="flash"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<!-- three r128 本地化（原来是 cdnjs：国内手机大面积不通 → 白屏「加载失败」）。
+     注意：跑酷的代码是按 r128 的 API 写的，升级到 r160 需改色彩空间/光照，不要直接换 vendor/three.module.min.js -->
+<script src="./vendor/three-r128.min.js"></script>
 <script>
 (() => {
   'use strict';

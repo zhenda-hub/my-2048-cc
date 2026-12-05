@@ -155,7 +155,7 @@ npm run test:run
 ## 技术栈
 
 Vue 3（Composition API + `<script setup>`） · TypeScript · Vite 5 · Vitest
-2048 为纯 CSS 实现；跑酷为单文件 + Three.js（r128，CDN 加载，需联网）。
+2048 为纯 CSS 实现；跑酷为单文件 + Three.js（r128，本地 `vendor/`，可离线运行）。
 
 ## 部署
 
