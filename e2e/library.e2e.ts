@@ -2,16 +2,16 @@ import { test, expect } from '@playwright/test';
 
 /**
  * 游戏库外壳的冒烟测试：路由 / 分享链接 / 更新公告 / 窄屏不溢出。
- * 这里只测「壳」，四个游戏各自的玩法由各自的机器人自测（?selftest=1 / ?bot=1）。
+ * 这里只测「壳」，各游戏自己的玩法由各自的机器人自测（?selftest=1 / ?bot=1）。
  *
  * 命名是 *.e2e.ts（不是 *.spec.ts），vitest 的默认 include 不会误抓。
  */
 test.describe.configure({ mode: 'serial' });
 
-test('首页：4 张卡片 + 顶部公告入口与主题按钮同一行', async ({ page }) => {
+test('首页：5 张卡片 + 顶部公告入口与主题按钮同一行', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.lib-title')).toContainText('游戏库');
-  await expect(page.locator('.game-card')).toHaveCount(4);
+  await expect(page.locator('.game-card')).toHaveCount(5);
 
   const up = await page.locator('.updates-link').boundingBox();
   const theme = await page.locator('.theme-btn').boundingBox();
@@ -35,8 +35,14 @@ test('分享链接：直接打开 #/game/snake 进入贪吃蛇（整页，非 if
 });
 
 test('游戏本体在左上角留了返回游戏库的入口', async ({ page }) => {
-  for (const [id, href] of [['neon-runner', '../'], ['changzheng', '../../'], ['snake', '../']]) {
-    await page.goto(`games/${id === 'changzheng' ? 'changzheng/index' : id}.html`);
+  const games: [string, string, string][] = [
+    ['neon-runner', 'neon-runner.html', '../'],
+    ['changzheng', 'changzheng/index.html', '../../'],
+    ['snake', 'snake.html', '../'],
+    ['coaster', 'coaster/index.html', '../../'],
+  ];
+  for (const [id, file, href] of games) {
+    await page.goto(`games/${file}`);
     const link = page.locator('#backlib');
     await expect(link, `${id} 缺少返回入口`).toBeVisible();
     expect(await link.getAttribute('href')).toBe(href);
@@ -55,11 +61,11 @@ test('分享链接：#/game/2048 渲染棋盘而不是 iframe', async ({ page })
 
 test('未知 id：全新加载与页内改 hash 都回到首页', async ({ page }) => {
   await page.goto('#/game/这个游戏不存在');
-  await expect(page.locator('.game-card')).toHaveCount(4);
+  await expect(page.locator('.game-card')).toHaveCount(5);
   expect(page.url()).toMatch(/#\/$/);
 
   await page.evaluate(() => { window.location.hash = '#/game/nope'; });
-  await expect(page.locator('.game-card')).toHaveCount(4);
+  await expect(page.locator('.game-card')).toHaveCount(5);
   await expect(page.locator('.game-bar')).toHaveCount(0);
   expect(page.url()).toMatch(/#\/$/);
 });
@@ -71,13 +77,13 @@ test('点卡片进游戏，浏览器后退能回游戏库', async ({ page }) => 
   await expect(page.locator('#backlib')).toBeVisible();
 
   await page.goBack();
-  await expect(page.locator('.game-card')).toHaveCount(4);
+  await expect(page.locator('.game-card')).toHaveCount(5);
 });
 
 test('更新公告页：条目渲染、可直接打开、返回可用', async ({ page }) => {
   await page.goto('#/updates');
   await expect(page.locator('.updates-title')).toHaveText('更新公告');
-  await expect(page.locator('.log-item')).toHaveCount(13);
+  await expect(page.locator('.log-item')).toHaveCount(14);
   // 日期分组按倒序：第一组最新
   const dates = await page.locator('.log-date').allTextContents();
   expect([...dates]).toEqual([...dates].sort().reverse());

@@ -13,6 +13,7 @@ export interface ChangeEntry {
 }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { date: '2026-12-08', kind: 'new', text: '过山车 3D 上线：16 条真实轨道、世界地图选乘、可切第一/第三人称' },
   { date: '2026-12-05', kind: 'new', text: '每个游戏有了独立链接，可以直接分享（网址里的 #/game/… 那一段）' },
   { date: '2026-12-05', kind: 'fix', text: '长征：结算页在手机上一屏装得下，不再溢出边框、字不再穿过框线' },
   { date: '2026-12-04', kind: 'new', text: '长征：背景音乐重做，音乐与音效的音量分开调，听感更平衡' },

@@ -1,7 +1,7 @@
 import type { Component } from 'vue';
 import Game2048 from '@/components/Game2048.vue';
 
-export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng';
+export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng' | 'coaster';
 
 export interface GameEntry {
   id: GameId;
@@ -62,6 +62,16 @@ export const GAMES: GameEntry[] = [
     origin: 'original',
     kind: 'iframe',
     entry: 'games/snake.html',
+    fullscreen: true,
+  },
+  {
+    id: 'coaster',
+    name: '过山车 3D',
+    desc: '16 条传奇轨道 · 地图选乘 · 第一视角飞驰',
+    icon: '🎢',
+    origin: 'original',
+    kind: 'iframe',
+    entry: 'games/coaster/index.html',
     fullscreen: true,
   },
 ];

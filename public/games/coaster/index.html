@@ -1,0 +1,3713 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D 过山车 · 环球旅程 | Global Coaster Atlas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23080d16%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%222.5%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223%22%20fill%3D%22%23fbbf24%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   0. 设计变量与基础样式
+   ========================================================================== */
+:root{
+  --bg:#04070d;
+  --panel:rgba(10,17,28,.78);
+  --panel-solid:#0a1220;
+  --line:rgba(150,190,220,.16);
+  --line-strong:rgba(150,200,230,.3);
+  --teal:#5eead4;
+  --amber:#fbbf24;
+  --text:#e8f0f9;
+  --muted:#8ba0b8;
+  --danger:#fb7185;
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
+  font-family:Inter,-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  overflow:hidden;overscroll-behavior:none}
+button{font-family:inherit;color:inherit;cursor:pointer;border:none;background:none}
+select{font-family:inherit}
+h1,h2,h3,p{margin:0}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+
+/* 屏幕切换 */
+.screen{position:fixed;inset:0;opacity:0;visibility:hidden;transition:opacity .55s ease, visibility .55s;pointer-events:none}
+.screen.active{opacity:1;visibility:visible;pointer-events:auto}
+
+/* ==========================================================================
+   1. 世界地图（启动页）
+   ========================================================================== */
+#mapScreen{
+  background:
+    radial-gradient(1200px 700px at 70% -10%, rgba(45,110,160,.28), transparent 60%),
+    radial-gradient(900px 600px at 10% 100%, rgba(94,234,212,.10), transparent 60%),
+    radial-gradient(700px 500px at 90% 90%, rgba(251,191,36,.06), transparent 60%),
+    #04070d;
+}
+#mapScreen::before{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(120,170,210,.05) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(120,170,210,.05) 1px,transparent 1px);
+  background-size:64px 64px;
+  mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
+  -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
+}
+.topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;
+  justify-content:space-between;padding:26px 38px;z-index:5;gap:20px}
+.brand{display:flex;align-items:center;gap:16px}
+.brand-mark{width:44px;height:44px;border-radius:14px;flex:none;position:relative;
+  background:conic-gradient(from 210deg,#5eead4,#38bdf8,#a78bfa,#fbbf24,#5eead4);
+  box-shadow:0 0 28px rgba(94,234,212,.35), inset 0 0 0 1px rgba(255,255,255,.2)}
+.brand-mark::after{content:"";position:absolute;inset:6px;border-radius:10px;background:#080d16;
+  box-shadow:inset 0 0 12px rgba(0,0,0,.8)}
+.brand-mark::before{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;
+  transform:translate(-50%,-50%);background:var(--teal);box-shadow:0 0 14px var(--teal);z-index:2}
+.eyebrow{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.32em;color:var(--teal);opacity:.85}
+.brand h1{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:24px;font-weight:600;letter-spacing:.01em;margin-top:4px}
+.topstats{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);
+  padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(10,17,28,.5);
+  backdrop-filter:blur(12px);font-family:"JetBrains Mono",monospace;letter-spacing:.02em;white-space:nowrap}
+.topstats i{width:5px;height:5px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
+
+.map-stage{position:absolute;inset:108px 38px 106px;display:flex;align-items:center;justify-content:center;z-index:2}
+.map-frame{position:relative;width:100%;max-width:1180px;aspect-ratio:2/1;max-height:100%;
+  border-radius:20px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(9,17,29,.86),rgba(5,9,16,.96));
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
+  overflow:hidden}
+.map-frame::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 90px rgba(0,0,0,.65), inset 0 0 1px rgba(255,255,255,.15)}
+#mapViewport{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#mapViewport svg{position:absolute;inset:0;width:100%;height:100%;display:block;
+  transform-origin:50% 50%;cursor:grab;will-change:transform}
+#mapViewport.dragging svg{cursor:grabbing}
+.map-toolbar{position:absolute;top:14px;right:14px;display:flex;gap:6px;z-index:6}
+.map-toolbar button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);
+  background:rgba(8,14,24,.75);color:var(--muted);font-size:15px;line-height:1;
+  display:grid;place-items:center;backdrop-filter:blur(8px);transition:.18s}
+.map-toolbar button:hover{color:var(--text);border-color:var(--line-strong);background:rgba(20,32,48,.85)}
+.map-hint{position:absolute;left:16px;bottom:14px;z-index:5;font-size:11px;color:var(--muted);
+  letter-spacing:.04em;display:flex;align-items:center;gap:8px}
+.map-hint::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal);
+  box-shadow:0 0 10px var(--teal);animation:blink 2.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* SVG 地图元素 */
+.ocean{fill:url(#oceanGrad)}
+.grat{stroke:rgba(120,175,215,.09);stroke-width:.6;fill:none}
+.land{fill:url(#landGrad);stroke:rgba(94,234,212,.34);stroke-width:1.1;
+  filter:drop-shadow(0 0 14px rgba(56,189,248,.12))}
+.land.small{stroke-width:.8;stroke:rgba(94,234,212,.22)}
+.marker{cursor:pointer}
+.marker .halo{fill:rgba(251,191,36,.16);animation:pulse 3s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.marker .ring{fill:rgba(10,17,28,.9);stroke:var(--amber);stroke-width:1.4}
+.marker .dot{fill:var(--amber);filter:drop-shadow(0 0 6px rgba(251,191,36,.9))}
+.marker .hit{fill:transparent}
+.marker .label{font-family:"JetBrains Mono",monospace;font-size:8.5px;letter-spacing:.08em;
+  fill:rgba(232,240,249,.0);transition:fill .18s;pointer-events:none;text-transform:uppercase}
+.marker:hover .label,.marker.hot .label{fill:rgba(232,240,249,.82)}
+.marker:hover .ring,.marker.hot .ring{stroke:#fff;stroke-width:2}
+.marker:hover .dot,.marker.hot .dot{fill:#fff}
+.marker.hot .halo{animation-duration:1.4s}
+@keyframes pulse{0%{transform:scale(.5);opacity:.9}70%{transform:scale(2.9);opacity:0}100%{transform:scale(2.9);opacity:0}}
+
+/* 悬浮提示 */
+.tooltip{position:fixed;z-index:50;pointer-events:none;opacity:0;transform:translate(-50%,-114%) scale(.97);
+  transition:opacity .16s ease, transform .16s ease;width:250px;
+  background:linear-gradient(180deg,rgba(12,22,36,.97),rgba(7,12,21,.98));
+  border:1px solid rgba(94,234,212,.34);border-radius:13px;padding:13px 15px 14px;
+  box-shadow:0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06)}
+.tooltip.show{opacity:1;transform:translate(-50%,-118%) scale(1)}
+.tooltip .tt-name{font-family:"Space Grotesk",sans-serif;font-size:15px;font-weight:600;letter-spacing:.01em}
+.tooltip .tt-park{font-size:11px;color:var(--teal);margin-top:2px}
+.tooltip .tt-country{font-size:10.5px;color:var(--muted);margin-top:1px;letter-spacing:.05em}
+.tooltip .tt-rec{font-size:11.5px;color:#d6e4f2;line-height:1.5;margin-top:9px;padding-top:9px;
+  border-top:1px dashed rgba(150,190,220,.18)}
+.tooltip .tt-stats{display:flex;gap:12px;margin-top:9px;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--muted)}
+.tooltip .tt-stats b{color:var(--amber);font-size:11.5px;font-weight:700}
+.tooltip .tt-go{font-size:10px;color:var(--teal);margin-top:9px;letter-spacing:.08em}
+
+/* 底部名录 */
+.chiprail{position:absolute;left:0;right:0;bottom:0;padding:14px 38px 18px;z-index:5;
+  display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;
+  mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+.chiprail::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line);
+  background:rgba(10,17,28,.6);font-size:11.5px;color:var(--muted);white-space:nowrap;
+  transition:.18s;display:flex;align-items:center;gap:7px;backdrop-filter:blur(8px)}
+.chip i{width:5px;height:5px;border-radius:50%;background:rgba(251,191,36,.75);flex:none}
+.chip:hover,.chip.hot{color:var(--text);border-color:rgba(94,234,212,.45);background:rgba(16,30,44,.85)}
+.chip b{font-weight:500;color:inherit}
+
+/* ==========================================================================
+   2. 乘坐界面
+   ========================================================================== */
+#rideScreen{background:#03060b}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.vignette{position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:radial-gradient(ellipse at 50% 52%,transparent 55%,rgba(0,0,0,.42) 100%)}
+.ride-head{position:absolute;top:0;left:0;right:0;z-index:10;padding:18px 22px;
+  display:flex;align-items:flex-start;gap:16px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(3,6,11,.75),transparent)}
+.ride-head>*{pointer-events:auto}
+.ghost-btn{padding:9px 14px;border-radius:11px;border:1px solid var(--line);
+  background:rgba(9,15,25,.66);font-size:12px;color:var(--muted);backdrop-filter:blur(12px);
+  transition:.18s;white-space:nowrap}
+.ghost-btn:hover{color:var(--text);border-color:var(--line-strong);background:rgba(18,30,44,.8)}
+.ride-title{padding-top:2px;min-width:0}
+.ride-title h2{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:19px;font-weight:600;
+  letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ride-title p{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.04em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ride-title p b{color:var(--amber);font-weight:600}
+
+/* HUD */
+.hud{position:absolute;left:22px;bottom:24px;z-index:10;pointer-events:none;
+  display:flex;flex-direction:column;gap:8px}
+.hud-speed{display:flex;align-items:baseline;gap:7px;padding:12px 18px 10px;border-radius:15px;
+  border:1px solid var(--line);background:linear-gradient(180deg,rgba(9,16,27,.66),rgba(5,9,16,.82));
+  backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.hud-speed span{font-family:"JetBrains Mono",monospace;font-size:42px;font-weight:700;line-height:1;
+  letter-spacing:-.03em;min-width:2.6ch;text-align:right;
+  background:linear-gradient(180deg,#fff,#9fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 0 30px rgba(94,234,212,.25)}
+.hud-speed small{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--muted);letter-spacing:.08em}
+.hud-row{display:flex;gap:8px}
+.hud-row>div{padding:8px 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(9,16,27,.6);backdrop-filter:blur(12px);display:flex;flex-direction:column;gap:2px}
+.hud-row b{font-family:"JetBrains Mono",monospace;font-size:16px;font-weight:700;line-height:1.1}
+.hud-row small{font-size:9.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+
+/* 控制面板 */
+.panel{position:absolute;right:22px;bottom:24px;z-index:10;width:274px;
+  background:linear-gradient(180deg,rgba(11,19,31,.78),rgba(6,11,19,.86));
+  border:1px solid var(--line);border-radius:18px;padding:15px;
+  backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  display:flex;flex-direction:column;gap:11px}
+.panel-title{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.24em;
+  color:var(--teal);text-transform:uppercase;opacity:.85;display:flex;justify-content:space-between;align-items:center}
+.panel-title em{font-style:normal;color:var(--muted);letter-spacing:.1em;opacity:.7}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;
+  background:rgba(0,0,0,.32);border:1px solid rgba(150,190,220,.1)}
+.seg button{padding:9px 6px;border-radius:9px;font-size:11.5px;color:var(--muted);transition:.2s;
+  display:flex;align-items:center;justify-content:center;gap:6px}
+.seg button svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.7}
+.seg button:hover{color:var(--text)}
+.seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.2),rgba(94,234,212,.09));
+  color:var(--teal);box-shadow:inset 0 0 0 1px rgba(94,234,212,.3)}
+.field{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 12px;border-radius:11px;border:1px solid rgba(150,190,220,.12);background:rgba(0,0,0,.22)}
+.field>span{font-size:11.5px;color:var(--muted);letter-spacing:.04em}
+.field select{background:transparent;border:none;outline:none;color:var(--text);font-size:12.5px;
+  text-align:right;cursor:pointer;padding:2px 0;max-width:120px}
+.field select option{background:#0a1220;color:#e8f0f9}
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btnrow button,.wide{width:100%;padding:10px 8px;border-radius:11px;font-size:12px;
+  border:1px solid var(--line);background:rgba(20,32,48,.5);color:#cfe0f0;transition:.18s;
+  display:flex;align-items:center;justify-content:center;gap:7px}
+.btnrow button:hover,.wide:hover{background:rgba(30,48,68,.7);border-color:var(--line-strong);color:#fff}
+.wide{background:linear-gradient(180deg,rgba(94,234,212,.14),rgba(94,234,212,.06));
+  border-color:rgba(94,234,212,.28);color:var(--teal);padding:11px}
+.wide:hover{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));color:#c9fff6}
+#btnSkip{display:none;background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07));
+  border-color:rgba(251,191,36,.4);color:var(--amber)}
+#btnSkip:hover{background:linear-gradient(180deg,rgba(251,191,36,.28),rgba(251,191,36,.12));color:#ffe7a3}
+.icon{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.muted-off{color:var(--danger)!important}
+.panel-hint{font-size:10px;color:var(--muted);text-align:center;opacity:.65;letter-spacing:.04em;margin-top:-2px}
+
+/* 载入遮罩 */
+.loading{position:absolute;inset:0;z-index:40;display:none;place-items:center;
+  background:radial-gradient(ellipse at center,#0a1220 0%,#03060b 75%);transition:opacity .4s}
+.loading.show{display:grid}
+.loading .inner{display:flex;flex-direction:column;align-items:center;gap:18px}
+.loader{width:54px;height:54px;border-radius:50%;position:relative;
+  background:conic-gradient(from 0deg,transparent 0deg,#5eead4 120deg,#38bdf8 240deg,transparent 360deg);
+  animation:spin 1s linear infinite;filter:drop-shadow(0 0 14px rgba(94,234,212,.4))}
+.loader::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#050a12}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading h3{font-family:"Space Grotesk",sans-serif;font-size:19px;font-weight:600;letter-spacing:.01em}
+.loading p{font-size:11px;color:var(--muted);letter-spacing:.22em;font-family:"JetBrains Mono",monospace}
+
+/* ==========================================================================
+   3. 响应式
+   ========================================================================== */
+@media (max-width: 900px){
+  .topbar{padding:16px 18px}
+  .brand h1{font-size:18px}
+  .brand-mark{width:36px;height:36px;border-radius:11px}
+  .eyebrow{font-size:9px;letter-spacing:.24em}
+  .topstats{display:none}
+  .map-stage{inset:78px 14px 92px}
+  .map-frame{border-radius:14px}
+  .chiprail{padding:10px 16px 14px}
+  .map-hint{font-size:10px;left:12px}
+}
+@media (max-width: 720px){
+  .ride-head{padding:12px 14px;gap:10px}
+  .ride-title h2{font-size:15px}
+  .ride-title p{font-size:9.5px}
+  .ghost-btn{padding:7px 10px;font-size:11px}
+  .hud{left:12px;bottom:calc(300px + env(safe-area-inset-bottom))}
+  .hud-speed{padding:8px 14px 7px;border-radius:12px}
+  .hud-speed span{font-size:30px}
+  .hud-row>div{padding:6px 10px}
+  .hud-row b{font-size:13px}
+  .panel{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;
+    padding:11px;gap:8px;border-radius:15px;
+    display:grid;grid-template-columns:1fr 1fr;grid-template-areas:
+      "title title" "seg seg" "field field" "row row" "skip skip" "back back"}
+  .panel-title{grid-area:title}
+  .seg{grid-area:seg}
+  .field{grid-area:field}
+  .btnrow{grid-area:row}
+  #btnSkip{grid-area:skip}
+  #btnMap{grid-area:back}
+  .panel-hint{display:none}
+  .seg button{padding:8px 4px;font-size:10.5px}
+  .btnrow button{font-size:11px;padding:9px 4px}
+  .field{padding:6px 10px}
+}
+@media (max-height: 520px) and (orientation: landscape){
+  .panel{transform:scale(.86);transform-origin:bottom right}
+  .hud{transform:scale(.86);transform-origin:bottom left}
+}
+
+/* 返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
+   左上角被 .brand / .ride-head 占了，这里放右上角，地图页工具条顺延下移。 */
+#backlib{position:fixed;top:0;right:0;z-index:40;display:inline-flex;align-items:center;
+  min-height:44px;padding:0 14px;padding-top:env(safe-area-inset-top,0px);
+  color:#8fd8ff;font-family:"Space Grotesk","PingFang SC",sans-serif;
+  font-size:13px;letter-spacing:.08em;text-decoration:none;
+  text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:.72;-webkit-tap-highlight-color:transparent}
+#backlib:active{opacity:1}
+.map-toolbar{top:58px !important}
+</style>
+</head>
+<body>
+<a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
+
+<!-- ==========================================================================
+     世界地图启动页
+     ========================================================================== -->
+<div id="mapScreen" class="screen active">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <div class="eyebrow">GLOBAL COASTER ATLAS</div>
+        <h1>3D 过山车 · 环球旅程</h1>
+      </div>
+    </div>
+    <div class="topstats"><i></i>16 条传奇轨道<span style="opacity:.4">/</span>6 大洲<span style="opacity:.4">/</span>实时物理</div>
+  </header>
+
+  <main class="map-stage">
+    <div class="map-frame">
+      <div id="mapViewport">
+        <svg id="worldMap" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet" aria-label="世界过山车地图"></svg>
+      </div>
+      <div class="map-toolbar">
+        <button id="zoomIn" title="放大" aria-label="放大">+</button>
+        <button id="zoomOut" title="缩小" aria-label="缩小">−</button>
+        <button id="zoomReset" title="重置" aria-label="重置视图">⟲</button>
+      </div>
+      <div class="map-hint">拖动平移 · 滚轮缩放 · 点击标记开始乘坐</div>
+    </div>
+  </main>
+
+  <footer class="chiprail" id="chipRail"></footer>
+</div>
+
+<!-- 悬停提示（跟随鼠标） -->
+<div id="tooltip" class="tooltip" aria-hidden="true">
+  <div class="tt-name"></div>
+  <div class="tt-park"></div>
+  <div class="tt-country"></div>
+  <div class="tt-rec"></div>
+  <div class="tt-stats"></div>
+  <div class="tt-go">点击标记 → 开始乘坐</div>
+</div>
+
+<!-- ==========================================================================
+     3D 乘坐界面
+     ========================================================================== -->
+<div id="rideScreen" class="screen">
+  <canvas id="scene"></canvas>
+  <div class="vignette"></div>
+
+  <header class="ride-head">
+    <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
+    <div class="ride-title">
+      <h2 id="rideName">—</h2>
+      <p id="rideMeta">—</p>
+    </div>
+  </header>
+
+  <!-- 实时数据 -->
+  <div class="hud">
+    <div class="hud-speed"><span id="hudSpeed">0</span><small>KM/H</small></div>
+    <div class="hud-row">
+      <div><b id="hudHeight">0</b><small>高度 M</small></div>
+      <div><b id="hudG">1.0</b><small>G 力</small></div>
+      <div><b id="hudLen">0</b><small>轨道 M</small></div>
+    </div>
+  </div>
+
+  <!-- 悬浮控制台 -->
+  <aside class="panel">
+    <div class="panel-title"><span>控制台 / CONSOLE</span><em id="lapInfo">LAP 1</em></div>
+
+    <div class="seg" id="camSeg">
+      <button data-cam="pov" class="active">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        第一人称
+      </button>
+      <button data-cam="third">
+        <svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
+        第三人称
+      </button>
+    </div>
+
+    <label class="field">
+      <span>天气</span>
+      <select id="weatherSelect">
+        <option value="sunny">☀ 晴天</option>
+        <option value="cloudy">☁ 多云</option>
+        <option value="rainy">☂ 雨天</option>
+        <option value="foggy">≈ 雾天</option>
+        <option value="snowy">❄ 雪天</option>
+        <option value="dusk">◐ 黄昏</option>
+        <option value="night">☾ 夜晚</option>
+      </select>
+    </label>
+
+    <div class="btnrow">
+      <button id="btnRide">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        重新乘坐
+      </button>
+      <button id="btnMute">
+        <svg class="icon" id="muteIcon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>
+        <span id="muteLabel">音效开</span>
+      </button>
+    </div>
+
+    <button id="btnSkip" class="wide">⏩ 跳过爬升 (L)</button>
+    <button id="btnMap" class="wide">返回世界地图</button>
+    <div class="panel-hint" id="panelHint">拖动旋转视角 · 滚轮缩放 · C 切换视角</div>
+  </aside>
+
+  <!-- 载入遮罩 -->
+  <div id="loading" class="loading">
+    <div class="inner">
+      <div class="loader"></div>
+      <h3 id="loadingName">加载中</h3>
+      <p>BUILDING TRACK · 正在还原轨道</p>
+    </div>
+  </div>
+</div>
+
+<!-- Three.js（ES Module） -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js"
+  }
+}
+</script>
+<script type="module">
+/* ============================================================================
+   3D 过山车 · 环球旅程
+   ----------------------------------------------------------------------------
+   纯前端单文件实现，基于 Three.js（CDN importmap）。
+   结构：
+     1. 数据：过山车列表（含轨道生成脚本）、环境主题、天气预设
+     2. 轨道生成器 TrackBuilder：用「元素语言」拼出轨道
+     3. 轨道几何 / 支撑 / 列车
+     4. 乐园环境、天空、云、粒子、天气系统
+     5. 物理 & 摄像机
+     6. 声音（WebAudio 合成）
+     7. 世界地图 UI & 主循环
+
+   ★ 想新增过山车：在 COASTERS 里复制一项，改数据并在 build(B) 里写轨道元素即可。
+   ★ 可用的轨道元素：station/launch/brake/straight/lift/drop/hill/turn/helix/loop/
+     corkscrew/roll/close
+   ========================================================================== */
+
+import * as THREE from 'three';
+
+const GRAV = 9.81;
+const DEG = Math.PI / 180;
+
+/* ==========================================================================
+   1. 数据层
+   ========================================================================== */
+
+/* ---- 1.1 环境主题（决定植被、地形、建筑、地标） ---- */
+const THEMES = {
+  desert:      { ground: 0xc4a272, ground2: 0x9c7f55, trees: { n: 26, type: 'palm',  color: 0x6f8a3f },
+                 buildings: 9, wall: 0xd8c39a, roof: 0xb4552f, water: false, mountains: 'none',
+                 mountainsColor: 0xb08a62, landmark: 'dome',   accent: 0xff4d2e },
+  canyon:      { ground: 0xb4704e, ground2: 0x8a5238, trees: { n: 14, type: 'round', color: 0x7d8f45 },
+                 buildings: 5, wall: 0xc98e68, roof: 0x7a3b25, water: false, mountains: 'rock',
+                 mountainsColor: 0x9a5c40, landmark: 'arch',   accent: 0xffb03a },
+  plains:      { ground: 0x6e8f4c, ground2: 0x54703a, trees: { n: 70, type: 'round', color: 0x4f7a35 },
+                 buildings: 10, wall: 0xd9d2c2, roof: 0x9c4b3c, water: false, mountains: 'none',
+                 mountainsColor: 0x6b7f5c, landmark: 'tower',  accent: 0xffd166 },
+  lakeside:    { ground: 0x5f8047, ground2: 0x475e36, trees: { n: 90, type: 'round', color: 0x3f6a2e },
+                 buildings: 9, wall: 0xd6cfbe, roof: 0x8d3b31, water: true, mountains: 'none',
+                 mountainsColor: 0x62755a, landmark: 'lighthouse', accent: 0x38bdf8 },
+  japan:       { ground: 0x557d4a, ground2: 0x3f5c38, trees: { n: 80, type: 'pine',  color: 0x2f5a35 },
+                 buildings: 8, wall: 0xe7e2d6, roof: 0x38495c, water: true, mountains: 'alpine',
+                 mountainsColor: 0x6d8190, landmark: 'pagoda', accent: 0xff6b6b },
+  english:     { ground: 0x4e6a3e, ground2: 0x3a5130, trees: { n: 110, type: 'round', color: 0x35592c },
+                 buildings: 12, wall: 0xa89b84, roof: 0x4a4f57, water: true, mountains: 'none',
+                 mountainsColor: 0x5a6b52, landmark: 'castle', accent: 0xfbbf24 },
+  alpine:      { ground: 0x69895b, ground2: 0x4c6844, trees: { n: 100, type: 'pine',  color: 0x2c4f33 },
+                 buildings: 7, wall: 0xcfc6b4, roof: 0x6b3b2b, water: true, mountains: 'alpine',
+                 mountainsColor: 0x8fa3ad, landmark: 'cabin', accent: 0x60a5fa },
+  frontier:    { ground: 0x9d8a5c, ground2: 0x776a45, trees: { n: 55, type: 'pine',  color: 0x4d6435 },
+                 buildings: 11, wall: 0xb08a5c, roof: 0x5c3a24, water: false, mountains: 'rock',
+                 mountainsColor: 0xa87a55, landmark: 'windmill', accent: 0xf97316 },
+  carolina:    { ground: 0x62864c, ground2: 0x48663a, trees: { n: 95, type: 'round', color: 0x3c6b31 },
+                 buildings: 9, wall: 0xdcd3c0, roof: 0x7a4a3a, water: true, mountains: 'hills',
+                 mountainsColor: 0x6c8460, landmark: 'tower', accent: 0x22d3ee },
+  tropical:    { ground: 0x4f7a3a, ground2: 0x3b5e2c, trees: { n: 85, type: 'palm',  color: 0x2f7a3a },
+                 buildings: 11, wall: 0xe8dcc0, roof: 0x2f8f8a, water: true, mountains: 'none',
+                 mountainsColor: 0x4f7a5a, landmark: 'gate', accent: 0x22c55e },
+  mediterranean:{ ground: 0x8a9a58, ground2: 0x6a7543, trees: { n: 60, type: 'cypress', color: 0x3c5f2e },
+                 buildings: 12, wall: 0xe6d6b8, roof: 0xb5562f, water: true, mountains: 'hills',
+                 mountainsColor: 0x8d9a78, landmark: 'colosseum', accent: 0xf59e0b },
+  himalaya:    { ground: 0x5c6f56, ground2: 0x43523f, trees: { n: 85, type: 'pine',  color: 0x2a4a31 },
+                 buildings: 6, wall: 0xcfc0a6, roof: 0x6b2f26, water: false, mountains: 'alpine',
+                 mountainsColor: 0x9aa8b2, landmark: 'temple', accent: 0xfacc15 },
+  pineforest:  { ground: 0x486440, ground2: 0x354a30, trees: { n: 140, type: 'pine',  color: 0x234a2c },
+                 buildings: 6, wall: 0xb9a98c, roof: 0x4a3324, water: false, mountains: 'hills',
+                 mountainsColor: 0x54684e, landmark: 'windmill', accent: 0xfbbf24 },
+  deepforest:  { ground: 0x3f5a34, ground2: 0x2e4429, trees: { n: 170, type: 'pine',  color: 0x1f3d24 },
+                 buildings: 5, wall: 0x9c8a6b, roof: 0x3c2a1d, water: false, mountains: 'none',
+                 mountainsColor: 0x44573e, landmark: 'cabin', accent: 0xffa94d },
+  autumn:      { ground: 0x6b6a3a, ground2: 0x504e2c, trees: { n: 130, type: 'round', color: 0xb4652a },
+                 buildings: 7, wall: 0xb0a086, roof: 0x5a3a2a, water: false, mountains: 'hills',
+                 mountainsColor: 0x7a6a4a, landmark: 'castle', accent: 0xf97316 },
+};
+
+/* ---- 1.2 天气预设（数值会在切换时平滑过渡） ----
+   sunInt 阳光强度 / hemiInt 环境光 / fog 雾 / clouds 云量 / rain,snow 粒子
+   wet 轨道湿润反光 / snowCover 积雪 / lights 乐园灯光 / stars 星空 / exposure 曝光 */
+const WEATHER = {
+  sunny:  { label: '晴天', sunInt: 3.2, sunColor: 0xfff3dd, sunDir: [0.45, 0.80, 0.35],
+            hemiInt: 0.95, hemiSky: 0xbfe2ff, hemiGround: 0x5a6a46,
+            fogColor: 0xbcd9ea, fogDensity: 0.0012, skyTop: 0x175f9e, skyBottom: 0xbfe0f5,
+            glow: 1.0, clouds: 0.22, rain: 0, snow: 0, wet: 0, snowCover: 0,
+            lights: 0, stars: 0, exposure: 1.08 },
+  cloudy: { label: '多云', sunInt: 1.5, sunColor: 0xe6eef5, sunDir: [0.30, 0.85, 0.30],
+            hemiInt: 1.05, hemiSky: 0xc6d4e0, hemiGround: 0x5a6350,
+            fogColor: 0xa9b6c2, fogDensity: 0.0028, skyTop: 0x5b7186, skyBottom: 0xa9b6c2,
+            glow: 0.25, clouds: 0.85, rain: 0, snow: 0, wet: 0.05, snowCover: 0,
+            lights: 0, stars: 0, exposure: 1.04 },
+  rainy:  { label: '雨天', sunInt: 0.9, sunColor: 0xb8c8d8, sunDir: [0.20, 0.72, 0.22],
+            hemiInt: 0.8, hemiSky: 0x93a4b4, hemiGround: 0x3d4a44,
+            fogColor: 0x6b7a87, fogDensity: 0.0050, skyTop: 0x2f3f50, skyBottom: 0x6b7a87,
+            glow: 0.10, clouds: 0.95, rain: 1, snow: 0, wet: 1, snowCover: 0,
+            lights: 0.35, stars: 0, exposure: 1.12 },
+  foggy:  { label: '雾天', sunInt: 1.2, sunColor: 0xdae2e6, sunDir: [0.30, 0.75, 0.20],
+            hemiInt: 1.05, hemiSky: 0xc4ced4, hemiGround: 0x5a625c,
+            fogColor: 0xb9c3c8, fogDensity: 0.0115, skyTop: 0x8d9aa2, skyBottom: 0xb9c3c8,
+            glow: 0.35, clouds: 1.0, rain: 0, snow: 0, wet: 0.3, snowCover: 0,
+            lights: 0.2, stars: 0, exposure: 1.06 },
+  snowy:  { label: '雪天', sunInt: 1.15, sunColor: 0xe8f0fa, sunDir: [0.35, 0.78, 0.25],
+            hemiInt: 1.15, hemiSky: 0xd0dfee, hemiGround: 0x6a7482,
+            fogColor: 0xc9d6e2, fogDensity: 0.0070, skyTop: 0x7f93a8, skyBottom: 0xc9d6e2,
+            glow: 0.30, clouds: 0.90, rain: 0, snow: 1, wet: 0.08, snowCover: 1,
+            lights: 0.25, stars: 0, exposure: 1.06 },
+  dusk:   { label: '黄昏', sunInt: 1.6, sunColor: 0xffa468, sunDir: [0.92, 0.14, 0.34],
+            hemiInt: 0.72, hemiSky: 0x6a6f9a, hemiGround: 0x4a3a30,
+            fogColor: 0x8a6a66, fogDensity: 0.0030, skyTop: 0x232a52, skyBottom: 0xf0a273,
+            glow: 1.7, clouds: 0.40, rain: 0, snow: 0, wet: 0.1, snowCover: 0,
+            lights: 0.85, stars: 0.15, exposure: 1.12 },
+  night:  { label: '夜晚', sunInt: 0.60, sunColor: 0x8fb2e8, sunDir: [-0.40, 0.62, -0.30],
+            hemiInt: 0.42, hemiSky: 0x35507a, hemiGround: 0x151b24,
+            fogColor: 0x0a1424, fogDensity: 0.0042, skyTop: 0x02050c, skyBottom: 0x101f38,
+            glow: 0.30, clouds: 0.30, rain: 0, snow: 0, wet: 0.12, snowCover: 0,
+            lights: 1.0, stars: 1.0, exposure: 1.34 },
+};
+
+/* ---- 1.3 过山车列表 ------------------------------------------------
+   每条 track 由 build(B) 用「元素语言」生成；参数尽量贴近真实记录。
+   stats: 速度 km/h、高度 m、长度 m、翻滚数
+   -------------------------------------------------------------------- */
+const COASTERS = [
+  {
+    id: 'formula-rossa', name: 'Formula Rossa', park: 'Ferrari World',
+    country: '阿联酋 · 阿布扎比', lat: 24.49, lon: 54.61, jitter: [0, 0],
+    record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，最高 52 m。',
+    stats: { speed: 240, height: 52, length: 2200, inv: 0 },
+    theme: 'desert', colors: { rail: 0xd93a2b, track: 0xb5261b, support: 0xe8e2d4, car: 0xff2d1a },
+    launchSpeed: 240 / 3.6,
+    build: (B) => {
+      B.station(50); B.launch(250);
+      B.hill(52, 160); B.turn(95, 180, 0, 1);
+      B.hill(26, 140); B.turn(85, 180, 0, -1);
+      B.hill(22, 130); B.turn(70, 130, 8, 1);
+      B.hill(16, 110); B.turn(80, 90, -6, -1);
+      B.straight(70);
+    },
+  },
+  {
+    id: 'falcons-flight', name: "Falcon's Flight", park: 'Six Flags Qiddiya City',
+    country: '沙特阿拉伯 · 利雅得', lat: 24.60, lon: 46.40, jitter: [0, 0],
+    record: '世界最高 · 最快 · 最长记录保持者 — 250 km/h，195 m 落差，4.3 km。',
+    stats: { speed: 250, height: 195, length: 4300, inv: 0 },
+    theme: 'canyon', colors: { rail: 0xf0b323, track: 0xc88a12, support: 0x5b5148, car: 0x1b3a5c },
+    launchSpeed: 250 / 3.6,
+    build: (B) => {
+      B.station(55); B.launch(330);
+      B.hill(195, 640); B.turn(150, 90, 0, 1);
+      B.hill(82, 320); B.turn(140, 180, 0, 1);
+      B.hill(46, 280); B.turn(120, 90, 12, -1);
+      B.straight(230);
+    },
+  },
+  {
+    id: 'kingda-ka', name: 'Kingda Ka', park: 'Six Flags Great Adventure',
+    country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [-10, 0],
+    record: '前世界最高过山车 — 139 m 垂直扭转塔，3.5 秒弹射至 206 km/h。',
+    stats: { speed: 206, height: 139, length: 950, inv: 0 },
+    theme: 'plains', colors: { rail: 0x38bdf8, track: 0x2a7fb8, support: 0xd9d4c6, car: 0x0f4c81 },
+    launchSpeed: 206 / 3.6,
+    build: (B) => {
+      B.station(50); B.launch(360);
+      B.hill(139, 430); B.hill(38, 190);
+      B.turn(95, 180, 0, 1); B.hill(22, 130);
+      B.brake(90);
+    },
+  },
+  {
+    id: 'millennium-force', name: 'Millennium Force', park: 'Cedar Point',
+    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [-13, -4],
+    record: '世界首座突破 300 英尺的过山车 — 94 m 提升，80° 落差，149 km/h。',
+    stats: { speed: 149, height: 94, length: 2010, inv: 0 },
+    theme: 'lakeside', colors: { rail: 0xf2e6c8, track: 0x2f5c8a, support: 0x1b3a5c, car: 0xf5b400 },
+    liftSpeed: 4.6,
+    build: (B) => {
+      B.station(50); B.lift(94, 175); B.drop(88, 175);
+      B.turn(125, 90, 0, 1); B.hill(58, 210);
+      B.turn(115, 180, 0, -1); B.hill(36, 170);
+      B.turn(100, 90, -4, 1); B.hill(22, 150);
+      B.turn(90, 90, 0, 1); B.straight(90);
+    },
+  },
+  {
+    id: 'steel-dragon', name: 'Steel Dragon 2000', park: 'Nagashima Spa Land',
+    country: '日本 · 三重县', lat: 35.05, lon: 136.69, jitter: [0, 0],
+    record: '世界最长钢制过山车 — 2,479 m，97 m 高度，152 km/h。',
+    stats: { speed: 152, height: 97, length: 2479, inv: 0 },
+    theme: 'japan', colors: { rail: 0xe8eef2, track: 0x2f8f6e, support: 0x1d5a47, car: 0x0f6b52 },
+    liftSpeed: 4.4,
+    build: (B) => {
+      B.station(50); B.lift(97, 185); B.drop(92, 200);
+      B.hill(48, 230); B.turn(125, 180, 0, 1);
+      B.hill(32, 210); B.turn(115, 180, 0, -1);
+      B.hill(24, 190); B.turn(105, 90, -10, 1);
+      B.hill(18, 170); B.straight(160);
+    },
+  },
+  {
+    id: 'the-smiler', name: 'The Smiler', park: 'Alton Towers',
+    country: '英国 · 斯塔福德郡', lat: 52.99, lon: -1.89, jitter: [0, 0],
+    record: '世界翻滚最多的过山车 — 14 次倒挂，1170 m 轨道。',
+    stats: { speed: 85, height: 30, length: 1170, inv: 14 },
+    theme: 'english', colors: { rail: 0xffc72c, track: 0x3a3f4b, support: 0x2a2e38, car: 0xf5f5f5 },
+    liftSpeed: 3.6,
+    build: (B) => {
+      B.station(45); B.lift(24, 65); B.drop(24, 52);
+      B.loop(14); B.turn(42, 90); B.corkscrew(10, 1, 20);
+      B.loop(13); B.turn(40, 90); B.corkscrew(9, 1, 18);
+      B.loop(12); B.corkscrew(9, -1, 18); B.turn(40, 90);
+      B.roll(26, 360); B.loop(11); B.corkscrew(8, 1, 16);
+      B.turn(45, 90); B.loop(10); B.brake(55);
+    },
+  },
+  {
+    id: 'takabisha', name: 'Takabisha', park: 'Fuji-Q Highland',
+    country: '日本 · 山梨县', lat: 35.49, lon: 138.78, jitter: [0, 0],
+    record: '世界最陡过山车 — 121° 超越垂直的坠落，弹射 + 7 次翻滚。',
+    stats: { speed: 100, height: 43, length: 1000, inv: 7 },
+    theme: 'alpine', colors: { rail: 0xef4444, track: 0x9f1239, support: 0xf1f5f9, car: 0xb91c1c },
+    launchSpeed: 100 / 3.6,
+    build: (B) => {
+      B.station(45); B.launch(130); B.lift(43, 95);
+      B.drop(42, 34); B.loop(16); B.turn(45, 120);
+      B.hill(18, 95); B.corkscrew(9, 1, 17); B.turn(50, -120);
+      B.hill(12, 85); B.corkscrew(8, -1, 15); B.brake(50);
+    },
+  },
+  {
+    id: 'steel-vengeance', name: 'Steel Vengeance', park: 'Cedar Point',
+    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [0, 12],
+    record: '钢木混合纪录打破者 — 27.4 m 落差、4 次倒挂、满程失重。',
+    stats: { speed: 74, height: 31, length: 1750, inv: 4 },
+    theme: 'frontier', colors: { rail: 0xd9482b, track: 0x8f2f1c, support: 0x5b4632, car: 0x2b2b2b },
+    liftSpeed: 3.8,
+    build: (B) => {
+      B.station(45); B.lift(31, 80); B.drop(28, 48);
+      B.hill(14, 75); B.hill(17, 85); B.roll(22, 360);
+      B.hill(12, 78); B.turn(52, 130); B.hill(10, 72);
+      B.corkscrew(7, 1, 15); B.hill(8, 62); B.turn(46, -130);
+      B.hill(7, 58); B.brake(50);
+    },
+  },
+  {
+    id: 'fury-325', name: 'Fury 325', park: 'Carowinds',
+    country: '美国 · 北卡罗来纳', lat: 35.10, lon: -80.94, jitter: [0, 0],
+    record: '世界最高 Giga 过山车之一 — 99 m 提升，154 km/h，5.5G。',
+    stats: { speed: 154, height: 99, length: 2010, inv: 0 },
+    theme: 'carolina', colors: { rail: 0x7dd3fc, track: 0x0e7490, support: 0x155e75, car: 0x0891b2 },
+    liftSpeed: 4.5,
+    build: (B) => {
+      B.station(50); B.lift(99, 190); B.drop(93, 185);
+      B.turn(135, 90, 0, 1); B.hill(62, 225);
+      B.turn(125, 180, 0, 1); B.hill(38, 190);
+      B.turn(105, 90, -4, 1); B.hill(24, 150);
+      B.turn(95, 90, 0, -1); B.straight(100);
+    },
+  },
+  {
+    id: 'velocicoaster', name: 'VelociCoaster', park: 'Universal Islands of Adventure',
+    country: '美国 · 奥兰多', lat: 28.47, lon: -81.47, jitter: [-9, -5],
+    record: '最高双弹射过山车 — 0→112 km/h，47 m 高，穿越迅猛龙围场。',
+    stats: { speed: 112, height: 47, length: 1430, inv: 2 },
+    theme: 'tropical', colors: { rail: 0xf5f5f4, track: 0x2b3a42, support: 0x8a9aa3, car: 0x1f6f5c },
+    launchSpeed: 112 / 3.6,
+    build: (B) => {
+      B.station(45); B.launch(150); B.hill(47, 200);
+      B.turn(60, 120, 0, 1); B.launch(85); B.roll(30, 360);
+      B.hill(30, 165); B.turn(55, -120, 6, 1);
+      B.hill(18, 125); B.brake(55);
+    },
+  },
+  {
+    id: 'red-force', name: 'Red Force', park: 'PortAventura World',
+    country: '西班牙 · 塔拉戈纳', lat: 41.09, lon: 1.16, jitter: [0, 0],
+    record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
+    stats: { speed: 180, height: 112, length: 880, inv: 0 },
+    theme: 'mediterranean', colors: { rail: 0xe11d48, track: 0x9f1239, support: 0xf1f5f9, car: 0xd6194e },
+    launchSpeed: 180 / 3.6,
+    build: (B) => {
+      B.station(50); B.launch(270);
+      B.hill(112, 330); B.hill(32, 200);
+      B.turn(105, 180, 0, 1); B.hill(18, 150);
+      B.brake(80);
+    },
+  },
+  {
+    id: 'magnum-xl', name: 'Magnum XL-200', park: 'Cedar Point',
+    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [13, -5],
+    record: '世界首座 200 英尺过山车（1989）— 62 m，穿越湖畔隧道的经典。',
+    stats: { speed: 116, height: 62, length: 1560, inv: 0 },
+    theme: 'lakeside', colors: { rail: 0xf0e6cf, track: 0x9b2c2c, support: 0xe6dfd0, car: 0x7f1d1d },
+    liftSpeed: 4.2,
+    build: (B) => {
+      B.station(48); B.lift(62, 135); B.drop(57, 115);
+      B.hill(40, 160); B.turn(88, 180, 0, 1);
+      B.hill(26, 150); B.turn(80, 180, 0, -1);
+      B.hill(18, 140); B.turn(72, 90, 0, 1);
+      B.hill(13, 115); B.brake(60);
+    },
+  },
+  {
+    id: 'expedition-everest', name: 'Expedition Everest', park: "Disney's Animal Kingdom",
+    country: '美国 · 奥兰多', lat: 28.36, lon: -81.59, jitter: [9, 5],
+    record: '喜马拉雅主题过山车 — 34 m 雪山，倒行段与雪人洞穴。',
+    stats: { speed: 80, height: 34, length: 1340, inv: 0 },
+    theme: 'himalaya', colors: { rail: 0x8b5a2b, track: 0x6b4423, support: 0x7d6b55, car: 0x3f2a1d },
+    liftSpeed: 4.0,
+    build: (B) => {
+      B.station(45); B.lift(34, 95); B.drop(30, 75);
+      B.turn(38, 180, -4, 1); B.hill(20, 105);
+      B.turn(32, -180, 0, 1);
+      B.hill(16, 92); B.helix(30, 1.0, -4, 1);
+      B.turn(36, 90, 0, 1); B.brake(50);
+    },
+  },
+  {
+    id: 'el-toro', name: 'El Toro', park: 'Six Flags Great Adventure',
+    country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [10, 0],
+    record: '世界最陡木质下降之一 — 76°，113 km/h，纯木质失重弹跳。',
+    stats: { speed: 113, height: 55, length: 1100, inv: 0 },
+    theme: 'pineforest', colors: { rail: 0xc0a37a, track: 0x8a6a48, support: 0x6b5238, car: 0x8b1e1e },
+    liftSpeed: 4.0,
+    build: (B) => {
+      B.station(45); B.lift(55, 120); B.drop(52, 62);
+      B.hill(31, 95); B.turn(62, 120, 0, 1);
+      B.hill(25, 100); B.turn(56, -120, 0, 1);
+      B.hill(17, 92); B.turn(52, 180, 0, 1);
+      B.hill(11, 82); B.brake(50);
+    },
+  },
+  {
+    id: 'the-beast', name: 'The Beast', park: 'Kings Island',
+    country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, -10],
+    record: '世界最长木质过山车之一 — 2,260 m 穿越森林，105 km/h。',
+    stats: { speed: 105, height: 33, length: 2260, inv: 0 },
+    theme: 'deepforest', colors: { rail: 0xb9a27e, track: 0x7a5f42, support: 0x5c4630, car: 0x5b3a1e },
+    liftSpeed: 3.7,
+    build: (B) => {
+      B.station(45); B.lift(33, 92); B.drop(30, 72);
+      B.turn(52, 180, 0, 1); B.hill(20, 125);
+      B.turn(46, 180, 0, -1); B.hill(15, 108);
+      B.turn(42, -90, -2, 1); B.hill(11, 95);
+      B.turn(62, 180, 0, 1); B.hill(9, 90); B.brake(60);
+    },
+  },
+  {
+    id: 'banshee', name: 'Banshee', park: 'Kings Island',
+    country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, 10],
+    record: '世界最快最长的倒挂过山车 — 109 km/h，7 次倒挂。',
+    stats: { speed: 109, height: 51, length: 1250, inv: 7 },
+    theme: 'autumn', colors: { rail: 0x9d6bff, track: 0x5b21b6, support: 0x312e81, car: 0x4c1d95 },
+    liftSpeed: 4.2,
+    build: (B) => {
+      B.station(45); B.lift(51, 115); B.drop(48, 105);
+      B.loop(20); B.turn(48, 180, 0, 1);
+      B.roll(28, 360); B.hill(18, 100);
+      B.corkscrew(10, 1, 18); B.turn(42, -180, 0, 1);
+      B.loop(16); B.hill(10, 82); B.brake(55);
+    },
+  },
+];
+
+/* ==========================================================================
+   1.5 回站连接器（Dubins：弧-直线-弧）
+   --------------------------------------------------------------------------
+   轨道末尾需要平滑接回站台起点（朝向 +X）。三次贝塞尔在大转角时会自交/折返，
+   这里用 Dubins 路径：只用半径 R 的圆弧和直线，保证最小转弯半径，绝不出现尖点。
+   返回 XZ 平面上的点列（含 y 插值），无解时返回 null。
+   ========================================================================== */
+const TAU = Math.PI * 2;
+const wrapA = (a) => {
+  a %= TAU;
+  return a < 0 ? a + TAU : a;
+};
+const rot2 = (v, ang) => ({
+  x: v.x * Math.cos(ang) - v.z * Math.sin(ang),
+  z: v.x * Math.sin(ang) + v.z * Math.cos(ang),
+});
+
+function planReturnDubins(pE, yaw0, p0, R) {
+  const P0 = { x: pE.x, z: pE.z };
+  const P1 = { x: p0.x, z: p0.z };
+  const f0 = { x: Math.cos(yaw0), z: Math.sin(yaw0) };
+  const f1 = { x: 1, z: 0 };                       // 站台行进方向 +X
+  const left = (f) => ({ x: -f.z, z: f.x });
+  const right = (f) => ({ x: f.z, z: -f.x });
+
+  const C1L = { x: P0.x + R * left(f0).x, z: P0.z + R * left(f0).z };
+  const C1R = { x: P0.x + R * right(f0).x, z: P0.z + R * right(f0).z };
+  const C2L = { x: P1.x + R * left(f1).x, z: P1.z + R * left(f1).z };
+  const C2R = { x: P1.x + R * right(f1).x, z: P1.z + R * right(f1).z };
+
+  const angOf = (c, p) => Math.atan2(p.z - c.z, p.x - c.x);
+  const cands = [];
+
+  // 同向圆弧之间的外切线
+  const addCSC = (C1, C2, startLeft, endLeft) => {
+    const dx = C2.x - C1.x, dz = C2.z - C1.z;
+    const D = Math.hypot(dx, dz);
+    if (D < 1e-6) return;
+    const u = { x: dx / D, z: dz / D };
+    const n = startLeft ? rot2(u, -Math.PI / 2) : rot2(u, Math.PI / 2);
+    const T1 = { x: C1.x + R * n.x, z: C1.z + R * n.z };
+    const T2 = { x: C2.x + R * n.x, z: C2.z + R * n.z };
+    const a1 = startLeft
+      ? wrapA(angOf({ x: 0, z: 0 }, n) - (yaw0 - Math.PI / 2))
+      : wrapA((yaw0 + Math.PI / 2) - angOf({ x: 0, z: 0 }, n));
+    const eRad = { x: P1.x - C2.x, z: P1.z - C2.z };
+    const a2 = endLeft
+      ? wrapA(angOf({ x: 0, z: 0 }, eRad) - angOf({ x: 0, z: 0 }, n))
+      : wrapA(angOf({ x: 0, z: 0 }, n) - angOf({ x: 0, z: 0 }, eRad));
+    cands.push({ a1, a2, L: D, startLeft, endLeft, C1, C2, dir1: startLeft ? 1 : -1, dir2: endLeft ? 1 : -1 });
+  };
+
+  // 反向圆弧之间的内切线
+  const addCCC = (C1, C2, startLeft, endLeft) => {
+    const dx = C2.x - C1.x, dz = C2.z - C1.z;
+    const D = Math.hypot(dx, dz);
+    if (D < 2 * R + 1e-6) return;
+    const u = { x: dx / D, z: dz / D };
+    const beta = Math.acos(Math.min(1, 2 * R / D));
+    for (const sign of [1, -1]) {
+      const n = rot2(u, sign * beta);
+      const v = { x: D * u.x - 2 * R * n.x, z: D * u.z - 2 * R * n.z };
+      const L = Math.hypot(v.x, v.z);
+      if (L < 1e-6) continue;
+      v.x /= L; v.z /= L;
+      const tangent = startLeft ? rot2(n, Math.PI / 2) : rot2(n, -Math.PI / 2);
+      if (tangent.x * v.x + tangent.z * v.z < 0.9) continue;   // 方向不一致
+      const T2 = { x: C2.x - R * n.x, z: C2.z - R * n.z };
+      const a1 = startLeft
+        ? wrapA(angOf({ x: 0, z: 0 }, n) - (yaw0 - Math.PI / 2))
+        : wrapA((yaw0 + Math.PI / 2) - angOf({ x: 0, z: 0 }, n));
+      const endRad = { x: -n.x, z: -n.z };
+      const eRad = { x: P1.x - C2.x, z: P1.z - C2.z };
+      const a2 = endLeft
+        ? wrapA(angOf({ x: 0, z: 0 }, eRad) - angOf({ x: 0, z: 0 }, endRad))
+        : wrapA(angOf({ x: 0, z: 0 }, endRad) - angOf({ x: 0, z: 0 }, eRad));
+      cands.push({ a1, a2, L, startLeft, endLeft, C1, C2, dir1: startLeft ? 1 : -1, dir2: endLeft ? 1 : -1 });
+    }
+  };
+
+  addCSC(C1L, C2L, true, true);     // LSL
+  addCSC(C1R, C2R, false, false);   // RSR
+  addCCC(C1L, C2R, true, false);    // LSR
+  addCCC(C1R, C2L, false, true);    // RSL
+
+  let best = null;
+  for (const c of cands) {
+    if (!isFinite(c.a1) || !isFinite(c.a2)) continue;
+    const len = R * c.a1 + c.L + R * c.a2;
+    if (len < 1 || len > 20000) continue;
+    if (!best || len < best.len) best = { ...c, len };
+  }
+  if (!best) return null;
+
+  // ---- 采样 ----
+  const ptsXZ = [];
+  const step = 2.4;
+  const arc1N = Math.max(2, Math.ceil(R * best.a1 / step));
+  const B0 = angOf(best.C1, P0);
+  for (let i = 0; i <= arc1N; i++) {
+    const phi = (i / arc1N) * best.a1 * best.dir1;
+    const a = B0 + phi;
+    ptsXZ.push({ x: best.C1.x + R * Math.cos(a), z: best.C1.z + R * Math.sin(a) });
+  }
+  // 直线
+  const last = ptsXZ[ptsXZ.length - 1];
+  const tDir = best.startLeft
+    ? { x: -(last.z - best.C1.z) / R, z: (last.x - best.C1.x) / R }
+    : { x: (last.z - best.C1.z) / R, z: -(last.x - best.C1.x) / R };
+  const straightN = Math.max(1, Math.ceil(best.L / step));
+  for (let i = 1; i <= straightN; i++) {
+    const t = i / straightN;
+    ptsXZ.push({ x: last.x + tDir.x * best.L * t, z: last.z + tDir.z * best.L * t });
+  }
+  // 第二段圆弧
+  const pS = ptsXZ[ptsXZ.length - 1];
+  const B1 = angOf(best.C2, pS);
+  const arc2N = Math.max(2, Math.ceil(R * best.a2 / step));
+  for (let i = 1; i <= arc2N; i++) {
+    const phi = (i / arc2N) * best.a2 * best.dir2;
+    const a = B1 + phi;
+    ptsXZ.push({ x: best.C2.x + R * Math.cos(a), z: best.C2.z + R * Math.sin(a) });
+  }
+  // 尾点吸附到 p0
+  const tail = ptsXZ[ptsXZ.length - 1];
+  if (Math.hypot(tail.x - P1.x, tail.z - P1.z) > 12) return null;  // 几何不自洽，丢弃
+
+  // 总长度与 y 插值
+  let total = 0;
+  for (let i = 1; i < ptsXZ.length; i++) {
+    total += Math.hypot(ptsXZ[i].x - ptsXZ[i - 1].x, ptsXZ[i].z - ptsXZ[i - 1].z);
+  }
+  let acc = 0;
+  const out = [];
+  for (let i = 0; i < ptsXZ.length; i++) {
+    if (i > 0) acc += Math.hypot(ptsXZ[i].x - ptsXZ[i - 1].x, ptsXZ[i].z - ptsXZ[i - 1].z);
+    const t = total > 0 ? acc / total : 1;
+    const y = pE.y + (p0.y - pE.y) * (t * t * (3 - 2 * t));
+    out.push(new THREE.Vector3(ptsXZ[i].x, y, ptsXZ[i].z));
+  }
+  out[out.length - 1].set(p0.x, p0.y, p0.z);
+  return { points: out, len: total, R };
+}
+
+/* ==========================================================================
+   2. 轨道生成器 TrackBuilder
+   --------------------------------------------------------------------------
+   用 turtle 方式拼装：当前位置 pos + 朝向 yaw，每个元素追加采样点。
+   支持元素：station / launch / brake / straight / lift / drop / hill /
+             turn / helix / loop / corkscrew / roll / close
+   ========================================================================== */
+class TrackBuilder {
+  constructor(startY = 8) {
+    this.pts = [];
+    this.rolls = [];
+    this.pos = new THREE.Vector3(0, startY, 0);
+    this.yaw = 0;
+    this.rollNow = 0;
+    this.marks = [];
+    this.pts.push(this.pos.clone());
+    this.rolls.push(0);
+  }
+  fwd()   { return new THREE.Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw)); }
+  side()  { return new THREE.Vector3(-Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  _push() { this.pts.push(this.pos.clone()); this.rolls.push(this.rollNow); }
+
+  /** 通用分段：fn(t, ds) 内更新 pos/yaw */
+  _seg(len, steps, fn, tag = null, rollTotal = 0) {
+    const i0 = Math.max(0, this.pts.length - 1);   // 包含衔接点，避免区间之间漏掉一段
+    for (let i = 1; i <= steps; i++) {
+      fn(i / steps, len / steps);
+      if (rollTotal) this.rollNow += rollTotal / steps;
+      this._push();
+    }
+    if (tag) this.marks.push({ type: tag, i0, i1: this.pts.length - 1 });
+  }
+  _move(ds) {
+    this.pos.x += Math.cos(this.yaw) * ds;
+    this.pos.z += Math.sin(this.yaw) * ds;
+  }
+  straight(len, tag = null) {
+    const steps = Math.max(2, Math.ceil(len / 3));
+    this._seg(len, steps, (t, ds) => this._move(ds), tag);
+    return this;
+  }
+  station(len = 48) { return this.straight(len, 'station'); }
+  launch(len = 200) { return this.straight(len, 'launch'); }
+  brake(len = 80)   { return this.straight(len, 'brake'); }
+
+  /** 提升坡：线性上升（物理上被固定在链速） */
+  lift(height, len) {
+    const y0 = this.pos.y;
+    const steps = Math.max(4, Math.ceil(len / 3));
+    this._seg(len, steps, (t, ds) => { this.pos.y = y0 + height * t; this._move(ds); }, 'lift');
+    return this;
+  }
+  /** 俯冲：平滑下坠 */
+  drop(height, len) {
+    const y0 = this.pos.y;
+    const steps = Math.max(4, Math.ceil(len / 3));
+    this._seg(len, steps, (t, ds) => {
+      const e = t * t * (3 - 2 * t);          // smoothstep：两端平滑
+      this.pos.y = y0 - height * e;
+      this._move(ds);
+    });
+    return this;
+  }
+  /** 驼峰：上升再回到原高度，端部切线水平（经典 airtime hill） */
+  hill(height, len) {
+    const y0 = this.pos.y;
+    const steps = Math.max(6, Math.ceil(len / 3));
+    this._seg(len, steps, (t, ds) => {
+      this.pos.y = y0 + height * (1 - Math.cos(Math.PI * 2 * t)) / 2;
+      this._move(ds);
+    });
+    return this;
+  }
+  /** 水平（或带落差的）弯道 */
+  turn(radius, angleDeg, dy = 0, dir = 1) {
+    const ang = angleDeg * DEG * dir;
+    const arc = Math.abs(ang) * radius;
+    const steps = Math.max(8, Math.ceil(arc / 2.5));
+    const dYaw = ang / steps;
+    const y0 = this.pos.y;
+    this._seg(arc, steps, (t, ds) => {
+      this.yaw += dYaw / 2;
+      this._move(radius * Math.abs(dYaw));
+      this.yaw += dYaw / 2;
+      this.pos.y = y0 + dy * t;
+    });
+    return this;
+  }
+  /** 螺旋：环绕 360°*turns，带高度变化（会产生扭转，需要出口归平） */
+  helix(radius, turns, dy = 0, dir = 1) {
+    const i0 = Math.max(0, this.pts.length - 1);
+    this.turn(radius, 360 * turns, dy, dir);
+    this.marks.push({ type: 'twist', i0, i1: this.pts.length - 1 });
+    return this;
+  }
+
+  /** 垂直回环：前进方向上的竖直圆环，出口略微前移 */
+  loop(r, advance = null) {
+    const adv = advance == null ? r * 1.35 : advance;
+    const p0 = this.pos.clone();
+    const f = this.fwd();
+    const steps = Math.max(26, Math.ceil(r * 3));
+    const i0 = Math.max(0, this.pts.length - 1);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const th = Math.PI * 2 * t;
+      const fw = r * Math.sin(th) + adv * t;
+      this.pos.set(p0.x + f.x * fw, p0.y + r * (1 - Math.cos(th)), p0.z + f.z * fw);
+      this._push();
+    }
+    this.marks.push({ type: 'twist', i0, i1: this.pts.length - 1 });
+    this.marks.push({ type: 'loop', i0, i1: this.pts.length - 1 });
+    return this;
+  }
+  /** 螺旋翻滚：轨道轻微起伏 + 车体绕前进轴 360° 翻滚。
+      旧实现用陡螺旋（切线折角约 70°），进出口会出现明显折角，故改为横滚直线。 */
+  corkscrew(r, turns, advance) {
+    const len = Math.max(30, Math.abs(turns) * (advance || r * 3));
+    const i0 = Math.max(0, this.pts.length - 1);
+    const steps = Math.max(14, Math.ceil(len / 2.5));
+    const y0 = this.pos.y;
+    const rise = Math.min(7, r * 0.6);
+    this._seg(len, steps, (t, ds) => {
+      this.pos.y = y0 + rise * (1 - Math.cos(Math.PI * 2 * t)) / 2;
+      this._move(ds);
+    }, null, 360 * turns);
+    this.marks.push({ type: 'twist', i0, i1: this.pts.length - 1 });
+    return this;
+  }
+  /** 直线上的原地翻滚（inline twist） */
+  roll(len, angleDeg) {
+    const steps = Math.max(6, Math.ceil(len / 3));
+    this._seg(len, steps, (t, ds) => this._move(ds), null, angleDeg);
+    return this;
+  }
+
+  /** 自动回站：使用 Dubins 弧-直线-弧连接回站台起点（最小转弯半径 30m），
+      彻底避免大转角贝塞尔自交产生的尖点；末尾标记刹车。 */
+  close() {
+    const p0 = this.pts[0].clone();
+    const pE = this.pos.clone();
+    const yaw0 = this.yaw;
+
+    let plan = null;
+    for (const R of [30, 38, 48, 60, 75, 95]) {
+      const p = planReturnDubins(pE, yaw0, p0, R);
+      if (p && (!plan || p.len < plan.len)) plan = p;
+    }
+
+    if (!plan) {
+      // 兜底：直线收回（极少触发）
+      const dx = p0.x - pE.x, dz = p0.z - pE.z;
+      const len = Math.max(1, Math.hypot(dx, dz));
+      const steps = Math.max(10, Math.ceil(len / 3));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        this.pos.set(pE.x + dx * t, pE.y + (p0.y - pE.y) * t, pE.z + dz * t);
+        this._push();
+      }
+      this.marks.push({ type: 'brake', i0: Math.max(0, this.pts.length - 16), i1: this.pts.length - 1 });
+      this.pts[this.pts.length - 1].copy(p0);
+      return this;
+    }
+
+    const i0 = this.pts.length;
+    for (const p of plan.points) {
+      this.pos.copy(p);
+      this._push();
+    }
+    const nNew = this.pts.length - i0;
+    this.marks.push({ type: 'brake', i0: i0 + Math.max(0, nNew - 16), i1: this.pts.length - 1 });
+    this.pts[this.pts.length - 1].copy(p0);
+    return this;
+  }
+}
+
+/* ==========================================================================
+   3. 轨道几何 / 列车
+   ========================================================================== */
+
+/** 生成整条轨道的曲线、采样帧、网格 */
+function buildTrack(def) {
+  const B = new TrackBuilder(8);
+  def.build(B);
+  B.close();
+
+  // 闭合曲线：去掉与首点重合的末点
+  let pts = B.pts.slice();
+  if (pts[pts.length - 1].distanceTo(pts[0]) < 0.02) pts = pts.slice(0, -1);
+
+  // 累计路程（用于把 builder 索引映射为曲线参数 u）
+  const cum = new Float64Array(pts.length + 1);
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    cum[i + 1] = cum[i] + a.distanceTo(b);
+  }
+  const rawLen = cum[pts.length];
+  const uOfBuildIdx = (i) => Math.min(0.9999, cum[Math.min(i, pts.length - 1)] / rawLen);
+
+  const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
+  curve.arcLengthDivisions = 4000;
+  const length = curve.getLength();
+
+  // ---- 均匀采样 ----
+  const N = Math.max(420, Math.min(1400, Math.round(length / 2.4)));
+  const pos = new Array(N), tan = new Array(N);
+  for (let i = 0; i < N; i++) {
+    pos[i] = curve.getPointAt(i / N);
+  }
+  // 用相邻采样点的中心差分求切线：getTangentAt 在样条节点偶发翻转（+Z → -Z），
+  // 会造成轨道瞬间扭转/列车翻转。
+  for (let i = 0; i < N; i++) {
+    const a = pos[(i - 1 + N) % N], b = pos[(i + 1) % N];
+    const t = b.clone().sub(a);
+    if (t.lengthSq() < 1e-10) {
+      t.copy(pos[i]).sub(pos[(i - 1 + N) % N]);
+    }
+    tan[i] = t.normalize();
+  }
+
+  // ---- 设计倾角（bank）：由水平曲率推导；竖直段与翻滚段抑制 ----
+  const vRef = (def.stats.speed / 3.6) * 0.72;
+  const twistRanges = B.marks
+    .filter((m) => m.type === 'twist')
+    .map((m) => ({ u0: uOfBuildIdx(m.i0), u1: uOfBuildIdx(m.i1) }));
+  const loopRanges = B.marks
+    .filter((m) => m.type === 'loop')
+    .map((m) => ({ u0: uOfBuildIdx(m.i0), u1: uOfBuildIdx(m.i1) }));
+  const twistWeight = new Float32Array(N);
+  const fadeU = Math.min(0.02, 12 / length);
+  for (const r of twistRanges) {
+    for (let i = 0; i < N; i++) {
+      const u = i / N;
+      let w = 0;
+      if (u >= r.u0 && u <= r.u1) w = 1;
+      else if (u > r.u0 - fadeU && u < r.u0) w = 1 - (r.u0 - u) / fadeU;
+      else if (u > r.u1 && u < r.u1 + fadeU) w = 1 - (u - r.u1) / fadeU;
+      if (w > twistWeight[i]) twistWeight[i] = w;
+    }
+  }
+
+  const bank = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const t0 = tan[(i - 1 + N) % N], t1 = tan[(i + 1) % N], tc = tan[i];
+    const ds = (length / N) * 2;
+    const kappaY = (tc.z * (t1.x - t0.x) - tc.x * (t1.z - t0.z)) / ds;
+    const vert = 1 - Math.min(1, Math.abs(tc.y));
+    const b = -Math.atan2(kappaY * vRef * vRef, GRAV) * Math.sqrt(Math.max(0, vert));
+    bank[i] = Math.max(-1.1, Math.min(1.1, b));
+  }
+  // 循环平滑：让倾角在 30m 左右渐变，避免入弯/落底时视角突然侧翻
+  for (let pass = 0; pass < 14; pass++) {
+    const copy = bank.slice();
+    for (let i = 0; i < N; i++) {
+      bank[i] = copy[(i - 1 + N) % N] * 0.25 + copy[i] * 0.5 + copy[(i + 1) % N] * 0.25;
+    }
+  }
+  // 翻滚元素内部不要 bank（由轨道几何提供翻滚）
+  for (let i = 0; i < N; i++) bank[i] *= (1 - twistWeight[i]);
+
+  // ---- 额外翻滚（inline twist），按 builder 距离插值 ----
+  const rollU = [], rollV = [];
+  for (let i = 0; i < pts.length; i++) { rollU.push(cum[i] / rawLen); rollV.push(B.rolls[i] * DEG); }
+  const rollAt = (u) => {
+    let lo = 0, hi = rollU.length - 1;
+    while (lo < hi - 1) { const m = (lo + hi) >> 1; if (rollU[m] <= u) lo = m; else hi = m; }
+    const t = (u - rollU[lo]) / Math.max(1e-6, rollU[hi] - rollU[lo]);
+    return rollV[lo] + (rollV[hi] - rollV[lo]) * Math.min(1, Math.max(0, t));
+  };
+
+  // ---- 平行传输构造帧（自动处理倒挂） ----
+  const frames = new Array(N);
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < N; i++) {
+    const T = tan[i];
+    up.addScaledVector(T, -up.dot(T));
+    if (up.lengthSq() < 1e-5) up.set(0, 1, 0).addScaledVector(T, -T.y);
+    up.normalize();
+    const Bv = new THREE.Vector3().crossVectors(T, up).normalize();
+    const roll = bank[i] + rollAt(i / N);
+    const q = new THREE.Quaternion().setFromAxisAngle(T, roll);
+    const U = up.clone().applyQuaternion(q);
+    const Bb = Bv.clone().applyQuaternion(q);
+    frames[i] = { p: pos[i], t: T.clone(), u: U, b: Bb };
+  }
+
+  // ---- 翻滚元素出口归平 ----
+  // 平行传输经过螺旋/回环后可能残留任意角度（实测可达 170°），
+  // 会让后续轨道整体歪斜。这里测量每个 twist 元素出口的残余翻滚，
+  // 用一条连续的补偿曲线把之后所有帧逐步归平。
+  const naturalUp = new THREE.Vector3(0, 1, 0);
+  function signedAngle(a, b, axis) {
+    const c = Math.max(-1, Math.min(1, a.dot(b)));
+    let ang = Math.acos(c);
+    const cr = new THREE.Vector3().crossVectors(a, b);
+    if (cr.dot(axis) < 0) ang = -ang;
+    return ang;
+  }
+  const corr = new Float32Array(N);
+  {
+    const sorted = twistRanges.slice().sort((a, b) => a.u0 - b.u0);
+    let cursor = 0, acc = 0;
+    for (const r of sorted) {
+      const i0 = Math.max(0, Math.floor(r.u0 * N));
+      const i1 = Math.min(N - 1, Math.round(r.u1 * N));
+      while (cursor < i0) corr[cursor++] = acc;
+      let target = acc;
+      const fe = frames[i1];
+      if (Math.abs(fe.t.y) <= 0.85) {           // 出口不再竖直，可定义水平参考
+        const upNat = naturalUp.clone().addScaledVector(fe.t, -fe.t.y).normalize();
+        const ue = fe.u.clone().applyAxisAngle(fe.t, acc);
+        const delta = signedAngle(ue, upNat, fe.t);
+        if (isFinite(delta)) target = acc - delta;
+      }
+      const span = Math.max(1, i1 - i0);
+      for (let i = i0; i <= i1 && cursor < N; i++) {
+        const t = (i - i0) / span;
+        const w = t * t * (3 - 2 * t);
+        corr[cursor++] = acc + (target - acc) * w;
+      }
+      acc = target;
+    }
+    while (cursor < N) corr[cursor++] = acc;
+
+    let maxCorr = 0;
+    for (let i = 0; i < N; i++) {
+      const c = corr[i];
+      if (Math.abs(c) > maxCorr) maxCorr = Math.abs(c);
+      if (Math.abs(c) < 1e-4) continue;
+      const q = new THREE.Quaternion().setFromAxisAngle(frames[i].t, c);
+      frames[i].u.applyQuaternion(q).normalize();
+      frames[i].b.applyQuaternion(q).normalize();
+    }
+    frames._maxCorr = maxCorr;
+  }
+
+  // ---- 闭环接缝：把累计扭转均摊到整圈，避免 u=0 处突变 ----
+  {
+    const f0 = frames[0], fN = frames[N - 1];
+    const delta = signedAngle(f0.u, fN.u, f0.t);
+    if (isFinite(delta) && Math.abs(delta) > 0.004) {
+      for (let i = 0; i < N; i++) {
+        const w = i / (N - 1);
+        const q = new THREE.Quaternion().setFromAxisAngle(frames[i].t, -delta * w);
+        frames[i].u.applyQuaternion(q).normalize();
+        frames[i].b.applyQuaternion(q).normalize();
+      }
+    }
+  }
+
+  /** 任意 u 处的插值帧（位置/切线/上/右） */
+  function frameAt(u) {
+    u = ((u % 1) + 1) % 1;
+    const f = u * N;
+    const i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f);
+    const a = frames[i], b = frames[j];
+    const p = a.p.clone().lerp(b.p, t);
+    const T = a.t.clone().lerp(b.t, t).normalize();
+    const U = a.u.clone().lerp(b.u, t).normalize();
+    const Bv = new THREE.Vector3().crossVectors(T, U).normalize();
+    const U2 = new THREE.Vector3().crossVectors(Bv, T).normalize();
+    return { p, t: T, u: U2, b: Bv };
+  }
+
+  // ---- 区域（提升/弹射/刹车/站台） ----
+  const regions = B.marks.map(m => ({
+    type: m.type,
+    u0: uOfBuildIdx(m.i0),
+    u1: uOfBuildIdx(m.i1),
+  }));
+  // 站台起点 → 开始位置
+  const station = B.marks.filter(m => m.type === 'station').pop();
+  const startU = station ? Math.min(0.99, uOfBuildIdx(station.i1)) : 0.001;
+
+  function regionAt(u) {
+    for (let i = 0; i < regions.length; i++) {
+      const r = regions[i];
+      if (u >= r.u0 && u <= r.u1) return r.type;
+    }
+    return null;
+  }
+
+  // ---- 网格 ----
+  const group = new THREE.Group();
+  const railMat = new THREE.MeshStandardMaterial({
+    color: def.colors.rail, metalness: 0.92, roughness: 0.26, envMapIntensity: 1.0,
+  });
+  const spineMat = new THREE.MeshStandardMaterial({
+    color: def.colors.track, metalness: 0.7, roughness: 0.38, envMapIntensity: 0.9,
+  });
+  const tieMat = new THREE.MeshStandardMaterial({
+    color: 0x5f656d, metalness: 0.55, roughness: 0.68,
+  });
+  const supportMat = new THREE.MeshStandardMaterial({
+    color: def.colors.support, metalness: 0.35, roughness: 0.62,
+  });
+
+  group.add(new THREE.Mesh(sweepTube(frames, 0.64, 0.16, 0.155, 6, railMat), railMat));
+  group.add(new THREE.Mesh(sweepTube(frames, -0.64, 0.16, 0.155, 6, railMat), railMat));
+  group.add(new THREE.Mesh(sweepTube(frames, 0, -0.46, 0.17, 5, spineMat), spineMat));
+
+  // 横向枕木（InstancedMesh）
+  const tieStep = 3;
+  const tieCount = Math.ceil(N / tieStep);
+  const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(1.86, 0.1, 0.34), tieMat, tieCount);
+  const mtx = new THREE.Matrix4();
+  const right = new THREE.Vector3();
+  let ti = 0;
+  for (let i = 0; i < N; i += tieStep) {
+    const f = frames[i];
+    right.crossVectors(f.u, f.t).normalize();
+    mtx.makeBasis(right, f.u, f.t);
+    mtx.setPosition(f.p.x + f.u.x * 0.1, f.p.y + f.u.y * 0.1, f.p.z + f.u.z * 0.1);
+    ties.setMatrixAt(ti++, mtx);
+  }
+  ties.instanceMatrix.needsUpdate = true;
+  ties.castShadow = true; ties.receiveShadow = true;
+  group.add(ties);
+
+  // ---------- 支撑立柱 + 横臂 ----------
+  // 立柱立在中线正下方时，跨越/交叠段的高柱会穿过下层轨道，第一人称会撞柱。
+  // 现在：立柱向两侧偏移 1.9~3.8m，用横臂连回脊梁，并在选点时直接对
+  // 眼位/车体包络做碰撞检测；用空间网格加速。
+  const pathN = Math.max(300, Math.round(length / 1.5));
+  const povPath = [];
+  for (let k = 0; k < pathN; k++) {
+    const f = frameAt(k / pathN);
+    povPath.push({
+      x: f.p.x + f.t.x * 1.45 + f.u.x * 1.66,
+      y: f.p.y + f.t.y * 1.45 + f.u.y * 1.66,
+      z: f.p.z + f.t.z * 1.45 + f.u.z * 1.66,
+    });
+    for (const bx of [-0.98, 0.98]) {
+      for (const dt of [-1.6, 0, 1.6]) {
+        povPath.push({
+          x: f.p.x + f.t.x * dt + f.b.x * bx + f.u.x * 0.9,
+          y: f.p.y + f.t.y * dt + f.b.y * bx + f.u.y * 0.9,
+          z: f.p.z + f.t.z * dt + f.b.z * bx + f.u.z * 0.9,
+        });
+      }
+    }
+  }
+  const gridOf = (pts, cell) => {
+    const g = new Map();
+    for (const p of pts) {
+      const key = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
+      let arr = g.get(key);
+      if (!arr) { arr = []; g.set(key, arr); }
+      arr.push(p);
+    }
+    return { g, cell };
+  };
+  const anyNear = (grid, x, z, r, test) => {
+    const { g, cell } = grid;
+    const x0 = Math.floor((x - r) / cell), x1 = Math.floor((x + r) / cell);
+    const z0 = Math.floor((z - r) / cell), z1 = Math.floor((z + r) / cell);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const arr = g.get(ix + ',' + iz);
+        if (!arr) continue;
+        for (const p of arr) if (test(p)) return true;
+      }
+    }
+    return false;
+  };
+  const povGrid = gridOf(povPath, 1.0);
+  const trackGrid = gridOf(frames.map((f, i) => ({ x: f.p.x, y: f.p.y, z: f.p.z, i })), 2.5);
+  const circDist = (a, b) => {
+    const d = Math.abs(a - b);
+    return Math.min(d, N - d);
+  };
+
+  const supStep = 13;
+  const supItems = [];
+  // 回环/螺旋段前后 25m 内不布置立柱：第一视角经过环时不会再有近景立柱
+  const supTwistMargin = Math.min(0.06, 25 / length);
+  const nearTwist = new Uint8Array(N);
+  for (const r of twistRanges) {
+    const a = Math.floor((r.u0 - supTwistMargin) * N);
+    const b = Math.ceil((r.u1 + supTwistMargin) * N);
+    for (let i = a; i <= b; i++) nearTwist[((i % N) + N) % N] = 1;
+  }
+  const canPlaceColumn = (cx, cz, top, excludeI) => {
+    // 1) 立柱不能穿过任何低于柱顶的轨道段（跳过自身邻近段）
+    if (anyNear(trackGrid, cx, cz, 2.5, (p) => {
+      if (circDist(p.i, excludeI) < 4) return false;
+      if (p.y > top + 0.4) return false;
+      const dx = p.x - cx, dz = p.z - cz;
+      return dx * dx + dz * dz < 2.5 * 2.5;
+    })) return false;
+    // 2) 立柱不能进入眼位/车体包络（0.55m 安全距）
+    if (anyNear(povGrid, cx, cz, 0.55, (p) => {
+      if (p.y > top + 0.3) return false;
+      const dx = p.x - cx, dz = p.z - cz;
+      return dx * dx + dz * dz < 0.3025;
+    })) return false;
+    return true;
+  };
+  const canPlaceArm = (f, idx) => {
+    // 3) 横臂不能扫到附近的同高轨道（跳过自身邻近段）
+    if (anyNear(trackGrid, f.p.x, f.p.z, 3.4, (p) => {
+      if (circDist(p.i, idx) < 14) return false;
+      if (Math.abs(p.y - f.p.y) > 1.6) return false;
+      const dx = p.x - f.p.x, dz = p.z - f.p.z;
+      return dx * dx + dz * dz < 3.4 * 3.4;
+    })) return false;
+    // 4) 横臂高度带内不能有眼位/车体
+    const armY = f.p.y - 0.55;
+    if (anyNear(povGrid, f.p.x, f.p.z, 2.3, (p) => {
+      if (Math.abs(p.y - armY) > 0.55) return false;
+      const dx = p.x - f.p.x, dz = p.z - f.p.z;
+      return dx * dx + dz * dz < 2.3 * 2.3;
+    })) return false;
+    return true;
+  };
+
+  const st0 = pts[0];   // 站台起点：附近不放支撑柱，避免穿过月台/雨棚
+  for (let i = 0; i < N; i += supStep) {
+    if (frames[i].p.y <= 3.0) continue;
+    if (Math.hypot(frames[i].p.x - st0.x, frames[i].p.z - st0.z) < 60) continue;
+    const side0 = frames[i].u.dot(frames[i].b) >= 0 ? -1 : 1;
+    let chosen = null;
+    for (const shift of [0, 5, -5, 9]) {
+      const ff = frames[(i + shift + N) % N];
+      if (ff.p.y <= 3.0) continue;
+      if (supItems.some((it) => Math.hypot(it.f.p.x - ff.p.x, it.f.p.z - ff.p.z) < 3)) continue;
+      // 环/螺旋附近立柱侧移加大到 6~8m，远离第一视角轨迹
+      const offs = nearTwist[(i + shift + N) % N] ? [6.0, 8.0] : [1.9, 2.8, 3.8];
+      for (const off of offs) {
+        for (const side of [side0, -side0]) {
+          const cx = ff.p.x + ff.b.x * side * off;
+          const cz = ff.p.z + ff.b.z * side * off;
+          const top = ff.p.y - 0.55;
+          if (canPlaceColumn(cx, cz, top, (i + shift + N) % N) && canPlaceArm(ff, (i + shift + N) % N)) {
+            chosen = { f: ff, cx, cz, top, off };
+            break;
+          }
+        }
+        if (chosen) break;
+      }
+      if (chosen) break;
+    }
+    if (chosen) supItems.push(chosen);
+  }
+
+  const supGeo = new THREE.CylinderGeometry(0.26, 0.34, 1, 6, 1, false);
+  supGeo.translate(0, 0.5, 0);
+  const supports = new THREE.InstancedMesh(supGeo, supportMat, Math.max(1, supItems.length));
+  supports.count = supItems.length;
+  const arms = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.16, 0.18), supportMat, Math.max(1, supItems.length));
+  arms.count = supItems.length;
+  const q = new THREE.Quaternion();
+  const sc = new THREE.Vector3();
+  const armUp = new THREE.Vector3(0, 1, 0);
+  const armDir = new THREE.Vector3();
+  const armMid = new THREE.Vector3();
+  const armZ = new THREE.Vector3();
+  supItems.forEach((it, k) => {
+    q.identity(); sc.set(1, it.top, 1);
+    mtx.compose(new THREE.Vector3(it.cx, 0, it.cz), q, sc);
+    supports.setMatrixAt(k, mtx);
+
+    armDir.set(it.f.p.x - it.cx, 0, it.f.p.z - it.cz);
+    const len = Math.max(0.2, armDir.length());
+    armDir.normalize();
+    armZ.crossVectors(armDir, armUp).normalize();
+    mtx.makeBasis(armDir, armUp, armZ);
+    mtx.scale(new THREE.Vector3(len, 1, 1));
+    armMid.set((it.f.p.x + it.cx) / 2, it.top, (it.f.p.z + it.cz) / 2);
+    mtx.setPosition(armMid);
+    arms.setMatrixAt(k, mtx);
+  });
+  supports.instanceMatrix.needsUpdate = true;
+  arms.instanceMatrix.needsUpdate = true;
+  supports.castShadow = true; supports.receiveShadow = true;
+  arms.castShadow = true;
+  group.add(supports);
+  group.add(arms);
+
+  // 夜晚轨道灯点
+  const lightPts = [];
+  for (let i = 0; i < N; i += 22) {
+    const f = frames[i];
+    lightPts.push(new THREE.Vector3(
+      f.p.x + f.b.x * 0.9 + f.u.x * 0.7,
+      f.p.y + f.b.y * 0.9 + f.u.y * 0.7,
+      f.p.z + f.b.z * 0.9 + f.u.z * 0.7));
+  }
+
+  group.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+  const bbox = new THREE.Box3();
+  for (let i = 0; i < N; i += 10) bbox.expandByPoint(frames[i].p);
+  const center = bbox.getCenter(new THREE.Vector3());
+
+  return {
+    group, curve, length, frames, N, frameAt, regions, startU, regionAt,
+    railMats: [railMat], spineMat, tieMat, supportMat, lightPts, center,
+    debug: { bank, rollAt, pts, close: B.lastClose, supports: supItems.map((it) => ({ x: it.cx, z: it.cz, top: it.top })) },
+  };
+}
+
+/** 沿帧扫掠出管状几何（轨道/脊柱） */
+function sweepTube(frames, lateral, vertical, radius, sides, material) {
+  const N = frames.length;
+  const verts = new Float32Array(N * sides * 3);
+  const idx = [];
+  for (let i = 0; i < N; i++) {
+    const f = frames[i];
+    const cx = f.p.x + f.b.x * lateral + f.u.x * vertical;
+    const cy = f.p.y + f.b.y * lateral + f.u.y * vertical;
+    const cz = f.p.z + f.b.z * lateral + f.u.z * vertical;
+    for (let s = 0; s < sides; s++) {
+      const a = (s / sides) * Math.PI * 2;
+      const ox = Math.cos(a) * radius, oy = Math.sin(a) * radius;
+      const o = (i * sides + s) * 3;
+      verts[o]     = cx + f.b.x * ox + f.u.x * oy;
+      verts[o + 1] = cy + f.b.y * ox + f.u.y * oy;
+      verts[o + 2] = cz + f.b.z * ox + f.u.z * oy;
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    const i2 = (i + 1) % N;
+    for (let s = 0; s < sides; s++) {
+      const s2 = (s + 1) % sides;
+      const a = i * sides + s, b = i * sides + s2;
+      const c = i2 * sides + s2, d = i2 * sides + s;
+      idx.push(a, b, c, a, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/* ---- 列车模型（低多边形，前进方向为 +Z） ---- */
+function buildTrain(def) {
+  const group = new THREE.Group();
+  const carCount = 6;
+  const carLen = 3.45, gap = 0.22;
+  const bodyMat = new THREE.MeshStandardMaterial({ color: def.colors.car, metalness: 0.55, roughness: 0.34 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c22, metalness: 0.55, roughness: 0.45 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x23272e, metalness: 0.2, roughness: 0.85 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd6a071, roughness: 0.82 });
+  const shirtMats = [0x38bdf8, 0xf472b6, 0xfacc15, 0x4ade80, 0xc084fc, 0xfb923c]
+    .map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
+  const accMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(def.colors.car).lerp(new THREE.Color(0xffffff), 0.55), roughness: 0.4, metalness: 0.4,
+  });
+
+  const cars = [];
+  for (let i = 0; i < carCount; i++) {
+    const car = new THREE.Group();
+
+    // 底盘
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.26, carLen * 0.92), darkMat);
+    chassis.position.y = -0.22;
+    chassis.castShadow = true;
+    car.add(chassis);
+
+    // 车身底板
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.24, carLen), bodyMat);
+    floor.position.y = 0.08;
+    floor.castShadow = true; floor.receiveShadow = true;
+    car.add(floor);
+
+    // 两侧护栏
+    for (let sgn = -1; sgn <= 1; sgn += 2) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.4, carLen * 0.94), bodyMat);
+      rail.position.set(sgn * 0.92, 0.36, 0);
+      rail.castShadow = true;
+      car.add(rail);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, carLen * 0.9), accMat);
+      stripe.position.set(sgn * 0.93, 0.52, 0);
+      car.add(stripe);
+    }
+
+    // 车头罩（仅第一节更明显）
+    const cowl = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.46, i === 0 ? 0.9 : 0.45), bodyMat);
+    cowl.position.set(0, 0.28, carLen / 2 + (i === 0 ? 0.4 : 0.18));
+    cowl.castShadow = true;
+    car.add(cowl);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.26, 0.5), accMat);
+    nose.position.set(0, 0.16, carLen / 2 + (i === 0 ? 0.95 : 0.5));
+    nose.castShadow = true;
+    car.add(nose);
+
+    // 两排座椅 + 乘客
+    for (let row = 0; row < 2; row++) {
+      const z = row === 0 ? 0.62 : -0.62;
+      for (let col = -1; col <= 1; col += 2) {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.6), seatMat);
+        seat.position.set(col * 0.44, 0.4, z);
+        car.add(seat);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.16), seatMat);
+        back.position.set(col * 0.44, 0.66, z - 0.3);
+        back.castShadow = true;
+        car.add(back);
+
+        const occupied = !(i === 0 && row === 0) && Math.random() > 0.12;
+        if (occupied) {
+          const shirt = shirtMats[(Math.random() * shirtMats.length) | 0];
+          const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.28, 3, 6), shirt);
+          torso.position.set(col * 0.44, 0.88, z - 0.04);
+          torso.castShadow = true;
+          car.add(torso);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), skinMat);
+          head.position.set(col * 0.44, 1.16, z - 0.02);
+          car.add(head);
+        }
+      }
+      // 压肩/安全杆
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.07, 0.1), darkMat);
+      bar.position.set(0, 0.82, z + 0.22);
+      car.add(bar);
+    }
+
+    // 车头灯（仅首车）
+    if (i === 0) {
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0xcfc8b8, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.35,
+      });
+      for (const hx of [-0.48, 0.48]) {
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), headMat);
+        lamp.position.set(hx, 0.38, carLen / 2 + 1.08);
+        car.add(lamp);
+      }
+      const headLight = new THREE.PointLight(0xffd9a0, 0, 70, 1.1);
+      headLight.position.set(0, 0.9, carLen / 2 + 0.8);
+      car.add(headLight);
+      car.userData.headLight = headLight;
+      car.userData.headMat = headMat;
+    }
+
+    // 轮组
+    for (let wz = -1; wz <= 1; wz += 2) {
+      for (let wx = -1; wx <= 1; wx += 2) {
+        const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.5), darkMat);
+        wheel.position.set(wx * 0.6, -0.34, wz * 1.05);
+        car.add(wheel);
+      }
+    }
+
+    car.userData.index = i;
+    group.add(car);
+    cars.push(car);
+  }
+  group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return {
+    group, cars, carLen, gap, spacing: carLen + gap,
+    headLight: cars[0].userData.headLight,
+    headMat: cars[0].userData.headMat,
+  };
+}
+/* ==========================================================================
+   4. 乐园环境
+   ========================================================================== */
+const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+                 Math.min(innerWidth, innerHeight) < 700;
+
+/** 灰度噪声贴图：配合材质 color 产生地表斑驳质感 */
+function makeGroundTexture() {
+  const size = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#d4d4d4';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 4200; i++) {
+    const v = (150 + Math.random() * 105) | 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${(0.06 + Math.random() * 0.16).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * size, Math.random() * size, 1 + Math.random() * 9, 0, 7);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(150, 150);
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 云朵贴图（多个柔和径向渐变叠加） */
+function makeCloudTexture() {
+  const s = 160;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const ctx = cv.getContext('2d');
+  for (let i = 0; i < 16; i++) {
+    const x = 44 + Math.random() * 72;
+    const y = 58 + Math.random() * 46;
+    const r = 16 + Math.random() * 30;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,.5)');
+    g.addColorStop(0.55, 'rgba(255,255,255,.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** 雪点贴图 */
+function makeSnowTexture() {
+  const s = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.35, 'rgba(255,255,255,.85)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(cv);
+}
+
+function makeTree(kind) {
+  switch (kind) {
+    case 'pine':   return { trunkH: 3.2, trunkR: 0.22, fol: new THREE.ConeGeometry(1, 2.7, 7),     folY: 1.35, folScale: [2.0, 2.2, 2.0] };
+    case 'cypress':return { trunkH: 2.4, trunkR: 0.18, fol: new THREE.ConeGeometry(0.55, 2.2, 6),  folY: 1.5,  folScale: [1.5, 2.3, 1.5] };
+    case 'palm':   return { trunkH: 5.6, trunkR: 0.2,  fol: new THREE.ConeGeometry(1, 0.5, 8),      folY: 1.0,  folScale: [2.6, 1.5, 2.6] };
+    default:       return { trunkH: 2.6, trunkR: 0.26, fol: new THREE.IcosahedronGeometry(1, 0),    folY: 1.2,  folScale: [2.2, 1.9, 2.2] };
+  }
+}
+
+/** 构建主题环境：地面 / 树木 / 建筑 / 地标 / 山 / 水 / 灯 / 云 / 星空 */
+function buildWorld(def, scene, track) {
+  const T = THEMES[def.theme] || THEMES.plains;
+  const center = track.center.clone();
+  const world = { theme: T, center, lamps: [], tracks: [] };
+
+  // ---------- 天空穹顶 ----------
+  const skyGeo = new THREE.SphereGeometry(2400, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      topColor:    { value: new THREE.Color(0x1f6fbf) },
+      bottomColor: { value: new THREE.Color(0xd9eeff) },
+      sunDir:      { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },
+      sunColor:    { value: new THREE.Color(0xfff3dd) },
+      glow:        { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec3 vWorld;
+      void main(){
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform vec3 topColor, bottomColor, sunColor, sunDir;
+      uniform float glow;
+      varying vec3 vWorld;
+      void main(){
+        vec3 dir = normalize(vWorld - cameraPosition);
+        float h = clamp(dir.y, -0.15, 1.0);
+        float t = pow(max(h, 0.0), 0.55);
+        vec3 col = mix(bottomColor, topColor, t);
+        // 地平线暖光
+        col += sunColor * pow(max(0.0, 1.0 - abs(h) * 3.6), 4.0) * 0.16 * glow;
+        // 太阳光晕
+        float sd = max(dot(dir, normalize(sunDir)), 0.0);
+        col += sunColor * (pow(sd, 900.0) * 3.0 + pow(sd, 22.0) * 0.16) * glow;
+        // 轻微抖动，避免色带
+        col += (fract(sin(dot(dir.xy, vec2(12.9898,78.233))) * 43758.5453) - 0.5) / 255.0;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.frustumCulled = false;
+  scene.add(sky);
+  world.sky = sky;
+  world.skyMat = skyMat;
+
+  // ---------- 星空 ----------
+  const starPos = [];
+  for (let i = 0; i < 1600; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(Math.random() * 0.95);   // 上半球
+    const r = 1900;
+    starPos.push(Math.cos(theta) * Math.sin(phi) * r, Math.cos(phi) * r, Math.sin(theta) * Math.sin(phi) * r);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xdfeaff, size: 1.9, sizeAttenuation: false,
+    transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.frustumCulled = false;
+  scene.add(stars);
+  world.starMat = starMat;
+
+  // ---------- 地面 ----------
+  const groundTex = makeGroundTexture();
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: T.ground, roughness: 0.96, metalness: 0.0, map: groundTex,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000, 1, 1), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(center.x, 0, center.z);
+  ground.receiveShadow = true;
+  scene.add(ground);
+  world.groundMat = groundMat;
+  world.groundBase = new THREE.Color(T.ground);
+  world.ground2 = new THREE.Color(T.ground2);
+
+  // 地面色块（草坡/沙丘），增加层次
+  const patchMat = new THREE.MeshStandardMaterial({ color: T.ground2, roughness: 0.98, transparent: true, opacity: 0.28, map: groundTex, depthWrite: false });
+  for (let i = 0; i < 9; i++) {
+    const a = Math.random() * Math.PI * 2, d = 140 + Math.random() * 420;
+    const m = new THREE.Mesh(new THREE.CircleGeometry(50 + Math.random() * 90, 24), patchMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(center.x + Math.cos(a) * d, 0.05, center.z + Math.sin(a) * d);
+    m.receiveShadow = true;
+    scene.add(m);
+  }
+  world.patchMat = patchMat;
+
+  // 采样轨道点用于避让
+  const samples = [];
+  for (let i = 0; i < track.frames.length; i += 7) {
+    const p = track.frames[i].p;
+    samples.push(p.x, p.z);
+  }
+  function clearOfTrack(x, z, minD) {
+    const d2 = minD * minD;
+    for (let i = 0; i < samples.length; i += 2) {
+      const dx = x - samples[i], dz = z - samples[i + 1];
+      if (dx * dx + dz * dz < d2) return false;
+    }
+    return true;
+  }
+
+  // 水面：放在远离轨道的空地上，并做成不规则边界
+  if (T.water) {
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x2a5c78, metalness: 0.4, roughness: 0.07, transparent: true, opacity: 0.9,
+      envMapIntensity: 1.5,
+    });
+    let wx = 0, wz = 0, found = false;
+    for (let tries = 0; tries < 60; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 170 + Math.random() * 200;
+      wx = center.x + Math.cos(a) * d;
+      wz = center.z + Math.sin(a) * d;
+      if (clearOfTrack(wx, wz, 150)) { found = true; break; }
+    }
+    if (found) {
+      // 用几个重叠圆拼出不规则湖岸
+      const lake = new THREE.Group();
+      for (let i = 0; i < 5; i++) {
+        const r = 70 + Math.random() * 45;
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 40), waterMat);
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.set((Math.random() - 0.5) * 90, 0.3 + i * 0.002, (Math.random() - 0.5) * 70);
+        lake.add(disc);
+      }
+      lake.position.set(wx, 0, wz);
+      scene.add(lake);
+      world.waterMat = waterMat;
+    }
+  }
+
+  // ---------- 树木（InstancedMesh） ----------
+  const treeCfg = T.trees;
+  const kind = makeTree(treeCfg.type);
+  const trunkGeo = new THREE.CylinderGeometry(kind.trunkR, kind.trunkR * 1.35, 1, 5);
+  trunkGeo.translate(0, 0.5, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b4432, roughness: 0.95 });
+  const folMat = new THREE.MeshStandardMaterial({ color: treeCfg.color, roughness: 0.9, metalness: 0.0 });
+  world.foliageBase = new THREE.Color(treeCfg.color);
+
+  const maxN = 700;   // 实例上限，实际按主题数量
+  const wanted = Math.min(Math.round(treeCfg.n * 1.9), maxN);
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, wanted);
+  const fols = new THREE.InstancedMesh(kind.fol, folMat, wanted);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  let placed = 0, guard = 0;
+  while (placed < wanted && guard < wanted * 26) {
+    guard++;
+    let x, z;
+    if (Math.random() < 0.68) {
+      // 沿轨道两侧成片种植，形成乐园绿化带
+      const fr = track.frames[(Math.random() * track.frames.length) | 0];
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const d = 11 + Math.pow(Math.random(), 0.8) * 52;
+      x = fr.p.x + fr.b.x * side * d;
+      z = fr.p.z + fr.b.z * side * d;
+      if (!clearOfTrack(x, z, 8)) continue;
+    } else {
+      const a = Math.random() * Math.PI * 2;
+      const d = 60 + Math.pow(Math.random(), 0.7) * 320;
+      x = center.x + Math.cos(a) * d;
+      z = center.z + Math.sin(a) * d;
+      if (!clearOfTrack(x, z, 11)) continue;
+    }
+    const s = 0.8 + Math.random() * 0.95;
+    const rot = Math.random() * Math.PI * 2;
+    dummy.position.set(x, 0, z);
+    dummy.rotation.set(0, rot, 0);
+    // 树干几何是“单位高度、底面在 y=0”的圆柱，必须按 trunkH 纵向拉伸，
+    // 否则树干只有约 1m，而树冠挂在 trunkH*s 高度上 → 树冠悬空。
+    dummy.scale.set(s, kind.trunkH * s, s);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(placed, dummy.matrix);
+
+    dummy.position.set(x, kind.trunkH * s, z);
+    dummy.scale.set(s * kind.folScale[0], s * kind.folScale[1], s * kind.folScale[2]);
+    dummy.rotation.set((Math.random() - 0.5) * 0.12, rot, (Math.random() - 0.5) * 0.12);
+    dummy.updateMatrix();
+    fols.setMatrixAt(placed, dummy.matrix);
+
+    const v = 0.78 + Math.random() * 0.45;
+    col.setRGB(v, v, v);
+    fols.setColorAt(placed, col);
+    placed++;
+  }
+  trunks.count = placed; fols.count = placed;
+  trunks.instanceMatrix.needsUpdate = true; fols.instanceMatrix.needsUpdate = true;
+  if (fols.instanceColor) fols.instanceColor.needsUpdate = true;
+  trunks.castShadow = true; trunks.receiveShadow = true;
+  fols.castShadow = true; fols.receiveShadow = true;
+  scene.add(trunks); scene.add(fols);
+  world.folMat = folMat;
+
+  // ---------- 建筑 ----------
+  const wallMat = new THREE.MeshStandardMaterial({ color: T.wall, roughness: 0.85, metalness: 0.02,
+    emissive: 0xffc98a, emissiveIntensity: 0 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: T.roof, roughness: 0.8, metalness: 0.05 });
+  const bldGroup = new THREE.Group();
+  for (let i = 0; i < T.buildings; i++) {
+    let x, z, ok = false, tries = 0;
+    while (!ok && tries++ < 40) {
+      const a = Math.random() * Math.PI * 2, d = 70 + Math.random() * 190;
+      x = center.x + Math.cos(a) * d; z = center.z + Math.sin(a) * d;
+      ok = clearOfTrack(x, z, 16);
+    }
+    if (!ok) continue;
+    const w = 8 + Math.random() * 16, h = 4 + Math.random() * 9, dd = 8 + Math.random() * 16;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), wallMat);
+    b.position.set(x, h / 2, z);
+    b.rotation.y = Math.random() * Math.PI;
+    b.castShadow = true; b.receiveShadow = true;
+    bldGroup.add(b);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, dd) * 0.78, h * 0.55, 4), roofMat);
+    roof.position.set(x, h + h * 0.275, z);
+    roof.rotation.y = b.rotation.y + Math.PI / 4;
+    roof.castShadow = true;
+    bldGroup.add(roof);
+  }
+  scene.add(bldGroup);
+  world.wallMat = wallMat;
+  world.roofMat = roofMat;
+
+  // ---------- 地标 ----------
+  const landmark = makeLandmark(T.landmark, T);
+  if (landmark) {
+    const a = Math.random() * Math.PI * 2;
+    landmark.position.set(center.x + Math.cos(a) * 250, 0, center.z + Math.sin(a) * 250);
+    landmark.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(landmark);
+    world.landmark = landmark;
+  }
+
+  // ---------- 远山 ----------
+  if (T.mountains !== 'none') {
+    const mColor = new THREE.Color(T.mountainsColor);
+    const count = T.mountains === 'alpine' ? 28 : T.mountains === 'rock' ? 20 : 14;
+    let placedMountains = 0, mTries = 0;
+    while (placedMountains < count && mTries++ < count * 24) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 780 + Math.random() * 620;
+      const h = (T.mountains === 'alpine' ? 150 : 80) + Math.random() * (T.mountains === 'alpine' ? 180 : 120);
+      const r = 150 + Math.random() * 220;
+      const mx = center.x + Math.cos(a) * d;
+      const mz = center.z + Math.sin(a) * d;
+      // 山脚不能压到轨道
+      if (!clearOfTrack(mx, mz, r + 130)) continue;
+      placedMountains++;
+      const mm = new THREE.MeshStandardMaterial({ color: mColor.clone().multiplyScalar(0.75 + Math.random() * 0.4), roughness: 1, flatShading: true });
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6 + (Math.random() * 3 | 0)), mm);
+      m.position.set(mx, h / 2 - 6, mz);
+      m.rotation.y = Math.random() * Math.PI;
+      scene.add(m);
+      if (T.mountains === 'alpine' && h > 210) {
+        const snowMat = new THREE.MeshStandardMaterial({ color: 0xeef4f8, roughness: 0.9, flatShading: true });
+        const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.34, h * 0.3, 6), snowMat);
+        s.position.set(m.position.x, h * 0.74, m.position.z);
+        s.rotation.y = m.rotation.y;
+        scene.add(s);
+      }
+    }
+  }
+
+  // ---------- 乐园路灯 ----------
+  const lampCount = 30;
+  const poleGeo = new THREE.CylinderGeometry(0.09, 0.13, 1, 5);
+  poleGeo.translate(0, 0.5, 0);
+  const bulbGeo = new THREE.SphereGeometry(0.3, 8, 6);
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c333b, metalness: 0.6, roughness: 0.5 });
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0c4, emissive: 0xffcf8a, emissiveIntensity: 0, roughness: 0.35 });
+  const poles = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
+  const bulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, lampCount);
+  for (let i = 0; i < lampCount; i++) {
+    const a = (i / lampCount) * Math.PI * 2;
+    const d = 55 + (i % 3) * 42;
+    const x = center.x + Math.cos(a) * d, z = center.z + Math.sin(a) * d;
+    dummy.position.set(x, 0, z); dummy.scale.set(1, 5.2, 1); dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix(); poles.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(x, 5.2, z); dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix(); bulbs.setMatrixAt(i, dummy.matrix);
+  }
+  poles.instanceMatrix.needsUpdate = true; bulbs.instanceMatrix.needsUpdate = true;
+  poles.castShadow = true;
+  scene.add(poles); scene.add(bulbs);
+  world.bulbMat = bulbMat;
+
+  // ---------- 轨道夜灯 ----------
+  if (track.lightPts.length) {
+    const tlGeo = new THREE.SphereGeometry(0.1, 6, 5);
+    const tlMat = new THREE.MeshStandardMaterial({ color: T.accent, emissive: T.accent, emissiveIntensity: 0, metalness: 0.2, roughness: 0.4 });
+    const tl = new THREE.InstancedMesh(tlGeo, tlMat, track.lightPts.length);
+    track.lightPts.forEach((p, i) => {
+      dummy.position.copy(p); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix(); tl.setMatrixAt(i, dummy.matrix);
+    });
+    tl.instanceMatrix.needsUpdate = true;
+    scene.add(tl);
+    world.trackLightMat = tlMat;
+  }
+
+  // ---------- 云层（柔和点精灵） ----------
+  const cloudCount = isMobile ? 54 : 96;
+  const cloudPos = new Float32Array(cloudCount * 3);
+  for (let i = 0; i < cloudCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 120 + Math.pow(Math.random(), 0.7) * 980;
+    cloudPos[i * 3] = Math.cos(a) * d;
+    cloudPos[i * 3 + 1] = 130 + Math.random() * 110;
+    cloudPos[i * 3 + 2] = Math.sin(a) * d;
+  }
+  const cloudGeo = new THREE.BufferGeometry();
+  cloudGeo.setAttribute('position', new THREE.BufferAttribute(cloudPos, 3));
+  const cloudMat = new THREE.PointsMaterial({
+    size: 150, map: makeCloudTexture(), color: 0xffffff,
+    transparent: true, opacity: 0.35, depthWrite: false,
+    sizeAttenuation: true, fog: false,
+  });
+  const clouds = new THREE.Points(cloudGeo, cloudMat);
+  clouds.position.copy(center);
+  clouds.frustumCulled = false;
+  scene.add(clouds);
+  world.cloudMat = cloudMat;
+  world.clouds = clouds;
+
+  // ---------- 站点月台（与轨道同高，含支腿、雨棚与立柱） ----------
+  const f0 = track.frames[0];
+  const sy = f0.p.y;
+  const stGroup = new THREE.Group();
+  const platformMat = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.9 });
+  const roofMat2 = new THREE.MeshStandardMaterial({ color: def.colors.track, metalness: 0.4, roughness: 0.6 });
+
+  // 站台：位于轨道右侧，台面略低于轨面
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(46, 0.35, 3.2), platformMat);
+  plat.position.copy(f0.p).addScaledVector(f0.t, 23).addScaledVector(f0.b, 3.0);
+  plat.position.y = sy - 0.95;
+  plat.receiveShadow = true; plat.castShadow = true;
+  stGroup.add(plat);
+
+  // 站台支腿
+  for (const along of [4, 22, 42]) {
+    const h = Math.max(1, sy - 1.1);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, h, 6), poleMat);
+    leg.position.copy(f0.p).addScaledVector(f0.t, along).addScaledVector(f0.b, 3.0);
+    leg.position.y = h / 2;
+    leg.castShadow = true;
+    stGroup.add(leg);
+  }
+
+  // 雨棚
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(50, 0.3, 8.6), roofMat2);
+  roof.position.copy(f0.p).addScaledVector(f0.t, 23).addScaledVector(f0.b, 1.8);
+  roof.position.y = sy + 4.6;
+  roof.castShadow = true;
+  stGroup.add(roof);
+
+  // 雨棚立柱：距轨道中心 2.2m / 3.8m，不侵入列车与 POV
+  for (const along of [4, 42]) {
+    for (const lat of [-2.2, 5.6]) {
+      const h = sy + 4.6;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, h, 6), poleMat);
+      post.position.copy(f0.p).addScaledVector(f0.t, along).addScaledVector(f0.b, lat);
+      post.position.y = h / 2;
+      post.castShadow = true;
+      stGroup.add(post);
+    }
+  }
+  scene.add(stGroup);
+
+  return world;
+}
+
+/** 简单低模地标 */
+function makeLandmark(type, T) {
+  const g = new THREE.Group();
+  const wall = new THREE.MeshStandardMaterial({ color: T.wall, roughness: 0.85 });
+  const roof = new THREE.MeshStandardMaterial({ color: T.roof, roughness: 0.75 });
+  const accent = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 0.5, metalness: 0.3 });
+  const add = (geo, mat, x, y, z, ry = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.y = ry;
+    m.castShadow = true; m.receiveShadow = true;
+    g.add(m); return m;
+  };
+  switch (type) {
+    case 'castle': {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        add(new THREE.CylinderGeometry(3.4, 4, 22, 8), wall, Math.cos(a) * 14, 11, Math.sin(a) * 14);
+        add(new THREE.ConeGeometry(4.4, 7, 8), roof, Math.cos(a) * 14, 25.5, Math.sin(a) * 14);
+      }
+      add(new THREE.BoxGeometry(20, 16, 20), wall, 0, 8, 0);
+      add(new THREE.BoxGeometry(22, 9, 22), wall, 0, 20, 0);
+      break;
+    }
+    case 'tower': {
+      add(new THREE.CylinderGeometry(3, 5, 46, 8), wall, 0, 23, 0);
+      add(new THREE.CylinderGeometry(6, 6, 2, 8), accent, 0, 47, 0);
+      add(new THREE.ConeGeometry(3.5, 10, 8), roof, 0, 53, 0);
+      break;
+    }
+    case 'pagoda': {
+      for (let i = 0; i < 4; i++) {
+        const w = 16 - i * 3;
+        add(new THREE.BoxGeometry(w, 6, w), wall, 0, 3 + i * 8, 0);
+        add(new THREE.ConeGeometry(w * 0.95, 4, 4), roof, 0, 8 + i * 8, 0, Math.PI / 4);
+      }
+      break;
+    }
+    case 'lighthouse': {
+      add(new THREE.CylinderGeometry(2.2, 3.6, 30, 10), wall, 0, 15, 0);
+      add(new THREE.CylinderGeometry(3.2, 3.2, 2, 10), roof, 0, 30, 0);
+      add(new THREE.CylinderGeometry(2.2, 2.2, 4, 10), new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd166, emissiveIntensity: 0.6 }), 0, 33, 0);
+      add(new THREE.ConeGeometry(3, 4, 10), roof, 0, 37, 0);
+      break;
+    }
+    case 'windmill': {
+      add(new THREE.CylinderGeometry(2.4, 4.5, 18, 8), wall, 0, 9, 0);
+      add(new THREE.ConeGeometry(4.2, 5, 8), roof, 0, 20.5, 0);
+      const hub = add(new THREE.CylinderGeometry(1.2, 1.2, 1.2, 8), roof, 0, 18, 3.4);
+      hub.rotation.x = Math.PI / 2;
+      for (let i = 0; i < 4; i++) {
+        const blade = add(new THREE.BoxGeometry(1.2, 12, 0.35), roof, 0, 18, 3.6);
+        blade.rotation.z = i * Math.PI / 2;
+      }
+      break;
+    }
+    case 'temple': {
+      for (let i = 0; i < 3; i++) {
+        const w = 24 - i * 6;
+        add(new THREE.BoxGeometry(w, 3.2, w), wall, 0, 1.6 + i * 3.2, 0);
+      }
+      add(new THREE.ConeGeometry(9, 7, 4), accent, 0, 13.1, 0, Math.PI / 4);   // 底面 9.6m 与台阶相接
+      break;
+    }
+    case 'dome': {
+      add(new THREE.CylinderGeometry(13, 13, 8, 24), wall, 0, 4, 0);
+      const d = add(new THREE.SphereGeometry(13, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), accent, 0, 8, 0);
+      d.scale.set(1, 0.8, 1);
+      break;
+    }
+    case 'arch': {
+      add(new THREE.TorusGeometry(14, 2.8, 8, 20, Math.PI), wall, 0, 0, 0);
+      break;
+    }
+    case 'colosseum': {
+      const c = add(new THREE.CylinderGeometry(18, 19, 18, 24, 1, true), wall, 0, 9, 0);
+      c.material = new THREE.MeshStandardMaterial({ color: T.wall, roughness: 0.9, side: THREE.DoubleSide });
+      add(new THREE.CylinderGeometry(18.6, 19.6, 2, 24), roof, 0, 18, 0);
+      break;
+    }
+    case 'gate': {
+      add(new THREE.BoxGeometry(5, 18, 5), wall, -9, 9, 0);
+      add(new THREE.BoxGeometry(5, 18, 5), wall, 9, 9, 0);
+      add(new THREE.BoxGeometry(24, 4, 6), accent, 0, 19, 0);
+      break;
+    }
+    case 'cabin': {
+      add(new THREE.BoxGeometry(10, 6, 8), wall, 0, 3, 0);
+      add(new THREE.ConeGeometry(8, 4, 4), roof, 0, 8, 0, Math.PI / 4);
+      break;
+    }
+    default:
+      return null;
+  }
+  return g;
+}
+
+/* ==========================================================================
+   5. 天气系统
+   ========================================================================== */
+class WeatherSystem {
+  constructor(session, key) {
+    this.session = session;
+    this.scene = session.scene;
+    this.renderer = session.renderer;
+    this.world = session.world;
+    this.track = session.track;
+    this.center = session.world.center;
+
+    // ---- 灯光 ----
+    this.hemi = new THREE.HemisphereLight(0xbfe2ff, 0x4a5a3a, 0.7);
+    this.scene.add(this.hemi);
+
+    this.sun = new THREE.DirectionalLight(0xfff3dd, 3.0);
+    this.sun.castShadow = true;
+    const mapSize = isMobile ? 1024 : 2048;
+    this.sun.shadow.mapSize.set(mapSize, mapSize);
+    const R = 340;
+    this.sun.shadow.camera.left = -R; this.sun.shadow.camera.right = R;
+    this.sun.shadow.camera.top = R;   this.sun.shadow.camera.bottom = -R;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 2200;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.5;
+    this.sun.target.position.copy(this.center);
+    this.scene.add(this.sun);
+    this.scene.add(this.sun.target);
+
+    this.scene.fog = new THREE.FogExp2(0xbcd9ea, 0.0016);
+
+    // ---- 粒子 ----
+    this.particles = new Particles(this.scene);
+
+    // ---- 环境反射 ----
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.pmrem.compileEquirectangularShader();
+    this.envScene = new THREE.Scene();
+    this.envMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        topColor: { value: new THREE.Color() },
+        bottomColor: { value: new THREE.Color() },
+        sunDir: { value: new THREE.Vector3(0, 1, 0) },
+        sunColor: { value: new THREE.Color() },
+        glow: { value: 1 },
+      },
+      vertexShader: `varying vec3 vWorld; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `
+        uniform vec3 topColor, bottomColor, sunColor, sunDir; uniform float glow; varying vec3 vWorld;
+        void main(){
+          vec3 dir = normalize(vWorld);
+          vec3 col = mix(bottomColor, topColor, pow(clamp(dir.y,0.0,1.0), 0.55));
+          float sd = max(dot(dir, normalize(sunDir)), 0.0);
+          col += sunColor * pow(sd, 24.0) * 0.5 * glow;
+          if (dir.y < 0.0) col = mix(col, bottomColor * 0.55, clamp(-dir.y * 2.5, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(12, 24, 16), this.envMat));
+    this.envRT = null;
+
+    this.current = null;
+    this.target = null;
+    this.setWeather(key, true);
+  }
+
+  _snapshot(cfg) {
+    const c = {};
+    for (const k in cfg) {
+      const v = cfg[k];
+      if (v instanceof THREE.Color) c[k] = v.clone();
+      else if (Array.isArray(v)) c[k] = v.slice();
+      else c[k] = v;
+    }
+    return c;
+  }
+  _config(key) {
+    const raw = WEATHER[key] || WEATHER.sunny;
+    return {
+      label: raw.label,
+      sunInt: raw.sunInt,
+      hemiInt: raw.hemiInt,
+      sunColor: new THREE.Color(raw.sunColor),
+      hemiSky: new THREE.Color(raw.hemiSky),
+      hemiGround: new THREE.Color(raw.hemiGround),
+      fogColor: new THREE.Color(raw.fogColor),
+      fogDensity: raw.fogDensity,
+      skyTop: new THREE.Color(raw.skyTop),
+      skyBottom: new THREE.Color(raw.skyBottom),
+      sunDir: raw.sunDir.slice(),
+      glow: raw.glow,
+      clouds: raw.clouds,
+      rain: raw.rain,
+      snow: raw.snow,
+      wet: raw.wet,
+      snowCover: raw.snowCover,
+      lights: raw.lights,
+      stars: raw.stars,
+      exposure: raw.exposure,
+    };
+  }
+
+  setWeather(key, instant = false) {
+    this.target = this._config(key);
+    this.key = key;
+    if (instant || !this.current) {
+      this.current = this._snapshot(this.target);
+      this._apply(1);
+      this._updateEnvMap();
+    } else {
+      this._updateEnvMap();
+    }
+  }
+
+  /** 让阳光/阴影范围跟随列车，保证附近有阴影 */
+  follow(pos) {
+    if (!this.current) return;
+    const d = this.current.sunDir;
+    const dir = this._tmpDir || (this._tmpDir = new THREE.Vector3());
+    dir.set(d[0], d[1], d[2]).normalize();
+    this.sun.position.copy(pos).addScaledVector(dir, 800);
+    this.sun.target.position.copy(pos);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  /** 每帧平滑插值 */
+  update(dt) {
+    if (!this.current) return;
+    const k = 1 - Math.exp(-dt * 2.8);
+    const c = this.current, t = this.target;
+    for (const key in t) {
+      if (c[key] instanceof THREE.Color) c[key].lerp(t[key], k);
+      else if (Array.isArray(c[key])) {
+        for (let i = 0; i < c[key].length; i++) c[key][i] += (t[key][i] - c[key][i]) * k;
+      } else if (typeof c[key] === 'number' && typeof t[key] === 'number') {
+        c[key] += (t[key] - c[key]) * k;
+      }
+    }
+    this._apply(k);
+  }
+
+  _apply(k) {
+    const c = this.current;
+    const w = this.world;
+
+    // 太阳
+    const dir = new THREE.Vector3(c.sunDir[0], c.sunDir[1], c.sunDir[2]).normalize();
+    this.sun.position.copy(this.center).addScaledVector(dir, 800);
+    this.sun.intensity = c.sunInt;
+    this.sun.color.copy(c.sunColor);
+    this.sun.target.position.copy(this.center);
+    this.sun.target.updateMatrixWorld();
+
+    // 环境光
+    this.hemi.intensity = c.hemiInt;
+    this.hemi.color.copy(c.hemiSky);
+    this.hemi.groundColor.copy(c.hemiGround);
+
+    // 雾
+    this.scene.fog.color.copy(c.fogColor);
+    this.scene.fog.density = c.fogDensity;
+    this.renderer.setClearColor(c.fogColor);
+
+    // 天空
+    const u = w.skyMat.uniforms;
+    u.topColor.value.copy(c.skyTop);
+    u.bottomColor.value.copy(c.skyBottom);
+    u.sunDir.value.copy(dir);
+    u.sunColor.value.copy(c.sunColor);
+    u.glow.value = c.glow;
+
+    // 云：按天气调整亮度与颜色（点精灵云）
+    const dayT = Math.min(1, Math.max(0, c.sunInt / 2.4));
+    w.cloudMat.opacity = (0.10 + c.clouds * 0.5) * (0.55 + 0.45 * dayT);
+    w.cloudMat.color.copy(new THREE.Color(0x2f3b4a))
+      .lerp(new THREE.Color(0xffffff), 0.30 + dayT * 0.62);
+
+    // 星空
+    w.starMat.opacity = c.stars;
+
+    // 降水
+    this.particles.setIntensity(c.rain, c.snow);
+
+    // 湿润轨道 / 地面
+    const wet = c.wet;
+    for (const m of this.track.railMats) {
+      m.roughness = 0.26 + (0.055 - 0.26) * wet;
+      m.envMapIntensity = 1.0 + 1.4 * wet;
+    }
+    this.track.spineMat.roughness = 0.38 + (0.12 - 0.38) * wet;
+    this.track.spineMat.metalness = 0.7 + 0.25 * wet;
+    this.track.spineMat.envMapIntensity = 0.9 + 0.9 * wet;
+    this.track.tieMat.roughness = 0.55 + (0.3 - 0.55) * wet;
+    this.track.supportMat.roughness = 0.62 + (0.4 - 0.62) * wet;
+
+    // 地面积雪 / 湿润
+    const snowCover = c.snowCover;
+    const groundColor = this.world.groundBase.clone()
+      .lerp(this.world.ground2, 0.22)
+      .lerp(new THREE.Color(0xeef4fa), snowCover * 0.92)
+      .multiplyScalar(1 - wet * 0.22);
+    this.world.groundMat.color.copy(groundColor);
+    this.world.groundMat.roughness = 0.96 - wet * 0.4;
+    this.world.patchMat.opacity = 0.28 - snowCover * 0.26;
+
+    // 植被积雪
+    this.world.folMat.color.copy(this.world.foliageBase)
+      .lerp(new THREE.Color(0xe8f0f6), snowCover * 0.55);
+
+    // 乐园灯 / 轨道灯 / 建筑灯
+    const lights = c.lights;
+    if (this.world.bulbMat) this.world.bulbMat.emissiveIntensity = lights * 3.2;
+    if (this.world.trackLightMat) this.world.trackLightMat.emissiveIntensity = lights * 2.6;
+    if (this.world.wallMat) this.world.wallMat.emissiveIntensity = lights * 0.10;
+
+    // 曝光
+    this.renderer.toneMappingExposure = c.exposure;
+  }
+
+  /** 用当前天空颜色重建 PMREM 环境贴图（用于 PBR 反射 / 雨天湿反光） */
+  _updateEnvMap() {
+    const t = this.target;
+    const u = this.envMat.uniforms;
+    u.topColor.value.copy(t.skyTop);
+    u.bottomColor.value.copy(t.skyBottom);
+    u.sunColor.value.copy(t.sunColor);
+    u.sunDir.value.set(t.sunDir[0], t.sunDir[1], t.sunDir[2]).normalize();
+    u.glow.value = t.glow;
+    try {
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromScene(this.envScene, 0.02, 0.1, 100);
+      this.scene.environment = this.envRT.texture;
+    } catch (e) { /* 环境贴图失败不影响主渲染 */ }
+  }
+
+  dispose() {
+    this.sun.dispose?.();
+    this.pmrem.dispose();
+    if (this.envRT) this.envRT.dispose();
+    this.particles.dispose();
+  }
+}
+
+/** 雨 / 雪 粒子 */
+class Particles {
+  constructor(scene) {
+    this.scene = scene;
+
+    // ---- 雨 ----
+    this.rainCount = isMobile ? 1400 : 2800;
+    const rPos = new Float32Array(this.rainCount * 6);
+    this.rainData = new Float32Array(this.rainCount * 4);  // x,y,z,speed
+    for (let i = 0; i < this.rainCount; i++) {
+      this.rainData[i * 4] = (Math.random() - 0.5) * 120;
+      this.rainData[i * 4 + 1] = Math.random() * 60;
+      this.rainData[i * 4 + 2] = (Math.random() - 0.5) * 120;
+      this.rainData[i * 4 + 3] = 26 + Math.random() * 24;
+    }
+    const rGeo = new THREE.BufferGeometry();
+    rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.rainMat = new THREE.LineBasicMaterial({ color: 0xb8d6ee, transparent: true, opacity: 0, depthWrite: false });
+    this.rain = new THREE.LineSegments(rGeo, this.rainMat);
+    this.rain.frustumCulled = false;
+    this.rain.visible = false;
+    scene.add(this.rain);
+    this.rainActive = 0;
+
+    // ---- 雪 ----
+    this.snowCount = isMobile ? 900 : 1800;
+    const sPos = new Float32Array(this.snowCount * 3);
+    this.snowData = new Float32Array(this.snowCount * 4);
+    for (let i = 0; i < this.snowCount; i++) {
+      this.snowData[i * 4] = (Math.random() - 0.5) * 110;
+      this.snowData[i * 4 + 1] = Math.random() * 50;
+      this.snowData[i * 4 + 2] = (Math.random() - 0.5) * 110;
+      this.snowData[i * 4 + 3] = 0.8 + Math.random() * 1.6;
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.snowMat = new THREE.PointsMaterial({
+      color: 0xffffff, size: 0.55, map: makeSnowTexture(), transparent: true,
+      opacity: 0, depthWrite: false, sizeAttenuation: true,
+    });
+    this.snow = new THREE.Points(sGeo, this.snowMat);
+    this.snow.frustumCulled = false;
+    this.snow.visible = false;
+    scene.add(this.snow);
+    this.snowActive = 0;
+
+    this.time = 0;
+  }
+
+  setIntensity(rain, snow) {
+    this.rainTarget = rain;
+    this.snowTarget = snow;
+  }
+
+  update(dt, camPos) {
+    this.time += dt;
+    const ra = this.rainTarget || 0, sa = this.snowTarget || 0;
+    this.rainActive += (ra - this.rainActive) * Math.min(1, dt * 3);
+    this.snowActive += (sa - this.snowActive) * Math.min(1, dt * 3);
+
+    // ---- 雨 ----
+    if (this.rainActive > 0.01) {
+      const arr = this.rain.geometry.attributes.position.array;
+      const d = this.rainData;
+      const cx = camPos.x, cz = camPos.z;
+      for (let i = 0; i < this.rainCount; i++) {
+        const o = i * 4;
+        d[o + 1] -= d[o + 3] * dt;
+        if (d[o + 1] < 0) {
+          d[o] = (Math.random() - 0.5) * 120;
+          d[o + 1] = 50 + Math.random() * 20;
+          d[o + 2] = (Math.random() - 0.5) * 120;
+        }
+        const x = cx + d[o], y = d[o + 1], z = cz + d[o + 2];
+        const p = i * 6;
+        arr[p] = x; arr[p + 1] = y; arr[p + 2] = z;
+        arr[p + 3] = x + 0.35; arr[p + 4] = y - 1.6; arr[p + 5] = z;
+      }
+      this.rain.geometry.attributes.position.needsUpdate = true;
+      this.rainMat.opacity = this.rainActive * 0.5;
+      this.rain.visible = true;
+    } else {
+      this.rain.visible = false;
+    }
+
+    // ---- 雪 ----
+    if (this.snowActive > 0.01) {
+      const arr = this.snow.geometry.attributes.position.array;
+      const d = this.snowData;
+      const cx = camPos.x, cz = camPos.z;
+      for (let i = 0; i < this.snowCount; i++) {
+        const o = i * 4;
+        const sway = Math.sin(this.time * 1.3 + i) * 0.5;
+        d[o + 1] -= d[o + 3] * dt;
+        d[o] += sway * dt;
+        if (d[o] > 55) d[o] -= 110; else if (d[o] < -55) d[o] += 110;
+        if (d[o + 1] < 0) {
+          d[o] = (Math.random() - 0.5) * 110;
+          d[o + 1] = 40 + Math.random() * 20;
+          d[o + 2] = (Math.random() - 0.5) * 110;
+        }
+        const p = i * 3;
+        arr[p] = cx + d[o]; arr[p + 1] = d[o + 1]; arr[p + 2] = cz + d[o + 2];
+      }
+      this.snow.geometry.attributes.position.needsUpdate = true;
+      this.snowMat.opacity = this.snowActive * 0.92;
+      this.snow.visible = true;
+    } else {
+      this.snow.visible = false;
+    }
+  }
+
+  dispose() {
+    this.scene.remove(this.rain);
+    this.scene.remove(this.snow);
+    this.rain.geometry.dispose(); this.rainMat.dispose();
+    this.snow.geometry.dispose(); this.snowMat.dispose();
+    if (this.snowMat.map) this.snowMat.map.dispose();
+  }
+}
+
+/* ==========================================================================
+   6. 声音（WebAudio 实时合成：风 / 轮轨 / 雨 / 背景音乐）
+   ========================================================================== */
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.ready = false;
+    this.speed = 0;
+    this.rainAmt = 0;
+    this.running = false;
+    this.clackTimer = 0;
+    this.bgmStep = 0;
+  }
+
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.55;
+    this.master.connect(ctx.destination);
+
+    // 噪声缓冲
+    const len = ctx.sampleRate * 2;
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    const loopNoise = () => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      src.start();
+      return src;
+    };
+
+    // ---- 风声 ----
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'bandpass';
+    this.windFilter.frequency.value = 420;
+    this.windFilter.Q.value = 0.7;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    loopNoise().connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.master);
+
+    // ---- 轮轨低频滚动 ----
+    this.rumbleFilter = ctx.createBiquadFilter();
+    this.rumbleFilter.type = 'lowpass';
+    this.rumbleFilter.frequency.value = 190;
+    this.rumbleGain = ctx.createGain();
+    this.rumbleGain.gain.value = 0;
+    loopNoise().connect(this.rumbleFilter);
+    this.rumbleFilter.connect(this.rumbleGain);
+    this.rumbleGain.connect(this.master);
+
+    // ---- 轮轨啸叫 ----
+    this.whineOsc = ctx.createOscillator();
+    this.whineOsc.type = 'sawtooth';
+    this.whineOsc.frequency.value = 60;
+    this.whineFilter = ctx.createBiquadFilter();
+    this.whineFilter.type = 'lowpass';
+    this.whineFilter.frequency.value = 300;
+    this.whineGain = ctx.createGain();
+    this.whineGain.gain.value = 0;
+    this.whineOsc.connect(this.whineFilter);
+    this.whineFilter.connect(this.whineGain);
+    this.whineGain.connect(this.master);
+    this.whineOsc.start();
+
+    // ---- 雨声 ----
+    this.rainFilter = ctx.createBiquadFilter();
+    this.rainFilter.type = 'highpass';
+    this.rainFilter.frequency.value = 1100;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    loopNoise().connect(this.rainFilter);
+    this.rainFilter.connect(this.rainGain);
+    this.rainGain.connect(this.master);
+
+    // ---- 背景音乐（氛围和弦垫 + 慢速铃音） ----
+    this.bgmGain = ctx.createGain();
+    this.bgmGain.gain.value = 0.055;
+    this.bgmFilter = ctx.createBiquadFilter();
+    this.bgmFilter.type = 'lowpass';
+    this.bgmFilter.frequency.value = 950;
+    this.bgmGain.connect(this.bgmFilter);
+    this.bgmFilter.connect(this.master);
+
+    this.padOscs = [];
+    for (let i = 0; i < 3; i++) {
+      const o = ctx.createOscillator();
+      o.type = i === 0 ? 'triangle' : 'sine';
+      o.detune.value = (i - 1) * 7;
+      const g = ctx.createGain();
+      g.gain.value = 0.22;
+      o.connect(g); g.connect(this.bgmGain);
+      o.start();
+      this.padOscs.push({ o, g });
+    }
+    // 低音
+    this.bassOsc = ctx.createOscillator();
+    this.bassOsc.type = 'sine';
+    this.bassGain = ctx.createGain();
+    this.bassGain.gain.value = 0.16;
+    this.bassOsc.connect(this.bassGain);
+    this.bassGain.connect(this.bgmGain);
+    this.bassOsc.start();
+
+    this.chords = [
+      [57, 60, 64, 45],   // Am
+      [53, 57, 60, 41],   // F
+      [48, 52, 55, 36],   // C
+      [55, 59, 62, 43],   // G
+    ];
+    this.applyChord(0);
+    this.bgmTimer = setInterval(() => {
+      this.bgmStep = (this.bgmStep + 1) % this.chords.length;
+      this.applyChord(this.bgmStep);
+    }, 7200);
+
+    this.ready = true;
+  }
+
+  applyChord(i) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const ch = this.chords[i];
+    this.padOscs.forEach((p, k) => {
+      p.o.frequency.setTargetAtTime(mtof(ch[k]), t, 1.6);
+    });
+    this.bassOsc.frequency.setTargetAtTime(mtof(ch[3]), t, 1.2);
+    // 柔和铃音
+    const bell = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.value = mtof(ch[2] + 12);
+    bg.gain.setValueAtTime(0, t);
+    bg.gain.linearRampToValueAtTime(0.06, t + 0.05);
+    bg.gain.exponentialRampToValueAtTime(0.0008, t + 3.2);
+    bell.connect(bg); bg.connect(this.master);
+    bell.start(t); bell.stop(t + 3.4);
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.1);
+  }
+
+  /** 每帧更新：把速度/天气映射为声音参数 */
+  update(dt, speed, rain, running) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const s = Math.min(speed, 80);
+    this.windGain.gain.setTargetAtTime(Math.min(0.42, s * 0.0075), t, 0.15);
+    this.windFilter.frequency.setTargetAtTime(360 + s * 26, t, 0.15);
+    this.rumbleGain.gain.setTargetAtTime(running ? Math.min(0.32, 0.02 + s * 0.006) : 0, t, 0.12);
+    this.whineGain.gain.setTargetAtTime(running ? Math.min(0.05, s * 0.0011) : 0, t, 0.12);
+    this.whineOsc.frequency.setTargetAtTime(48 + s * 1.6, t, 0.12);
+    this.rainGain.gain.setTargetAtTime(rain * 0.22, t, 0.6);
+
+    // 轮轨接缝声
+    if (running && speed > 3) {
+      this.clackTimer -= dt;
+      if (this.clackTimer <= 0) {
+        this.clackTimer = Math.min(0.4, 1.6 / Math.max(4, speed * 0.35));
+        this.clack(Math.min(0.06, speed * 0.0014));
+      }
+    }
+  }
+
+  clack(vol) {
+    if (!this.ready || this.muted) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 650 + Math.random() * 300; f.Q.value = 2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + 0.08);
+  }
+
+  /** 离开乘坐：只静音风/轮轨，背景音乐保留 */
+  stopRide() {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    this.windGain.gain.setTargetAtTime(0, t, 0.2);
+    this.rumbleGain.gain.setTargetAtTime(0, t, 0.2);
+    this.whineGain.gain.setTargetAtTime(0, t, 0.2);
+    this.rainGain.gain.setTargetAtTime(0, t, 0.4);
+  }
+
+  dispose() {
+    if (this.bgmTimer) clearInterval(this.bgmTimer);
+    this.bgmTimer = null;
+    this.stopRide();
+  }
+}
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+/* ==========================================================================
+   7. 乘坐会话：物理 / 列车 / 摄像机
+   ========================================================================== */
+const TIME_SCALE = 1.0;     // 时间缩放（1.0 = 真实速度；调小可放慢整段体验）
+
+class RideSession {
+  constructor(def, renderer, weatherKey, audio) {
+    this.def = def;
+    this.renderer = renderer;
+    this.audio = audio;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.15, 5000);
+
+    this.track = buildTrack(def);
+    this.scene.add(this.track.group);
+
+    this.world = buildWorld(def, this.scene, this.track);
+    this.weather = new WeatherSystem(this, weatherKey);
+
+    this.train = buildTrain(def);
+    this.scene.add(this.train.group);
+
+    // 状态
+    this.u = this.track.startU;
+    this.v = 2.5;
+    this.lap = 1;
+    this.laps = 1;
+    this.stallT = 0;
+    this.camMode = 'pov';
+    this.camera.fov = 72;
+    this.blend = 1;
+    this.blendFrom = null;
+    this.time = 0;
+
+    this.third = { yaw: 0, pitch: 0.30, dist: 17, idle: 99, dragging: false };
+    this.camPos = new THREE.Vector3();
+    this.camTarget = new THREE.Vector3();
+
+    this.hud = { speed: 0, height: 0, g: 1, timer: 0 };
+    this.gSmooth = 1;
+    this._tmpA = new THREE.Vector3();
+    this._tmpB = new THREE.Vector3();
+
+    this.frontFrame = this.track.frameAt(this.u);
+    this.placeTrain(0);
+    this.placeCamera(1, true);
+    this.weather.update(0.016);
+  }
+
+  setCam(mode) {
+    if (mode === this.camMode) return;
+    this.camMode = mode;
+    this.blend = 0;
+    this.blendFrom = { pos: this.camera.position.clone(), quat: this.camera.quaternion.clone() };
+    if (mode === 'third') {
+      this.third.yaw = 0;
+      this.third.pitch = 0.30;
+      this.third.dist = 17;
+      this.third.idle = 99;
+      this.camPos.copy(this.camera.position);
+      this.camTarget.copy(this.frontFrame.p);
+    }
+  }
+
+  /** 跳过提升段：直接到坡顶，保留下滑初速 */
+  skipLift() {
+    const lift = this.track.regions.find(
+      (r) => r.type === 'lift' && this.u >= r.u0 - 0.0005 && this.u <= r.u1 + 0.0005
+    );
+    if (!lift) return false;
+    this.u = Math.min(0.999, lift.u1 + 0.0015);
+    this.v = Math.max(this.v, 16);
+    this.frontFrame = this.track.frameAt(this.u);
+    this.placeTrain(0);
+    return true;
+  }
+
+  reset() {
+    this.u = this.track.startU;
+    this.v = 2.5;
+    this.lap = 1;
+    this.stallT = 0;
+    this.blend = 1;
+    this.placeTrain(0);
+  }
+
+  update(dt) {
+    this.time += dt;
+    const dtSim = dt * TIME_SCALE;
+    this.stepPhysics(dtSim);
+    this.placeTrain(dt);
+    this.placeCamera(dt, false);
+    this.weather.update(dt);
+    this.weather.follow(this.frontFrame.p);
+    this.weather.particles.update(dt, this.camera.position);
+    this.world.clouds.rotation.y += dt * 0.0022;
+    if (this.train.headLight) {
+      const lights = this.weather.current.lights;
+      this.train.headLight.intensity = lights * lights * 55;
+      this.train.headMat.emissiveIntensity = lights * 4;
+    }
+    this.updateHUD(dt);
+
+    this.audio.update(dt, this.v, this.weather.current.rain, true);
+  }
+
+  stepPhysics(dt) {
+    const t = this.track;
+    const f = this.track.frameAt(this.u);
+    const T = f.t;
+    const reg = t.regionAt(this.u);
+    const def = this.def;
+    const MAXV = def.stats.speed / 3.6;
+
+    if (reg === 'lift') {
+      // 真实链速约 4.5 m/s；网页观感稍快一点
+      const target = (def.liftSpeed || 4.2) * 3.6;
+      this.v += (target - this.v) * Math.min(1, dt * 3.0);
+    } else if (reg === 'launch') {
+      const accel = MAXV / 2.6;
+      if (this.v < MAXV) this.v = Math.min(MAXV, this.v + accel * dt);
+      this.v = Math.max(2.2, this.v - GRAV * T.y * dt);
+    } else if (reg === 'brake') {
+      this.v = Math.max(9.5, this.v - 8 * dt);
+    } else if (reg === 'station') {
+      this.v += (9.0 - this.v) * Math.min(1, dt * 2.2);
+    } else {
+      // 自由滑行：重力分量 - 空气阻力 - 滚动阻力
+      let a = -GRAV * T.y - 0.00025 * this.v * this.v - 0.004 * this.v;
+      // 低速辅助力矩：避免极端参数下在坡顶停滞（v<8m/s 才介入）
+      if (this.v < 12) a += (12 - this.v) * 2.2;
+      this.v += a * dt;
+    }
+
+    // 防止卡死
+    if (this.v < 1.2) this.v = 1.2;
+    if (this.v > MAXV * 1.35) this.v = MAXV * 1.35;
+    if (this.v < 4 && reg !== 'station' && reg !== 'brake') {
+      this.stallT += dt;
+      if (this.stallT > 1.6) { this.v = Math.max(this.v, 6); this.stallT = 0; }
+    } else this.stallT = 0;
+
+    this.u += (this.v * dt) / t.length;
+    if (this.u >= 1) {
+      this.u -= 1;
+      this.laps += 1;
+      onLap?.(this.laps);
+    }
+  }
+
+  placeTrain(dt) {
+    const t = this.track;
+    const train = this.train;
+    const mtx = new THREE.Matrix4();
+    const right = new THREE.Vector3();
+    for (let i = 0; i < train.cars.length; i++) {
+      const car = train.cars[i];
+      const uu = ((this.u - (i * train.spacing) / t.length) % 1 + 1) % 1;
+      const fr = t.frameAt(uu);
+      car.position.copy(fr.p).addScaledVector(fr.u, 0.62);
+      // 右手正交基：X = U × T（列车 +Z 朝轨道前进方向）
+      right.crossVectors(fr.u, fr.t).normalize();
+      mtx.makeBasis(right, fr.u, fr.t);
+      car.quaternion.setFromRotationMatrix(mtx);
+      if (i === 0) this.frontFrame = fr;
+    }
+  }
+
+  placeCamera(dt, instant) {
+    const cam = this.camera;
+    const f = this.frontFrame;
+    const t = this.track;
+    const targetPos = new THREE.Vector3();
+    const targetQuat = new THREE.Quaternion();
+    const lookM = new THREE.Matrix4();
+    const upVec = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
+
+    if (this.camMode === 'pov') {
+      // 眼位：车头前上方（越过车鼻，贴近真实 POV）
+      const shake = Math.min(0.045, this.v * 0.00075);
+      const s1 = Math.sin(this.time * 47.3) + Math.sin(this.time * 23.1) * 0.6;
+      const s2 = Math.sin(this.time * 38.7 + 1.3) + Math.sin(this.time * 17.9) * 0.5;
+      targetPos.copy(f.p)
+        .addScaledVector(f.t, 1.45)
+        .addScaledVector(f.u, 1.66)
+        .addScaledVector(f.b, s1 * shake)
+        .addScaledVector(f.u, s2 * shake * 0.6);
+      // 视线：沿轨道前方，随速度轻微抬升
+      const lookUp = 1.0 + Math.min(1.2, this.v * 0.012);
+      lookTarget.copy(t.curve.getPointAt((this.u + 9 / t.length) % 1)).addScaledVector(f.u, lookUp);
+      upVec.copy(f.u);
+      lookM.lookAt(targetPos, lookTarget, upVec);
+      targetQuat.setFromRotationMatrix(lookM);
+      cam.fov += ((70 + Math.min(20, this.v * 0.42)) - cam.fov) * Math.min(1, dt * 4);
+    } else {
+      // 第三人称：围绕列车的自由轨道相机
+      const three = this.third;
+      if (three.idle > 2.2 && !three.dragging) {
+        let y = three.yaw;
+        y = ((y + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        three.yaw = y * (1 - Math.min(1, dt * 0.7));
+      }
+      three.idle += dt;
+
+      const behind = Math.atan2(-f.t.x, -f.t.z);
+      const az = behind + three.yaw;
+      const pitch = three.pitch;
+      const cosP = Math.cos(pitch);
+      targetPos.set(
+        f.p.x + Math.sin(az) * cosP * three.dist,
+        f.p.y + 1.3 + Math.sin(pitch) * three.dist,
+        f.p.z + Math.cos(az) * cosP * three.dist
+      );
+      // 平滑跟随
+      const k = instant ? 1 : 1 - Math.exp(-dt * 7.5);
+      if (instant) this.camPos.copy(targetPos);
+      else this.camPos.lerp(targetPos, k);
+      if (this.camPos.y < 2.4) this.camPos.y = 2.4 + (this.camPos.y - 2.4) * 0.4;
+
+      upVec.set(0, 1, 0);
+      this.camTarget.lerp(
+        this._tmpA.copy(f.p).addScaledVector(f.u, 1.5),
+        instant ? 1 : 1 - Math.exp(-dt * 9)
+      );
+      lookM.lookAt(this.camPos, this.camTarget, upVec);
+      targetQuat.setFromRotationMatrix(lookM);
+      cam.fov += (64 - cam.fov) * Math.min(1, dt * 4);
+    }
+
+    // 视角切换平滑过渡（避免瞬移）
+    if (instant) {
+      cam.position.copy(targetPos);
+      cam.quaternion.copy(targetQuat);
+      this.blend = 1;
+    } else if (this.blend < 1) {
+      this.blend = Math.min(1, this.blend + dt / 0.65);
+      const e = this.blend * this.blend * (3 - 2 * this.blend);
+      cam.position.lerpVectors(this.blendFrom.pos, targetPos, e);
+      cam.quaternion.slerpQuaternions(this.blendFrom.quat, targetQuat, e);
+    } else {
+      cam.position.copy(targetPos);
+      cam.quaternion.copy(targetQuat);
+    }
+    if (this.camMode === 'pov') cam.up.copy(f.u);
+    else cam.up.set(0, 1, 0);
+  }
+
+  /** 计算当前 G 力（座椅感受） */
+  computeG() {
+    const t = this.track;
+    const u = this.u;
+    const du = 0.0018;
+    const T = t.curve.getTangentAt(u);
+    const T2 = t.curve.getTangentAt((u + du) % 1);
+    const kappa = T2.clone().sub(T).divideScalar(du * t.length);
+    const a = kappa.multiplyScalar(this.v * this.v);
+    const gvec = new THREE.Vector3(0, -GRAV, 0);
+    const felt = a.sub(gvec).dot(this.frontFrame.u) / GRAV;
+    if (!isFinite(felt)) return this.gSmooth;
+    this.gSmooth += (Math.max(-4, Math.min(12, felt)) - this.gSmooth) * 0.12;
+    return this.gSmooth;
+  }
+
+  updateHUD(dt) {
+    this.hud.timer -= dt;
+    if (this.hud.timer > 0) return;
+    this.hud.timer = 0.07;
+    const g = this.computeG();
+    this.hud.speed = this.v * 3.6;
+    this.hud.height = this.frontFrame.p.y;
+    this.hud.g = g;
+    onHud?.(this.hud, this.laps);
+  }
+
+  resize() {
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose() {
+    try { this.weather.dispose(); } catch (e) { console.warn(e); }
+    this.scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose?.();
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of mats) {
+        if (!m) continue;
+        for (const k in m) {
+          const v = m[k];
+          if (v && v.isTexture) v.dispose();
+        }
+        m.dispose?.();
+      }
+    });
+    this.scene.clear();
+  }
+}
+
+// UI 回调（由主程序注入）
+let onHud = null;
+let onLap = null;
+
+/* ==========================================================================
+   8. 世界地图 UI
+   ========================================================================== */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const mapScreen = document.getElementById('mapScreen');
+const rideScreen = document.getElementById('rideScreen');
+const tooltip = document.getElementById('tooltip');
+
+const LAND_RINGS = [
+  [[179.99,64.97],[177.41,64.61],[179.23,62.3],[173.68,61.65],[170.33,59.88],[168.9,60.57],[163.54,59.87],[162.02,58.24],[163.19,57.62],[162.12,54.85],[160.37,54.35],[160.02,53.2],[158.53,52.96],[156.79,51.01],[155.43,55.38],[155.92,56.77],[163.67,61.14],[164.47,62.55],[160.12,60.55],[159.3,61.77],[156.72,61.43],[154.22,59.76],[155.04,59.15],[151.26,58.78],[151.34,59.5],[149.78,59.66],[142.2,59.04],[135.13,54.73],[138.16,53.75],[139.9,54.19],[141.38,52.24],[140.06,48.45],[138.22,46.31],[134.87,43.4],[132.28,43.28],[127.53,39.76],[129.46,36.78],[129.09,35.08],[126.49,34.39],[126.12,36.73],[126.86,36.89],[124.71,38.11],[125.32,39.55],[121.05,38.9],[122.17,40.42],[121.64,40.95],[118.04,39.2],[117.53,38.74],[118.91,37.45],[122.36,37.46],[119.15,34.91],[121.91,31.69],[121.27,30.68],[122.09,29.83],[121.68,28.23],[118.66,24.55],[115.89,22.78],[110.79,21.4],[110.44,20.34],[108.52,21.72],[105.88,19.75],[109.33,13.43],[109.2,11.67],[105.16,8.6],[105.08,9.92],[100.1,13.41],[99.22,9.24],[102.96,5.53],[104.23,1.29],[101.39,2.76],[100.09,6.46],[98.5,8.38],[98.34,7.79],[98.77,11.44],[97.16,16.93],[95.37,15.71],[94.19,16.04],[94.33,18.21],[91.42,22.77],[90.5,22.8],[90.27,21.84],[86.98,21.5],[86.5,20.15],[80.33,15.9],[79.86,10.36],[77.54,7.97],[73.53,15.99],[72.63,21.36],[70.47,20.88],[66.37,25.42],[57.4,25.74],[56.49,27.14],[54.72,26.48],[51.52,27.87],[50.11,30.15],[47.98,29.98],[50.81,24.75],[51.01,26.01],[51.59,25.8],[51.8,24.02],[54.01,24.12],[56.36,26.4],[56.85,24.24],[59.81,22.31],[57.83,20.24],[57.7,18.95],[55.27,17.23],[48.68,14.0],[43.48,12.64],[42.65,16.78],[39.14,21.29],[38.49,23.69],[34.63,28.06],[34.92,29.5],[33.92,27.65],[32.42,29.85],[35.53,23.1],[36.87,22.0],[37.48,18.61],[43.32,12.39],[42.72,11.74],[44.61,10.44],[51.11,12.02],[51.05,10.64],[47.74,4.22],[40.26,-2.57],[39.2,-4.68],[39.19,-8.49],[40.48,-10.77],[40.78,-14.69],[40.09,-16.1],[34.79,-19.78],[35.46,-24.12],[32.57,-25.73],[32.46,-28.3],[30.05,-31.14],[25.78,-33.95],[19.61,-34.82],[18.38,-34.14],[18.22,-31.66],[15.21,-27.09],[14.26,-22.11],[11.64,-16.67],[13.64,-12.04],[13.24,-8.56],[11.91,-5.04],[8.8,-1.11],[9.79,3.07],[8.5,4.77],[5.9,4.26],[4.33,6.27],[2.69,6.26],[-1.96,4.71],[-4.65,5.17],[-7.98,4.36],[-12.95,7.8],[-16.61,12.17],[-17.62,14.73],[-16.27,17.17],[-16.28,20.09],[-17.06,21.0],[-15.98,23.72],[-13.14,27.64],[-9.56,29.93],[-9.3,32.57],[-5.93,35.76],[-2.17,35.17],[1.47,36.61],[9.51,37.35],[11.1,36.9],[10.34,33.79],[19.09,30.27],[20.13,32.24],[21.54,32.84],[28.91,30.87],[30.98,31.56],[33.77,30.97],[36.0,34.65],[36.16,36.65],[27.64,36.66],[26.17,39.46],[29.24,41.22],[33.51,42.02],[38.35,40.95],[41.55,41.54],[41.45,42.64],[36.68,45.24],[39.12,47.26],[34.96,46.27],[36.33,45.11],[33.88,44.36],[32.45,45.33],[33.3,46.08],[30.75,46.58],[27.68,42.58],[28.81,41.06],[26.36,40.15],[24.92,40.95],[23.72,40.69],[23.9,39.96],[22.63,40.26],[24.04,37.65],[23.11,37.92],[23.15,36.42],[22.49,36.41],[19.41,40.25],[19.54,41.72],[13.14,45.74],[12.33,45.38],[12.59,44.09],[18.48,40.17],[16.87,40.44],[17.05,38.9],[16.1,37.99],[15.41,40.05],[8.89,44.37],[6.53,43.13],[3.1,43.07],[3.04,41.89],[0.81,41.01],[0.11,38.74],[-2.15,36.67],[-5.38,35.95],[-6.52,36.94],[-8.9,36.87],[-9.39,43.03],[-1.38,44.02],[-1.19,46.01],[-4.59,48.68],[-1.62,48.64],[-1.94,49.78],[1.34,50.13],[4.71,53.09],[8.12,53.53],[8.8,54.02],[8.12,55.52],[8.54,57.11],[10.58,57.73],[10.91,56.46],[9.65,55.47],[10.94,54.01],[19.66,54.43],[21.27,55.19],[21.58,57.41],[24.12,57.03],[24.43,58.38],[23.34,59.19],[29.12,60.03],[22.87,59.85],[21.32,60.72],[21.54,63.19],[25.4,65.11],[23.9,66.01],[22.18,65.72],[21.37,64.41],[17.85,62.75],[17.12,61.34],[18.79,60.08],[16.83,58.72],[15.88,56.1],[12.94,55.36],[10.36,59.47],[8.38,58.31],[5.66,58.59],[4.99,61.97],[19.18,69.82],[28.16,71.19],[31.29,70.45],[30.0,70.19],[31.1,69.56],[36.51,69.06],[41.06,67.46],[41.13,66.79],[38.38,66.0],[33.18,66.63],[34.81,65.9],[34.94,64.41],[37.01,63.85],[36.52,64.78],[37.18,65.14],[39.59,64.52],[40.44,64.76],[39.76,65.5],[42.09,66.48],[43.95,66.07],[44.53,66.76],[43.45,68.57],[46.25,68.25],[46.82,67.69],[45.56,67.01],[46.35,66.67],[53.72,68.86],[54.47,68.81],[53.49,68.2],[58.8,68.88],[59.94,68.28],[61.08,68.94],[60.03,69.52],[60.55,69.85],[68.51,68.09],[69.18,68.62],[66.93,69.45],[66.7,71.03],[69.94,73.04],[72.79,72.22],[71.85,71.41],[72.79,70.39],[72.56,69.02],[73.67,68.41],[71.28,66.32],[72.42,66.17],[75.05,67.76],[74.94,68.99],[73.6,69.63],[74.4,70.63],[73.1,71.45],[74.89,72.12],[74.66,72.83],[75.68,72.3],[75.29,71.34],[76.36,71.15],[75.9,71.87],[77.58,72.27],[81.5,71.75],[80.51,73.65],[86.82,73.94],[86.01,74.46],[87.17,75.12],[100.76,76.43],[104.35,77.7],[107.24,76.48],[111.08,76.71],[114.13,75.85],[109.4,74.18],[123.2,72.97],[123.26,73.74],[126.98,73.57],[131.29,70.79],[132.25,71.84],[139.87,71.49],[139.15,72.42],[140.47,72.85],[149.5,72.2],[152.97,70.84],[159.0,70.87],[160.94,69.44],[167.84,69.58],[169.58,68.69],[170.82,69.01],[170.01,69.65],[170.45,70.1],[178.6,69.4]],
+  [[-90.55,69.5],[-90.55,68.47],[-89.21,69.26],[-87.35,67.2],[-85.58,68.78],[-85.52,69.88],[-82.62,69.66],[-81.28,69.16],[-81.96,68.13],[-81.26,67.6],[-83.35,66.41],[-85.77,66.56],[-87.32,64.78],[-93.16,62.02],[-94.68,58.95],[-93.21,58.78],[-92.3,57.09],[-82.27,55.15],[-82.13,53.28],[-79.91,51.21],[-78.6,52.56],[-79.83,54.67],[-76.54,56.53],[-78.52,58.81],[-77.34,59.85],[-78.11,62.32],[-73.84,62.44],[-69.59,61.06],[-69.29,58.96],[-67.65,58.21],[-64.58,60.34],[-61.4,56.97],[-61.8,56.34],[-57.33,54.63],[-55.76,53.27],[-55.68,52.15],[-60.03,50.24],[-66.4,50.23],[-71.11,46.82],[-65.05,49.23],[-64.17,48.74],[-65.12,48.07],[-64.47,46.24],[-61.52,45.88],[-60.52,47.01],[-59.8,45.92],[-65.36,43.55],[-66.16,44.47],[-64.42,45.29],[-67.14,45.14],[-70.69,43.03],[-69.96,41.64],[-73.71,40.93],[-71.94,40.93],[-73.95,40.75],[-74.91,38.94],[-75.53,39.5],[-75.06,38.4],[-75.94,37.22],[-76.35,39.15],[-76.33,38.08],[-76.96,38.23],[-75.73,35.55],[-81.34,31.44],[-80.06,26.88],[-80.38,25.21],[-81.71,25.87],[-84.1,30.09],[-89.18,30.32],[-89.22,29.29],[-90.15,29.12],[-93.85,29.71],[-96.59,28.31],[-97.37,27.38],[-97.87,22.44],[-96.29,19.32],[-94.43,18.14],[-92.04,18.71],[-90.77,19.28],[-90.28,21.0],[-87.05,21.54],[-88.93,15.89],[-83.41,15.27],[-83.81,11.1],[-81.44,8.79],[-79.57,9.61],[-76.84,8.64],[-74.91,11.08],[-71.75,12.44],[-71.14,12.11],[-71.95,11.42],[-71.7,9.07],[-71.4,10.97],[-69.94,12.16],[-68.19,10.56],[-64.89,10.08],[-61.88,10.72],[-62.39,9.95],[-57.15,5.97],[-53.96,5.76],[-51.32,4.2],[-49.97,1.74],[-50.39,-0.08],[-48.62,-0.23],[-48.58,-1.24],[-47.82,-0.58],[-44.91,-1.55],[-44.58,-2.69],[-39.98,-2.87],[-35.6,-5.15],[-34.73,-7.34],[-35.13,-9.0],[-38.67,-13.06],[-39.27,-17.87],[-40.95,-21.94],[-47.65,-24.89],[-48.89,-28.67],[-53.81,-34.4],[-56.22,-34.86],[-58.43,-33.91],[-56.79,-36.9],[-59.23,-38.72],[-62.34,-38.83],[-62.75,-41.03],[-65.12,-41.06],[-64.98,-42.06],[-63.46,-42.56],[-65.18,-43.49],[-65.57,-45.04],[-67.29,-45.55],[-67.58,-46.3],[-65.64,-47.24],[-65.99,-48.13],[-69.14,-50.73],[-68.15,-52.35],[-70.84,-52.9],[-71.01,-53.83],[-74.95,-52.26],[-75.61,-48.67],[-74.13,-46.94],[-75.65,-46.65],[-74.35,-44.1],[-73.24,-44.45],[-72.72,-42.38],[-74.33,-43.23],[-73.22,-39.26],[-73.59,-37.16],[-71.44,-32.42],[-70.16,-19.76],[-71.46,-17.36],[-76.01,-14.65],[-79.76,-7.19],[-81.25,-6.14],[-81.41,-4.74],[-79.77,-2.66],[-80.97,-2.25],[-80.93,-1.06],[-77.13,3.85],[-78.18,8.32],[-79.56,8.93],[-80.89,7.22],[-85.66,9.93],[-87.49,13.3],[-91.23,13.93],[-94.69,16.2],[-96.56,15.65],[-103.5,18.29],[-105.49,19.95],[-106.03,22.77],[-112.23,28.96],[-113.15,31.17],[-114.78,31.8],[-114.67,30.16],[-109.43,23.19],[-110.03,22.82],[-112.18,24.74],[-112.3,26.01],[-115.06,27.72],[-114.16,28.57],[-117.29,33.05],[-120.62,34.61],[-124.4,40.31],[-123.9,45.52],[-124.69,48.18],[-123.12,48.04],[-122.59,47.1],[-122.84,49.0],[-127.44,50.83],[-127.85,52.33],[-129.13,52.76],[-134.08,58.12],[-147.11,60.89],[-151.71,59.16],[-150.62,61.28],[-154.02,59.35],[-153.29,58.86],[-154.23,58.15],[-158.43,55.99],[-164.79,54.4],[-157.72,57.57],[-157.04,58.92],[-161.97,58.67],[-161.87,59.63],[-163.82,59.8],[-166.12,61.5],[-164.56,63.15],[-160.77,63.77],[-161.52,64.4],[-160.78,64.79],[-164.96,64.45],[-168.11,65.67],[-164.47,66.58],[-161.68,66.12],[-166.76,68.36],[-156.58,71.36],[-136.5,68.9],[-128.14,70.48],[-125.75,69.48],[-124.43,70.16],[-124.29,69.4],[-121.47,69.8],[-113.9,68.4],[-115.3,67.9],[-108.88,67.38],[-107.79,67.89],[-108.81,68.31],[-108.17,68.65],[-106.15,68.8],[-101.45,67.65],[-98.44,67.78],[-97.67,68.58],[-96.12,68.24],[-96.13,67.29],[-94.23,69.07],[-96.47,70.09],[-96.39,71.19],[-95.21,71.92],[-91.52,70.19],[-92.41,69.7],[-90.55,69.5]],
+  [[-180.0,-84.71],[-169.95,-83.88],[-158.07,-85.37],[-143.11,-85.04],[-153.59,-83.69],[-152.86,-82.04],[-156.84,-81.1],[-150.65,-81.34],[-146.42,-80.34],[-155.33,-79.06],[-158.05,-78.03],[-158.36,-76.89],[-151.33,-77.4],[-146.11,-76.48],[-146.2,-75.38],[-144.91,-75.2],[-113.94,-73.72],[-112.3,-74.71],[-107.56,-75.18],[-100.12,-74.87],[-102.55,-74.11],[-103.68,-72.62],[-96.34,-73.62],[-90.09,-73.32],[-89.23,-72.56],[-76.22,-73.97],[-68.94,-73.01],[-67.14,-72.05],[-68.54,-69.72],[-67.25,-66.88],[-63.0,-64.64],[-57.81,-63.27],[-57.22,-63.53],[-62.02,-64.8],[-62.65,-65.48],[-62.12,-66.19],[-65.67,-67.95],[-61.81,-70.72],[-60.83,-73.7],[-70.6,-76.64],[-77.24,-76.71],[-73.65,-77.91],[-77.92,-78.38],[-78.03,-79.18],[-58.22,-83.22],[-49.76,-81.73],[-42.81,-82.08],[-28.55,-80.34],[-29.68,-79.26],[-35.64,-79.46],[-35.78,-78.34],[-17.52,-75.13],[-15.7,-74.5],[-16.46,-73.87],[-15.45,-73.15],[-10.29,-71.26],[-7.42,-71.7],[-6.87,-70.93],[-0.23,-71.64],[7.74,-69.89],[10.82,-70.83],[13.42,-69.97],[27.09,-70.46],[31.99,-69.66],[33.87,-68.5],[38.65,-69.78],[54.54,-65.82],[61.43,-67.95],[68.89,-67.93],[69.67,-69.23],[67.81,-70.3],[69.06,-70.68],[67.95,-71.85],[69.87,-72.26],[73.86,-69.88],[77.64,-69.46],[82.78,-67.21],[86.75,-67.15],[87.99,-66.21],[89.67,-67.15],[95.78,-67.39],[99.72,-67.25],[102.83,-65.56],[106.18,-66.94],[113.6,-65.88],[119.83,-67.27],[134.76,-66.21],[135.07,-65.31],[137.46,-66.96],[145.49,-66.91],[148.84,-68.39],[154.28,-68.56],[161.57,-70.58],[171.21,-71.7],[169.29,-73.66],[166.09,-74.38],[163.57,-76.24],[164.74,-78.18],[167.0,-78.75],[161.77,-79.16],[159.79,-80.95],[169.41,-83.83],[178.28,-84.47]],
+  [[-27.1,83.52],[-20.85,82.73],[-31.9,82.2],[-22.07,81.73],[-23.17,81.15],[-15.77,81.91],[-12.21,81.29],[-20.05,80.18],[-17.73,80.13],[-19.7,78.75],[-19.67,77.64],[-18.47,76.98],[-21.68,76.63],[-19.83,76.1],[-19.6,75.25],[-20.67,75.16],[-19.37,74.3],[-23.57,73.31],[-22.3,72.18],[-24.79,72.33],[-21.75,70.66],[-25.54,71.43],[-25.2,70.75],[-26.36,70.23],[-22.35,70.13],[-39.81,65.46],[-42.82,62.68],[-42.42,61.9],[-43.38,60.1],[-48.26,60.86],[-51.63,63.63],[-53.97,67.19],[-50.87,69.93],[-54.68,69.61],[-54.36,70.82],[-51.39,70.57],[-55.83,71.66],[-54.72,72.59],[-58.59,75.52],[-68.5,76.06],[-71.4,77.01],[-66.76,77.38],[-73.3,78.04],[-65.71,79.4],[-68.02,80.12],[-62.24,81.32],[-62.65,81.77],[-50.39,82.44],[-44.52,81.66],[-46.76,82.63],[-38.62,83.55],[-27.1,83.52]],
+  [[143.56,-13.76],[145.37,-14.99],[146.39,-18.96],[148.85,-20.39],[153.14,-26.07],[153.09,-30.92],[150.0,-37.43],[146.32,-39.04],[145.03,-37.9],[143.61,-38.81],[140.64,-38.02],[139.58,-36.14],[138.12,-35.61],[138.21,-34.39],[136.83,-35.26],[137.81,-32.9],[135.99,-34.89],[134.27,-32.62],[131.33,-31.5],[126.15,-32.22],[123.66,-33.89],[119.89,-33.98],[118.03,-35.06],[115.03,-34.2],[115.69,-31.61],[113.34,-26.12],[114.23,-26.3],[113.39,-24.38],[114.15,-21.76],[114.22,-22.52],[116.71,-20.7],[120.86,-19.68],[123.01,-16.41],[123.86,-17.07],[123.5,-16.6],[125.69,-14.23],[127.07,-13.82],[129.62,-14.97],[130.62,-12.54],[132.58,-12.11],[131.82,-11.27],[132.36,-11.13],[135.3,-12.25],[136.49,-11.86],[136.95,-12.35],[135.5,-15.0],[140.22,-17.71],[141.27,-16.39],[142.52,-10.67],[143.56,-13.76]],
+  [[-86.56,73.16],[-85.77,72.53],[-82.32,73.75],[-80.6,72.72],[-80.75,72.06],[-77.82,72.75],[-74.1,71.33],[-72.24,71.56],[-66.97,69.19],[-68.81,68.72],[-61.85,66.86],[-63.92,65.0],[-68.01,66.26],[-64.67,63.39],[-65.01,62.67],[-68.78,63.75],[-66.17,61.93],[-74.84,64.68],[-77.71,64.23],[-78.55,64.57],[-77.9,65.31],[-73.96,65.46],[-72.93,67.73],[-78.96,70.17],[-84.94,69.97],[-89.89,71.22],[-89.44,73.13],[-85.83,73.8],[-86.56,73.16]],
+  [[-68.5,83.11],[-61.85,82.63],[-67.66,81.5],[-65.48,81.51],[-71.18,79.8],[-76.91,79.32],[-75.39,78.53],[-79.76,77.21],[-77.89,76.78],[-80.56,76.18],[-89.49,76.47],[-87.77,77.18],[-88.26,77.9],[-84.98,77.54],[-87.96,78.37],[-85.1,79.35],[-86.93,80.25],[-81.85,80.46],[-87.6,80.52],[-91.59,81.9],[-79.31,83.13],[-68.5,83.11]],
+  [[134.14,-1.15],[134.42,-2.77],[135.46,-3.37],[138.33,-1.7],[144.58,-3.86],[147.65,-6.08],[147.19,-7.39],[150.69,-10.58],[147.91,-10.13],[144.74,-7.63],[142.63,-9.33],[139.13,-8.1],[137.61,-8.41],[138.67,-7.32],[137.93,-5.39],[133.66,-3.54],[132.98,-4.11],[131.99,-2.82],[133.7,-2.21],[130.52,-0.94],[132.38,-0.37],[134.14,-1.15]],
+  [[140.98,37.14],[140.6,36.34],[140.77,35.84],[140.25,35.14],[138.97,34.67],[137.22,34.61],[135.79,33.46],[135.12,33.85],[135.08,34.6],[133.34,34.38],[132.16,33.9],[130.99,33.89],[132.0,33.15],[131.33,31.45],[130.69,31.03],[130.2,31.42],[130.45,32.32],[129.82,32.61],[129.41,33.3],[130.36,33.6],[132.62,35.43],[134.61,35.73],[135.68,35.53],[136.72,37.3],[137.39,36.83],[139.43,38.22],[140.05,39.44],[139.88,40.56],[140.31,41.2],[141.37,41.38],[141.92,39.99],[141.88,39.18],[140.96,38.17],[140.98,37.14]],
+  [[105.82,-5.85],[104.71,-5.87],[102.58,-4.22],[100.14,-0.65],[99.26,0.18],[98.6,1.82],[95.38,4.97],[95.29,5.48],[97.48,5.25],[100.64,2.1],[101.66,2.08],[103.84,0.1],[103.44,-0.71],[104.37,-1.08],[104.89,-2.34],[105.62,-2.43],[106.11,-3.06],[105.82,-5.85]],
+  [[117.87,1.83],[119.0,0.9],[117.81,0.78],[117.48,0.1],[117.52,-0.8],[116.56,-1.49],[116.15,-4.01],[116.0,-3.66],[114.86,-4.11],[114.47,-3.5],[113.26,-3.12],[112.07,-3.48],[111.7,-3.0],[110.22,-2.93],[110.07,-1.59],[109.57,-1.31],[109.09,-0.46],[109.07,1.34],[109.66,2.01],[110.4,1.66],[111.17,1.85],[111.37,2.7],[113.0,3.1],[114.6,4.9],[116.22,6.14],[116.73,6.92],[117.13,6.93],[117.64,6.42],[117.69,5.99],[119.18,5.41],[119.11,5.02],[118.44,4.97],[118.62,4.48],[117.88,4.14],[117.31,3.24],[118.05,2.29],[117.87,1.83]],
+  [[57.53,70.72],[53.68,70.76],[53.41,71.21],[51.6,71.47],[51.46,72.02],[52.48,72.23],[52.44,72.78],[54.43,73.63],[53.51,73.75],[55.9,74.63],[55.63,75.08],[61.17,76.25],[64.5,76.44],[66.21,76.81],[68.16,76.94],[68.85,76.54],[68.18,76.23],[61.58,75.26],[58.48,74.31],[55.42,72.37],[55.62,71.54],[57.53,70.72]],
+  [[50.06,-13.56],[50.38,-15.71],[50.2,-16.0],[49.86,-15.41],[49.67,-15.71],[49.78,-16.87],[49.5,-17.11],[49.43,-17.95],[47.1,-24.94],[45.41,-25.6],[44.04,-24.99],[43.25,-22.06],[43.43,-21.34],[43.89,-21.16],[44.38,-20.07],[44.47,-19.44],[43.96,-17.41],[44.45,-16.22],[46.31,-15.78],[47.71,-14.59],[48.0,-14.09],[47.87,-13.66],[48.29,-13.78],[49.2,-12.04],[50.06,-13.56]],
+  [[-114.17,73.12],[-114.67,72.65],[-112.44,72.95],[-111.05,72.45],[-109.92,72.96],[-109.01,72.63],[-108.19,71.65],[-107.69,72.06],[-108.4,73.09],[-106.52,73.08],[-105.4,72.67],[-104.46,70.99],[-100.98,70.03],[-101.09,69.59],[-102.73,69.5],[-102.09,69.12],[-102.43,68.75],[-105.96,69.18],[-113.31,68.54],[-113.86,69.01],[-116.11,69.17],[-117.34,69.96],[-112.42,70.37],[-117.91,70.54],[-118.43,70.91],[-116.11,71.31],[-119.4,71.56],[-117.87,72.71],[-115.19,73.31],[-114.17,73.12]],
+  [[-3.0,58.63],[-4.07,57.55],[-1.96,57.68],[-2.22,56.87],[-3.12,55.97],[-2.09,55.91],[-1.11,54.62],[-0.43,54.46],[0.47,52.93],[1.68,52.74],[1.56,52.1],[1.05,51.81],[1.45,51.29],[0.55,50.77],[-2.49,50.5],[-2.96,50.7],[-3.62,50.23],[-4.54,50.34],[-5.24,49.96],[-5.78,50.16],[-4.31,51.21],[-3.41,51.43],[-4.98,51.59],[-5.27,51.99],[-4.22,52.3],[-4.77,52.84],[-4.58,53.5],[-3.09,53.4],[-2.95,53.98],[-3.63,54.61],[-4.84,54.79],[-5.08,55.06],[-4.72,55.51],[-5.05,55.78],[-5.59,55.31],[-5.65,56.27],[-6.15,56.78],[-5.79,57.82],[-5.01,58.63],[-3.0,58.63]],
+  [[-180.0,68.96],[-174.93,67.21],[-175.01,66.58],[-174.34,66.34],[-174.57,67.06],[-171.86,66.91],[-169.9,65.98],[-170.89,65.54],[-172.53,65.44],[-172.56,64.46],[-172.95,64.25],[-175.98,64.92],[-176.21,65.36],[-178.36,65.39],[-178.9,65.74],[-178.69,66.11],[-179.88,65.87],[-179.43,65.4],[-180.0,64.98]],
+  [[173.02,-40.92],[173.25,-41.33],[173.96,-40.93],[174.25,-41.35],[174.25,-41.77],[172.71,-43.37],[173.08,-43.85],[171.45,-44.24],[170.62,-45.91],[169.33,-46.64],[166.68,-46.22],[166.51,-45.85],[167.05,-45.11],[168.3,-44.12],[170.52,-43.03],[171.95,-41.51],[172.1,-40.96],[172.8,-40.49],[173.02,-40.92]],
+  [[125.24,1.42],[124.44,0.43],[123.68,0.24],[122.72,0.43],[120.18,0.24],[120.04,-0.52],[120.93,-1.41],[121.47,-0.96],[123.34,-0.62],[123.26,-1.08],[122.82,-0.93],[122.39,-1.52],[121.51,-1.91],[122.45,-3.19],[122.27,-3.53],[123.17,-4.68],[123.16,-5.34],[122.63,-5.63],[122.24,-5.28],[122.72,-4.46],[121.74,-4.85],[121.49,-4.57],[121.62,-4.19],[120.9,-3.6],[120.97,-2.63],[120.3,-2.93],[120.43,-5.53],[119.8,-5.67],[119.37,-5.38],[119.65,-4.46],[119.5,-3.49],[119.08,-3.49],[118.77,-2.8],[120.03,0.57],[120.89,1.31],[122.93,0.88],[124.08,0.92],[125.07,1.64],[125.24,1.42]],
+  [[-94.68,77.1],[-93.57,76.78],[-91.6,76.78],[-90.74,76.45],[-90.97,76.07],[-89.19,75.61],[-81.13,75.71],[-80.06,75.34],[-79.83,74.92],[-81.95,74.44],[-89.77,74.52],[-92.42,74.84],[-92.89,75.88],[-93.89,76.32],[-97.12,76.75],[-96.75,77.16],[-94.68,77.1]],
+  [[174.61,-36.16],[175.34,-37.21],[175.36,-36.53],[175.81,-36.8],[175.96,-37.56],[176.76,-37.88],[178.52,-37.7],[177.97,-39.17],[177.21,-39.15],[176.94,-39.45],[177.03,-39.88],[176.01,-41.29],[175.24,-41.69],[174.65,-41.28],[175.23,-40.46],[174.9,-39.91],[173.82,-39.51],[173.85,-39.15],[174.57,-38.8],[174.7,-37.38],[174.32,-36.53],[172.63,-34.53],[173.01,-34.45],[173.55,-35.01],[174.33,-35.27],[174.61,-36.16]],
+  [[-120.46,71.4],[-123.09,70.9],[-123.62,71.34],[-125.93,71.87],[-123.94,73.68],[-124.92,74.29],[-121.54,74.45],[-117.56,74.19],[-115.51,73.47],[-119.22,72.52],[-120.46,71.82],[-120.46,71.4]],
+  [[18.25,79.7],[21.54,78.96],[19.03,78.56],[18.47,77.83],[17.6,77.64],[17.12,76.81],[15.91,76.77],[13.76,77.38],[14.67,77.74],[13.17,78.02],[11.22,78.87],[10.45,79.65],[13.17,80.01],[13.72,79.66],[15.14,79.67],[15.52,80.02],[16.99,80.05],[18.25,79.7]],
+  [[-79.68,22.77],[-79.28,22.4],[-78.35,22.51],[-76.52,21.21],[-75.6,21.02],[-75.67,20.73],[-74.18,20.28],[-74.96,19.92],[-77.76,19.86],[-77.09,20.41],[-78.14,20.74],[-78.72,21.6],[-82.17,22.39],[-81.79,22.64],[-82.78,22.69],[-84.05,21.91],[-84.97,21.9],[-83.78,22.79],[-82.27,23.19],[-80.62,23.11],[-79.68,22.77]],
+  [[-45.15,-78.05],[-43.92,-78.48],[-43.49,-79.09],[-43.33,-80.03],[-50.48,-81.03],[-52.85,-80.97],[-54.16,-80.63],[-53.99,-80.22],[-50.99,-79.61],[-48.66,-78.05],[-46.66,-77.83],[-45.15,-78.05]],
+  [[-56.13,50.69],[-56.8,49.81],[-56.14,50.15],[-55.47,49.94],[-55.82,49.59],[-53.48,49.25],[-53.79,48.52],[-53.09,48.69],[-52.65,47.54],[-53.07,46.66],[-54.18,46.81],[-53.96,47.63],[-54.24,47.75],[-55.4,46.88],[-56.0,46.92],[-55.29,47.39],[-56.25,47.63],[-59.27,47.6],[-59.42,47.9],[-58.8,48.25],[-59.23,48.52],[-58.39,49.13],[-57.36,50.72],[-56.74,51.29],[-55.41,51.59],[-56.13,50.69]],
+  [[-87.02,79.66],[-85.82,79.34],[-89.03,78.29],[-90.81,78.22],[-92.88,78.34],[-93.95,78.75],[-93.94,79.11],[-93.15,79.38],[-94.97,79.37],[-96.71,80.16],[-95.32,80.91],[-94.3,80.98],[-94.74,81.21],[-92.41,81.26],[-91.13,80.72],[-87.81,80.32],[-87.02,79.66]],
+  [[-14.51,66.46],[-14.74,65.81],[-13.61,65.13],[-14.91,64.36],[-18.66,63.5],[-22.76,63.96],[-21.78,64.4],[-23.96,64.89],[-22.19,65.08],[-22.23,65.38],[-24.33,65.61],[-23.65,66.26],[-22.13,66.41],[-20.58,65.73],[-19.06,66.28],[-17.8,65.99],[-16.17,66.53],[-14.51,66.46]],
+  [[-67.75,-53.85],[-66.45,-54.45],[-65.05,-54.7],[-65.5,-55.2],[-66.45,-55.25],[-66.96,-54.9],[-68.15,-55.61],[-69.23,-55.5],[-72.27,-54.49],[-74.66,-52.84],[-71.11,-54.07],[-70.27,-52.93],[-69.35,-52.52],[-68.63,-52.64],[-67.75,-53.85]],
+  [[108.62,-6.78],[110.54,-6.88],[110.76,-6.46],[112.61,-6.95],[112.98,-7.59],[114.48,-7.78],[115.71,-8.37],[114.57,-8.75],[113.46,-8.35],[108.28,-7.77],[106.45,-7.36],[106.28,-6.93],[105.36,-6.85],[106.05,-5.9],[107.26,-5.96],[108.49,-6.42],[108.62,-6.78]],
+  [[-108.21,76.2],[-107.82,75.85],[-105.88,75.97],[-105.71,75.48],[-106.31,75.0],[-109.7,74.85],[-112.22,74.42],[-113.74,74.39],[-113.87,74.72],[-111.79,75.16],[-117.71,75.22],[-116.35,76.2],[-115.4,76.48],[-112.59,76.14],[-110.81,75.55],[-109.07,75.47],[-110.5,76.43],[-109.58,76.79],[-108.55,76.68],[-108.21,76.2]],
+  [[143.65,50.75],[144.65,48.98],[143.18,49.31],[142.56,47.86],[143.54,46.84],[143.51,46.14],[142.75,46.74],[142.09,45.97],[141.9,48.86],[142.18,50.95],[141.59,51.94],[141.68,53.3],[142.61,53.76],[142.21,54.23],[142.65,54.37],[143.65,50.75]],
+  [[121.32,18.5],[121.94,18.22],[122.24,18.48],[122.17,17.81],[122.51,17.09],[122.25,16.26],[121.66,15.93],[121.51,15.13],[121.73,14.33],[122.7,14.34],[123.95,13.78],[124.08,12.54],[122.93,13.55],[122.67,13.19],[122.04,13.78],[121.13,13.64],[120.63,13.86],[120.99,14.53],[120.69,14.76],[120.56,14.4],[120.07,14.97],[119.88,16.36],[120.29,16.03],[120.71,18.51],[121.32,18.5]],
+  [[-68.45,-70.96],[-68.33,-71.41],[-68.78,-72.17],[-71.08,-72.5],[-72.39,-72.48],[-71.9,-72.09],[-74.19,-72.37],[-74.95,-72.07],[-75.01,-71.66],[-73.23,-71.15],[-72.07,-71.19],[-71.78,-70.68],[-71.74,-69.51],[-71.17,-69.04],[-70.25,-68.88],[-68.45,-70.96]],
+  [[143.91,44.17],[144.61,43.96],[145.32,44.38],[145.54,43.26],[144.06,42.99],[143.18,41.99],[141.61,42.68],[141.07,41.59],[139.96,41.57],[139.82,42.56],[140.31,43.33],[141.38,43.39],[141.97,45.55],[143.91,44.17]],
+  [[99.94,78.88],[97.76,78.76],[94.97,79.04],[93.31,79.43],[92.54,80.14],[91.18,80.34],[93.78,81.03],[95.94,81.25],[100.19,79.78],[99.94,78.88]],
+  [[126.38,8.41],[126.54,7.19],[126.2,6.27],[125.83,7.29],[125.36,6.79],[125.68,6.05],[125.4,5.58],[124.22,6.16],[123.94,6.89],[124.24,7.36],[123.61,7.83],[123.3,7.42],[122.82,7.46],[122.09,6.9],[121.92,7.19],[122.31,8.04],[122.94,8.32],[123.49,8.69],[123.84,8.24],[124.6,8.51],[124.76,8.96],[125.47,8.99],[125.41,9.76],[126.22,9.29],[126.38,8.41]],
+  [[-85.16,65.66],[-84.98,65.22],[-84.46,65.37],[-83.88,65.11],[-81.64,64.45],[-81.55,63.98],[-80.82,64.06],[-80.1,63.73],[-80.99,63.41],[-82.55,63.65],[-83.11,64.1],[-84.1,63.57],[-85.52,63.05],[-85.87,63.64],[-87.22,63.54],[-86.35,64.04],[-86.23,64.82],[-85.88,65.74],[-85.16,65.66]],
+  [[-100.36,73.84],[-99.16,73.63],[-97.38,73.76],[-97.12,73.47],[-98.05,72.99],[-96.54,72.56],[-96.72,71.66],[-98.36,71.27],[-99.32,71.36],[-100.01,71.74],[-102.5,72.51],[-102.48,72.83],[-100.44,72.71],[-101.54,73.36],[-100.36,73.84]],
+  [[-6.79,52.26],[-8.56,51.67],[-9.98,51.82],[-9.17,52.86],[-9.69,53.88],[-7.57,55.13],[-6.73,55.17],[-5.66,54.56],[-6.2,53.87],[-6.03,53.15],[-6.79,52.26]],
+  [[-72.58,19.87],[-71.71,19.71],[-71.59,19.88],[-70.81,19.88],[-70.21,19.62],[-69.95,19.65],[-69.77,19.29],[-69.22,19.31],[-69.26,19.01],[-68.81,18.98],[-68.32,18.61],[-68.69,18.21],[-69.17,18.42],[-69.95,18.43],[-70.13,18.25],[-70.52,18.18],[-70.67,18.43],[-71.0,18.28],[-71.4,17.6],[-71.66,17.76],[-71.71,18.04],[-72.37,18.21],[-72.84,18.14],[-73.45,18.22],[-73.92,18.03],[-74.46,18.34],[-74.37,18.66],[-72.69,18.45],[-72.33,18.67],[-72.79,19.1],[-72.78,19.48],[-73.41,19.64],[-73.19,19.92],[-72.58,19.87]],
+  [[25.45,80.41],[27.41,80.06],[25.93,79.52],[23.02,79.4],[20.08,79.57],[19.9,79.84],[18.46,79.86],[17.37,80.32],[20.46,80.6],[21.91,80.36],[22.92,80.66],[25.45,80.41]],
+  [[145.09,75.56],[144.3,74.82],[140.62,74.85],[138.96,74.61],[136.98,75.26],[137.51,75.95],[138.83,76.14],[141.47,76.09],[145.09,75.56]],
+  [[-123.51,48.51],[-124.01,48.37],[-125.65,48.83],[-125.96,49.18],[-126.85,49.53],[-127.03,49.81],[-128.06,50.0],[-128.44,50.54],[-128.36,50.77],[-126.69,50.4],[-125.75,50.29],[-124.92,49.48],[-123.92,49.06],[-123.51,48.51]],
+  [[-93.2,72.77],[-94.27,72.02],[-95.41,72.06],[-96.03,72.94],[-96.02,73.44],[-95.5,73.86],[-94.5,74.13],[-92.42,74.1],[-90.51,73.86],[-92.0,72.97],[-93.2,72.77]],
+  [[-116.2,77.65],[-116.34,76.88],[-117.11,76.53],[-118.04,76.48],[-119.9,76.05],[-121.5,75.9],[-122.86,76.12],[-121.16,76.86],[-119.11,77.51],[-117.57,77.5],[-116.2,77.65]],
+  [[145.4,-40.79],[146.36,-41.14],[147.69,-40.81],[148.29,-40.87],[148.36,-42.06],[148.02,-42.41],[147.91,-43.21],[147.56,-42.94],[146.87,-43.64],[146.05,-43.55],[145.43,-42.69],[145.3,-42.03],[144.72,-41.16],[144.74,-40.7],[145.4,-40.79]],
+  [[-59.57,-80.04],[-60.16,-81.0],[-62.25,-80.86],[-64.49,-80.92],[-65.74,-80.59],[-66.29,-80.26],[-61.88,-80.39],[-60.61,-79.63],[-59.57,-80.04]],
+  [[-98.5,76.72],[-97.74,76.26],[-97.7,75.74],[-98.16,75.0],[-99.81,74.9],[-100.88,75.06],[-100.86,75.64],[-102.5,75.56],[-102.57,76.34],[-101.49,76.31],[-99.98,76.65],[-98.58,76.59],[-98.5,76.72]],
+  [[151.98,-5.48],[151.46,-5.56],[151.3,-5.84],[150.24,-6.32],[149.71,-6.32],[148.32,-5.75],[148.4,-5.44],[149.3,-5.58],[149.85,-5.51],[150.0,-5.03],[150.14,-5.0],[150.24,-5.53],[150.81,-5.46],[151.09,-5.11],[151.65,-4.76],[151.54,-4.17],[152.14,-4.15],[152.34,-4.31],[152.32,-4.87],[151.98,-5.48]],
+  [[105.08,78.31],[99.44,77.92],[101.26,79.23],[102.09,79.35],[102.84,79.28],[105.37,78.71],[105.08,78.31]],
+  [[-100.06,78.33],[-99.67,77.91],[-101.3,78.02],[-102.95,78.34],[-105.18,78.38],[-104.21,78.68],[-105.42,78.92],[-105.49,79.3],[-103.53,79.16],[-100.82,78.8],[-100.06,78.33]],
+  [[124.44,-10.14],[123.58,-10.36],[123.46,-10.24],[123.55,-9.9],[123.98,-9.29],[124.97,-8.89],[125.09,-8.66],[126.96,-8.27],[127.34,-8.4],[126.97,-8.67],[125.09,-9.39],[124.44,-10.14]],
+  [[81.22,6.2],[80.35,5.97],[79.87,6.76],[79.7,8.2],[80.15,9.82],[80.84,9.27],[81.31,8.56],[81.79,7.52],[81.64,6.48],[81.22,6.2]],
+  [[118.5,9.32],[117.18,8.37],[117.67,9.07],[118.39,9.68],[118.99,10.38],[119.51,11.37],[119.69,10.55],[119.03,10.0],[118.5,9.32]],
+  [[167.12,-22.16],[166.74,-22.4],[165.47,-21.68],[164.17,-20.45],[164.03,-20.11],[164.46,-20.12],[165.02,-20.46],[167.12,-22.16]],
+  [[-159.21,-79.5],[-161.13,-79.63],[-162.44,-79.28],[-163.07,-78.87],[-163.71,-78.6],[-163.11,-78.22],[-161.24,-78.38],[-160.25,-78.69],[-159.48,-79.05],[-159.21,-79.5]],
+  [[121.18,22.79],[120.75,21.97],[120.22,22.81],[120.11,23.56],[120.69,24.54],[121.5,25.3],[121.95,25.0],[121.18,22.79]],
+  [[51.14,80.55],[48.89,80.34],[48.75,80.18],[47.59,80.01],[46.5,80.25],[47.07,80.56],[44.85,80.59],[46.8,80.77],[48.32,80.78],[48.52,80.51],[49.1,80.75],[50.04,80.92],[51.52,80.7],[51.14,80.55]],
+  [[-95.65,69.11],[-96.27,68.76],[-97.62,69.06],[-98.43,68.95],[-99.8,69.4],[-98.92,69.71],[-98.22,70.14],[-96.56,69.68],[-95.65,69.11]],
+  [[153.14,-4.5],[152.83,-4.77],[152.64,-4.18],[152.41,-3.79],[151.38,-3.04],[150.66,-2.74],[150.94,-2.5],[152.24,-3.24],[153.02,-3.98],[153.14,-4.5]],
+  [[15.52,38.23],[15.16,37.44],[15.31,37.13],[15.1,36.62],[14.33,37.0],[12.43,37.61],[12.57,38.13],[13.74,38.04],[15.52,38.23]],
+  [[-98.98,-71.93],[-97.88,-72.07],[-96.79,-71.95],[-96.2,-72.52],[-96.98,-72.44],[-100.78,-72.5],[-101.8,-72.31],[-102.33,-71.89],[-101.7,-71.72],[-98.98,-71.93]],
+  [[-76.34,73.1],[-76.25,72.83],[-78.39,72.88],[-79.49,72.74],[-80.88,73.33],[-80.83,73.69],[-80.35,73.76],[-78.06,73.65],[-76.34,73.1]],
+  [[110.34,18.68],[109.48,18.2],[108.65,18.51],[108.63,19.37],[109.12,19.82],[110.21,20.1],[110.79,20.08],[111.01,19.7],[110.57,19.26],[110.34,18.68]],
+  [[-58.55,-51.1],[-57.75,-51.55],[-58.05,-51.9],[-59.4,-52.2],[-59.85,-51.85],[-60.7,-52.3],[-61.2,-51.85],[-60.0,-51.25],[-59.15,-51.5],[-58.55,-51.1]],
+  [[-132.71,54.04],[-131.75,54.12],[-132.05,52.98],[-131.18,52.18],[-131.58,52.18],[-132.18,52.64],[-132.55,53.1],[-133.06,53.41],[-133.24,53.85],[-133.18,54.17],[-132.71,54.04]],
+  [[24.72,77.85],[22.49,77.45],[20.73,77.68],[21.41,77.93],[20.81,78.25],[22.88,78.46],[23.28,78.08],[24.72,77.85]],
+  [[134.64,34.15],[134.77,33.81],[134.2,33.2],[133.79,33.52],[133.28,33.29],[133.02,32.7],[132.36,32.99],[132.37,33.46],[132.93,34.06],[133.49,33.94],[133.91,34.36],[134.64,34.15]],
+  [[128.69,1.13],[128.63,0.26],[128.12,0.36],[127.97,-0.25],[128.38,-0.78],[128.1,-0.9],[127.7,-0.27],[127.4,1.01],[127.6,1.81],[127.93,2.17],[128.0,1.63],[128.6,1.54],[128.69,1.13]],
+  [[9.21,41.21],[9.81,40.5],[9.67,39.18],[9.21,39.24],[8.81,38.91],[8.43,39.17],[8.39,40.38],[8.16,40.95],[8.71,40.9],[9.21,41.21]],
+  [[123.98,10.28],[123.62,9.95],[123.31,9.32],[123.0,9.02],[122.38,9.71],[122.84,10.26],[122.95,10.88],[123.5,10.94],[123.34,10.27],[124.08,11.23],[123.98,10.28]],
+  [[125.5,12.16],[125.78,11.05],[125.01,11.31],[125.03,10.98],[125.28,10.36],[124.8,10.13],[124.76,10.84],[124.46,10.89],[124.3,11.49],[124.89,11.42],[124.88,11.79],[124.27,12.56],[125.23,12.54],[125.5,12.16]],
+  [[-121.21,-73.5],[-119.92,-73.66],[-118.72,-73.48],[-119.29,-73.83],[-120.23,-74.09],[-121.62,-74.01],[-122.62,-73.66],[-122.41,-73.32],[-121.21,-73.5]],
+  [[155.88,-6.82],[155.6,-6.92],[155.17,-6.54],[154.73,-5.9],[154.52,-5.14],[154.65,-5.04],[154.76,-5.34],[155.06,-5.57],[155.55,-6.2],[156.02,-6.54],[155.88,-6.82]],
+  [[34.58,35.67],[33.9,35.25],[34.0,34.98],[32.98,34.57],[32.49,34.7],[32.26,35.1],[32.8,35.14],[32.95,35.39],[33.67,35.37],[34.58,35.67]],
+  [[-63.66,46.55],[-62.94,46.42],[-62.01,46.44],[-62.51,46.03],[-62.87,45.97],[-64.14,46.39],[-64.39,46.73],[-64.01,47.04],[-63.66,46.55]],
+  [[-75.87,67.15],[-76.99,67.1],[-77.24,67.59],[-76.81,68.15],[-75.89,68.29],[-75.11,68.01],[-75.1,67.58],[-75.22,67.44],[-75.87,67.15]],
+  [[122.9,-8.09],[122.76,-8.65],[121.25,-8.93],[119.92,-8.81],[119.92,-8.45],[120.71,-8.24],[121.34,-8.54],[122.01,-8.46],[122.9,-8.09]],
+  [[-171.73,63.78],[-171.12,63.59],[-170.49,63.69],[-169.68,63.43],[-168.69,63.3],[-168.77,63.19],[-169.53,62.98],[-170.67,63.38],[-171.55,63.32],[-171.79,63.41],[-171.73,63.78]],
+  [[117.9,-8.09],[118.26,-8.36],[118.88,-8.28],[119.13,-8.71],[117.28,-9.04],[116.74,-9.03],[117.08,-8.46],[117.63,-8.45],[117.9,-8.09]],
+  [[23.7,35.71],[24.25,35.37],[25.03,35.43],[25.77,35.35],[25.75,35.18],[26.29,35.3],[26.16,35.0],[24.72,34.92],[24.73,35.09],[23.51,35.28],[23.7,35.71]],
+  [[-76.9,17.87],[-77.2,17.7],[-77.77,17.86],[-78.34,18.23],[-78.22,18.45],[-77.8,18.52],[-76.89,18.4],[-76.37,18.16],[-76.2,17.89],[-76.9,17.87]],
+  [[-155.54,19.08],[-155.69,18.92],[-155.94,19.06],[-155.91,19.34],[-156.07,19.7],[-155.85,19.98],[-155.92,20.17],[-155.86,20.27],[-155.22,19.99],[-154.81,19.51],[-155.54,19.08]],
+  [[178.37,-17.34],[178.72,-17.63],[178.55,-18.15],[177.93,-18.29],[177.38,-18.16],[177.29,-17.72],[177.67,-17.38],[178.12,-17.51],[178.37,-17.34]],
+  [[179.36,-16.8],[178.73,-17.01],[178.6,-16.64],[179.41,-16.38]],
+];
+
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+const projX = (lon) => ((lon + 180) / 360) * 1000;
+const projY = (lat) => ((90 - lat) / 180) * 500;
+
+const mapMarkers = new Map();
+
+function buildMap() {
+  const svg = document.getElementById('worldMap');
+  svg.innerHTML = '';
+
+  const defs = svgEl('defs');
+  defs.innerHTML = `
+    <radialGradient id="oceanGrad" cx="50%" cy="42%" r="78%">
+      <stop offset="0%" stop-color="#0d2439"/>
+      <stop offset="60%" stop-color="#081625"/>
+      <stop offset="100%" stop-color="#040a12"/>
+    </radialGradient>
+    <linearGradient id="landGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d3a50"/>
+      <stop offset="100%" stop-color="#0f2133"/>
+    </linearGradient>
+    <radialGradient id="haloGrad">
+      <stop offset="0%" stop-color="rgba(94,234,212,.18)"/>
+      <stop offset="100%" stop-color="rgba(94,234,212,0)"/>
+    </radialGradient>`;
+  svg.appendChild(defs);
+
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 1000, height: 500, class: 'ocean' }));
+
+  // 经纬网格
+  const grat = svgEl('g');
+  for (let lon = -150; lon <= 150; lon += 30) {
+    grat.appendChild(svgEl('line', { x1: projX(lon), y1: 0, x2: projX(lon), y2: 500, class: 'grat' }));
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    grat.appendChild(svgEl('line', { x1: 0, y1: projY(lat), x2: 1000, y2: projY(lat), class: 'grat' }));
+  }
+  svg.appendChild(grat);
+
+  // 陆地：Natural Earth 110m 数据，已离线简化并内嵌（见 LAND_RINGS）
+  const d = LAND_RINGS.map((r) =>
+    'M' + r.map((p) => `${projX(p[0]).toFixed(1)} ${projY(p[1]).toFixed(1)}`).join('L') + 'Z'
+  ).join('');
+  const landPath = svgEl('path', { d, class: 'land', 'fill-rule': 'evenodd' });
+  svg.appendChild(landPath);
+
+  // 标记：自动聚合相近点位，扇形展开并画引线，保证每个标记都可点击
+  const projected = COASTERS.map((def) => ({ def, x: projX(def.lon), y: projY(def.lat) }));
+  const clusters = [];
+  projected.forEach((p) => {
+    let cl = clusters.find((c) => Math.hypot(c.cx - p.x, c.cy - p.y) < 10.5);
+    if (!cl) { cl = { items: [], cx: 0, cy: 0 }; clusters.push(cl); }
+    cl.items.push(p);
+    cl.cx = cl.items.reduce((a, b) => a + b.x, 0) / cl.items.length;
+    cl.cy = cl.items.reduce((a, b) => a + b.y, 0) / cl.items.length;
+  });
+
+  const leaderG = svgEl('g');
+  svg.appendChild(leaderG);
+  const markerG = svgEl('g');
+  svg.appendChild(markerG);
+
+  const allMarkers = [];
+  clusters.forEach((cl) => {
+    // 按真实方位排序，避免引线交叉
+    cl.items.sort((a, b) =>
+      Math.atan2(a.y - cl.cy, a.x - cl.cx) - Math.atan2(b.y - cl.cy, b.x - cl.cx));
+    cl.items.forEach((p, i) => {
+      let x = p.x, y = p.y;
+      if (cl.items.length > 1) {
+        const ang = -Math.PI / 2 + (i / cl.items.length) * Math.PI * 2;
+        const rad = 26 + cl.items.length * 4;
+        x = cl.cx + Math.cos(ang) * rad;
+        y = cl.cy + Math.sin(ang) * rad * 0.8;
+        leaderG.appendChild(svgEl('line', {
+          x1: p.x, y1: p.y, x2: x, y2: y,
+          stroke: 'rgba(94,234,212,.28)', 'stroke-width': 0.7, 'stroke-dasharray': '1.5 2.2',
+        }));
+      }
+      allMarkers.push({ def: p.def, x, y });
+      createMarker(p.def, x, y, markerG);
+    });
+  });
+
+  // 入场动画
+  allMarkers.forEach((m, index) => {
+    const g = mapMarkers.get(m.def.id);
+    if (!g) return;
+    g.style.opacity = '0';
+    g.style.transition = 'opacity .5s ease';
+    setTimeout(() => { g.style.opacity = '1'; }, 180 + index * 45);
+  });
+}
+
+function markerScale() { return Math.min(innerWidth, innerHeight) < 700 ? 1.65 : 1; }
+function updateMarkerScale() {
+  const k = markerScale();
+  document.querySelectorAll('#worldMap .m-inner').forEach((el) => {
+    el.setAttribute('transform', `scale(${k.toFixed(3)})`);
+  });
+}
+function createMarker(def, x, y, parent) {
+  const g = svgEl('g', {
+    class: 'marker',
+    transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`,
+  });
+  g.dataset.id = def.id;
+  const inner = svgEl('g', { class: 'm-inner', transform: `scale(${markerScale().toFixed(3)})` });
+  inner.appendChild(svgEl('circle', { class: 'halo', r: 7 }));
+  inner.appendChild(svgEl('circle', { class: 'ring', r: 5.2 }));
+  inner.appendChild(svgEl('circle', { class: 'dot', r: 2.3 }));
+  inner.appendChild(svgEl('circle', { class: 'hit', r: 11 }));
+  const label = svgEl('text', { class: 'label', y: -11, 'text-anchor': 'middle' });
+  label.textContent = def.name;
+  inner.appendChild(label);
+  g.appendChild(inner);
+
+  g.addEventListener('pointerenter', (e) => showTooltip(def, e));
+  g.addEventListener('pointermove', (e) => { if (!mapPan.moved) moveTooltip(e); });
+  g.addEventListener('pointerleave', hideTooltip);
+  g.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (mapPan.moved) return;
+    hideTooltip();
+    startRide(def);
+  });
+  parent.appendChild(g);
+  mapMarkers.set(def.id, g);
+}
+
+function showTooltip(def, e) {
+  tooltip.querySelector('.tt-name').textContent = def.name;
+  tooltip.querySelector('.tt-park').textContent = def.park;
+  tooltip.querySelector('.tt-country').textContent = def.country;
+  tooltip.querySelector('.tt-rec').textContent = def.record;
+  tooltip.querySelector('.tt-stats').innerHTML =
+    `<span>速度 <b>${def.stats.speed}</b> km/h</span>` +
+    `<span>高度 <b>${def.stats.height}</b> m</span>` +
+    `<span>长度 <b>${def.stats.length}</b> m</span>` +
+    (def.stats.inv ? `<span>翻滚 <b>${def.stats.inv}</b></span>` : '');
+  tooltip.classList.add('show');
+  moveTooltip(e);
+}
+function moveTooltip(e) {
+  const pad = 16;
+  const w = tooltip.offsetWidth || 250;
+  const h = tooltip.offsetHeight || 150;
+  let x = e.clientX;
+  let y = e.clientY - 18;
+  x = Math.max(pad + w / 2, Math.min(innerWidth - pad - w / 2, x));
+  y = Math.max(pad + h, Math.min(innerHeight - pad, y));
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+function hideTooltip() { tooltip.classList.remove('show'); }
+
+/* ---- 地图平移 / 缩放 ---- */
+const mapPan = { x: 0, y: 0, s: 1, moved: false, drag: null, pinchD: 0, pinchS: 1 };
+const mapSvg = document.getElementById('worldMap');
+const mapViewport = document.getElementById('mapViewport');
+
+function applyMapTransform() {
+  mapSvg.style.transform = `translate(${mapPan.x.toFixed(1)}px, ${mapPan.y.toFixed(1)}px) scale(${mapPan.s.toFixed(3)})`;
+}
+
+function zoomMap(factor) {
+  mapPan.s = Math.max(0.85, Math.min(4, mapPan.s * factor));
+  applyMapTransform();
+}
+
+const mapPtrs = new Map();
+mapViewport.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  mapPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (mapPtrs.size === 2) {
+    // 双指缩放
+    mapPan.drag = null;
+    mapPan.moved = false;
+    const [a, b] = [...mapPtrs.values()];
+    mapPan.pinchD = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    mapPan.pinchS = mapPan.s;
+    return;
+  }
+  if (mapPtrs.size > 2) return;
+  mapPan.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: mapPan.x, py: mapPan.y };
+  mapPan.moved = false;
+});
+window.addEventListener('pointermove', (e) => {
+  if (mapPtrs.has(e.pointerId)) mapPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  // 双指缩放
+  if (mapPtrs.size === 2 && mapPan.pinchD) {
+    const [a, b] = [...mapPtrs.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    mapPan.s = Math.max(0.85, Math.min(4, mapPan.pinchS * (d / mapPan.pinchD)));
+    applyMapTransform();
+    mapPan.moved = true;
+    return;
+  }
+
+  const d = mapPan.drag;
+  if (!d || e.pointerId !== d.id) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (!mapPan.moved && Math.abs(dx) + Math.abs(dy) > 6) {
+    mapPan.moved = true;
+    mapViewport.classList.add('dragging');
+    hideTooltip();
+  }
+  if (mapPan.moved) {
+    mapPan.x = d.px + dx;
+    mapPan.y = d.py + dy;
+    applyMapTransform();
+  }
+});
+const endMapDrag = (e) => {
+  mapPtrs.delete(e.pointerId);
+  if (mapPtrs.size < 2) mapPan.pinchD = 0;
+  if (mapPan.drag && e.pointerId === mapPan.drag.id) {
+    mapPan.drag = null;
+    mapViewport.classList.remove('dragging');
+    // 拖拽结束后的 click 需要被忽略；随后恢复悬浮提示
+    setTimeout(() => { mapPan.moved = false; }, 0);
+  }
+};
+window.addEventListener('pointerup', endMapDrag);
+window.addEventListener('pointercancel', endMapDrag);
+mapViewport.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoomMap(Math.exp(-e.deltaY * 0.0016));
+}, { passive: false });
+
+document.getElementById('zoomIn').addEventListener('click', () => zoomMap(1.35));
+document.getElementById('zoomOut').addEventListener('click', () => zoomMap(1 / 1.35));
+document.getElementById('zoomReset').addEventListener('click', () => {
+  mapPan.x = 0; mapPan.y = 0; mapPan.s = 1; applyMapTransform();
+});
+
+/* ---- 底部名录 ---- */
+function buildChips() {
+  const rail = document.getElementById('chipRail');
+  rail.innerHTML = '';
+  COASTERS.forEach((def) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.innerHTML = `<i></i><b>${def.name}</b>`;
+    b.addEventListener('click', () => startRide(def));
+    b.addEventListener('mouseenter', () => mapMarkers.get(def.id)?.classList.add('hot'));
+    b.addEventListener('mouseleave', () => mapMarkers.get(def.id)?.classList.remove('hot'));
+    rail.appendChild(b);
+  });
+}
+
+/* ==========================================================================
+   9. 主程序
+   ========================================================================== */
+const canvas = document.getElementById('scene');
+const loading = document.getElementById('loading');
+const loadingName = document.getElementById('loadingName');
+let renderer = null;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+} catch (err) {
+  console.error('WebGL 初始化失败', err);
+}
+
+const audio = new AudioEngine();
+let session = null;
+let currentDef = null;
+let currentWeather = 'sunny';
+try { currentWeather = localStorage.getItem('coasterWeather') || 'sunny'; } catch (e) {}
+if (!WEATHER[currentWeather]) currentWeather = 'sunny';
+
+const $ = (id) => document.getElementById(id);
+
+onHud = (hud, laps) => {
+  const skip = $('btnSkip');
+  if (skip && session) {
+    const onLift = session.track.regionAt(session.u) === 'lift';
+    skip.style.display = onLift ? 'flex' : 'none';
+  }
+  $('hudSpeed').textContent = Math.round(hud.speed);
+  $('hudHeight').textContent = Math.round(hud.height);
+  $('hudG').textContent = hud.g.toFixed(1);
+  $('lapInfo').textContent = 'LAP ' + laps;
+};
+onLap = (laps) => { $('lapInfo').textContent = 'LAP ' + laps; };
+
+function disposeSession() {
+  if (session) {
+    try { session.dispose(); } catch (e) { console.warn(e); }
+    session = null;
+  }
+}
+
+async function startRide(def) {
+  if (!renderer) {
+    alert('当前浏览器不支持 WebGL，无法启动 3D 场景。');
+    return;
+  }
+  audio.init();
+  currentDef = def;
+
+  mapScreen.classList.remove('active');
+  rideScreen.classList.add('active');
+  loading.classList.add('show');
+  loadingName.textContent = def.name;
+  hideTooltip();
+
+  // 先让加载动画绘制一帧
+  await new Promise((r) => setTimeout(r, 80));
+
+  disposeSession();
+  try {
+    session = new RideSession(def, renderer, currentWeather, audio);
+    session.resize();
+    renderer.setSize(innerWidth, innerHeight, false);
+  } catch (err) {
+    console.error('构建轨道失败', err);
+    loadingName.textContent = '构建失败，即将返回地图';
+    setTimeout(backToMap, 2200);
+    return;
+  }
+
+  $('rideName').textContent = def.name;
+  $('rideMeta').innerHTML = `${def.park} · ${def.country} &nbsp;|&nbsp; ${def.record}`;
+  $('hudLen').textContent = def.stats.length;
+  $('lapInfo').textContent = 'LAP 1';
+  $('panelHint').textContent = session.camMode === 'third'
+    ? '拖动旋转视角 · 滚轮缩放 · C 切换视角'
+    : '点击「第三人称」可自由观察轨道 · C 切换视角';
+
+  // 相机按钮状态
+  document.querySelectorAll('#camSeg button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.cam === session.camMode);
+  });
+
+  $('btnSkip').style.display = 'none';
+  loading.classList.remove('show');
+}
+
+function backToMap() {
+  disposeSession();
+  rideScreen.classList.remove('active');
+  mapScreen.classList.add('active');
+  audio.stopRide();
+  hideTooltip();
+  currentDef = null;
+}
+
+/* ---- 控制面板 ---- */
+document.querySelectorAll('#camSeg button').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (!session) return;
+    session.setCam(b.dataset.cam);
+    document.querySelectorAll('#camSeg button').forEach((x) => x.classList.toggle('active', x === b));
+    $('panelHint').textContent = b.dataset.cam === 'third'
+      ? '拖动旋转视角 · 滚轮缩放 · C 切换视角'
+      : '点击「第三人称」可自由观察轨道 · C 切换视角';
+  });
+});
+
+const weatherSelect = $('weatherSelect');
+weatherSelect.value = currentWeather;
+weatherSelect.addEventListener('change', () => {
+  currentWeather = weatherSelect.value;
+  try { localStorage.setItem('coasterWeather', currentWeather); } catch (e) {}
+  if (session) session.weather.setWeather(currentWeather);
+});
+
+$('btnRide').addEventListener('click', () => { if (session) session.reset(); });
+$('btnSkip').addEventListener('click', () => { if (session) session.skipLift(); });
+$('btnMap').addEventListener('click', backToMap);
+$('btnMapTop').addEventListener('click', backToMap);
+
+const btnMute = $('btnMute');
+btnMute.addEventListener('click', () => {
+  audio.init();
+  audio.setMuted(!audio.muted);
+  btnMute.classList.toggle('muted-off', audio.muted);
+  $('muteLabel').textContent = audio.muted ? '已静音' : '音效开';
+  $('muteIcon').innerHTML = audio.muted
+    ? '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l4 6M21 9l-4 6"/>'
+    : '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/>';
+});
+
+/* ---- 第三人称拖拽 / 缩放 ---- */
+const pointers = new Map();
+let pinchStart = 0, pinchDist0 = 0;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!session || session.camMode !== 'third') return;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件/已释放的指针 */ }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const pts = [...pointers.values()];
+    pinchDist0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    pinchStart = session.third.dist;
+  }
+  session.third.dragging = true;
+  session.third.idle = 0;
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!session || session.camMode !== 'third' || !pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    const pts = [...pointers.values()];
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchDist0 > 0) {
+      session.third.dist = Math.max(7, Math.min(45, pinchStart * (pinchDist0 / Math.max(1, d))));
+      session.third.idle = 0;
+    }
+    return;
+  }
+  const dx = e.clientX - prev.x;
+  const dy = e.clientY - prev.y;
+  session.third.yaw += dx * 0.006;
+  session.third.pitch = Math.max(-0.15, Math.min(1.15, session.third.pitch + dy * 0.004));
+  session.third.idle = 0;
+});
+const endPointer = (e) => {
+  pointers.delete(e.pointerId);
+  if (session) session.third.dragging = pointers.size > 0;
+  pinchDist0 = 0;
+};
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', (e) => {
+  if (!session || session.camMode !== 'third') return;
+  e.preventDefault();
+  session.third.dist = Math.max(7, Math.min(45, session.third.dist * Math.exp(e.deltaY * 0.0012)));
+  session.third.idle = 0;
+}, { passive: false });
+
+/* ---- 键盘快捷键 ---- */
+window.addEventListener('keydown', (e) => {
+  if (!session) return;
+  const k = e.key.toLowerCase();
+  if (k === 'c') {
+    const mode = session.camMode === 'pov' ? 'third' : 'pov';
+    document.querySelector(`#camSeg button[data-cam="${mode}"]`)?.click();
+  } else if (k === 'r') {
+    session.reset();
+  } else if (k === 'l') {
+    session.skipLift();
+  } else if (k === 'm') {
+    btnMute.click();
+  } else if (e.key === 'Escape') {
+    backToMap();
+  }
+});
+
+/* ---- 窗口尺寸 ---- */
+function onResize() {
+  if (!renderer) return;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 2));
+  renderer.setSize(innerWidth, innerHeight, false);
+  if (session) session.resize();
+  updateMarkerScale();
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+
+/* ---- 主循环 ---- */
+let last = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.25, Math.max(0.0005, (now - last) / 1000));
+  last = now;
+  if (session && rideScreen.classList.contains('active')) {
+    session.update(dt);
+    if (renderer) renderer.render(session.scene, session.camera);
+  }
+}
+requestAnimationFrame(tick);
+
+/* ---- 启动 ---- */
+buildMap();
+buildChips();
+applyMapTransform();
+window.addEventListener('beforeunload', () => {
+  audio.dispose();
+  disposeSession();
+});
+
+// 暴露给控制台，方便调试 / 二次开发
+window.COASTER_ATLAS = { COASTERS, THEMES, WEATHER, startRide, buildTrack, RideSession, audio, renderer, get session() { return session; } };
+</script>
+</body>
+</html>
