@@ -81,6 +81,8 @@ npm run build && node node_modules/vite/bin/vite.js preview --port 5900 --strict
 
 ## 待办（已知，未做）
 
+- 补景点：欧洲 5 + 亚洲 3 的清单与验证步骤见 [coaster-plan.md](coaster-plan.md)
+
 - 没有画质分档：只有一个 `isMobile` 二元开关（云 54/96、地表 1024/2048、雨雪 1400/2800 · 900/1800、dpr 1.75/2）。
 - 没有 bloom（`EffectComposer + UnrealBloomPass`）。轨道灯带、车头灯、路灯已有 `emissiveIntensity` 2.6–4，接上就有明显效果；接之前必须先做画质分档。
 
