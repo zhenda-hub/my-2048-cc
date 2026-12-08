@@ -22,7 +22,7 @@
 | 章节 | 内容 | 常改什么 |
 |---|---|---|
 | CSS `0.` | `:root` 设计变量 + 单刻度 | 颜色 token、`--s` / `--fs` 刻度 |
-| CSS `1.` | 世界地图启动页样式 | 品牌栏、底部车次胶囊、悬浮卡 |
+| CSS `1.` | 世界地图启动页样式 | 品牌栏、底部洲标签 + 名录、悬浮卡 |
 | CSS `2.` | 乘坐界面样式 | HUD、控制台面板、`#backlib` |
 | CSS `3.` | 响应式 | 只放**布局开关**（媒体查询里不许写 px 尺寸） |
 | JS `1.` | 数据层 `COASTERS`（16 条） | 加/改轨道数据、配色、天气主题 |
@@ -41,6 +41,7 @@
 ```js
 {
   id, name, park, country, lat, lon, jitter,   // 地图位置
+  continent,                                    // 大洲（亚洲/欧洲/北美洲/…），首页名录按它分组
   record,                                       // 悬浮卡里的「纪录」一句
   opened, maker, duration, maxG, desc,          // 档案（2026-12 从 B 的 26 字段版搬入）
   stats: { speed, height, length, inv },        // HUD 与卡片里的数值

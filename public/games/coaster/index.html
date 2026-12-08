@@ -47,6 +47,7 @@ h1,h2,h3,p{margin:0}
    1. 世界地图（启动页）
    ========================================================================== */
 #mapScreen{
+  display:flex;flex-direction:column;
   background:
     radial-gradient(1200px 700px at 70% -10%, rgba(45,110,160,.28), transparent 60%),
     radial-gradient(900px 600px at 10% 100%, rgba(94,234,212,.10), transparent 60%),
@@ -61,7 +62,7 @@ h1,h2,h3,p{margin:0}
   mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
   -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
 }
-.topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;
+.topbar{position:relative;display:flex;align-items:flex-start;flex:0 0 auto;
   justify-content:space-between;padding:calc(var(--s)*1.42) calc(var(--s)*1.59);z-index:5;gap:calc(var(--s)*1.77)}
 .brand{display:flex;align-items:center;gap:calc(var(--s)*1.42)}
 .brand-mark{width:calc(var(--s)*3.19);height:calc(var(--s)*3.19);border-radius:14px;flex:none;position:relative;
@@ -78,7 +79,7 @@ h1,h2,h3,p{margin:0}
   backdrop-filter:blur(12px);font-family:"JetBrains Mono",monospace;letter-spacing:.02em;white-space:nowrap}
 .topstats i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
 
-.map-stage{position:absolute;inset:calc(var(--s)*6.9) calc(var(--s)*1.24) calc(var(--s)*8.14);display:flex;align-items:center;justify-content:center;z-index:2}
+.map-stage{position:relative;flex:1 1 auto;min-height:0;margin:calc(var(--s)*1.24) calc(var(--s)*1.24) 0;display:flex;align-items:center;justify-content:center;z-index:2}
 .map-frame{position:relative;width:100%;max-width:1180px;aspect-ratio:2/1;max-height:100%;
   border-radius:20px;border:1px solid var(--line);
   background:linear-gradient(180deg,rgba(9,17,29,.86),rgba(5,9,16,.96));
@@ -138,15 +139,27 @@ h1,h2,h3,p{margin:0}
 .tooltip .tt-meta b{color:#cfe4f5;font-weight:500}
 .tooltip .tt-go{font-size:calc(var(--fs)*0.59);color:var(--teal);margin-top:calc(var(--s)*0.8);letter-spacing:.08em}
 
-/* 底部名录 */
-.chiprail{position:absolute;left:0;right:0;bottom:0;padding:calc(var(--s)*0.88) calc(var(--s)*1.42) calc(var(--s)*1.24);z-index:5;
-  display:flex;gap:calc(var(--s)*0.71);overflow-x:auto;scrollbar-width:none;
-  mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
-  -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
-.chiprail::-webkit-scrollbar{display:none}
+/* 底部名录：第一行洲标签，第二行该洲的 chips（网格铺开，不横向滑动） */
+.chiprail{position:relative;flex:0 0 auto;z-index:5;
+  display:flex;flex-direction:column;gap:calc(var(--s)*0.53);
+  padding:calc(var(--s)*0.88) calc(var(--s)*1.42) calc(var(--s)*1.24 + env(safe-area-inset-bottom))}
+.cont-tabs,.chiprow{display:flex;overflow-x:auto;scrollbar-width:none;gap:calc(var(--s)*0.71)}
+.cont-tabs{gap:calc(var(--s)*0.62)}
+.cont-tabs::-webkit-scrollbar,.chiprow::-webkit-scrollbar{display:none}
+.chiprow{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--fs)*7.4),1fr));gap:calc(var(--s)*0.62);overflow:visible}
+.chiprow::-webkit-scrollbar{display:none}
+.cont-tab{flex:none;display:inline-flex;align-items:center;gap:calc(var(--s)*0.45);
+  padding:0 calc(var(--s)*0.95);border-radius:999px;border:1px solid var(--line);
+  background:rgba(10,17,28,.55);color:var(--muted);font-size:calc(var(--fs)*0.62);white-space:nowrap;
+  transition:.18s;backdrop-filter:blur(8px)}
+.cont-tab span{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.55);opacity:.65}
+.cont-tab:hover{color:var(--text);border-color:rgba(94,234,212,.4)}
+.cont-tab.on{color:#04121a;background:var(--teal);border-color:var(--teal)}
+.cont-tab.on span{opacity:.8}
 .chip{flex:none;padding:calc(var(--s)*0.62) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line);
   background:rgba(10,17,28,.6);font-size:calc(var(--fs)*0.68);color:var(--muted);white-space:nowrap;
-  transition:.18s;display:flex;align-items:center;gap:calc(var(--s)*0.62);backdrop-filter:blur(8px)}
+  transition:.18s;display:flex;align-items:center;gap:calc(var(--s)*0.62);backdrop-filter:blur(8px);min-width:0}
+.chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:rgba(251,191,36,.75);flex:none}
 .chip:hover,.chip.hot{color:var(--text);border-color:rgba(94,234,212,.45);background:rgba(16,30,44,.85)}
 .chip b{font-weight:500;color:inherit}
@@ -309,7 +322,7 @@ h1,h2,h3,p{margin:0}
 .map-toolbar{top:58px !important}
 
 /* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
-.seg button,.btnrow button,.chip,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+.seg button,.btnrow button,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
 
 /* #backlib 固定右上（宽度约 6.8 倍 --fs）。顶栏 / 乘骑头栏右侧让出这段宽度，
    否则 901px 以上会压住 .topstats 与「返回地图」按钮。 */
@@ -331,7 +344,7 @@ h1,h2,h3,p{margin:0}
         <h1>3D 过山车 · 环球旅程</h1>
       </div>
     </div>
-    <div class="topstats"><i></i>16 条传奇轨道<span style="opacity:.4">/</span>6 大洲<span style="opacity:.4">/</span>实时物理</div>
+    <div class="topstats"><i></i>16 条传奇轨道<span style="opacity:.4">/</span>3 大洲<span style="opacity:.4">/</span>实时物理</div>
   </header>
 
   <main class="map-stage">
@@ -348,7 +361,10 @@ h1,h2,h3,p{margin:0}
     </div>
   </main>
 
-  <footer class="chiprail" id="chipRail"></footer>
+  <footer class="chiprail" id="chipRail">
+    <div class="cont-tabs" id="contTabs"></div>
+    <div class="chiprow" id="chipRow"></div>
+  </footer>
 </div>
 
 <!-- 悬停提示（跟随鼠标） -->
@@ -587,7 +603,7 @@ const WEATHER = {
 const COASTERS = [
   {
     id: 'formula-rossa', name: 'Formula Rossa', park: 'Ferrari World',
-    country: '阿联酋 · 阿布扎比', lat: 24.49, lon: 54.61, jitter: [0, 0],
+    country: '阿联酋 · 阿布扎比', continent: '亚洲', lat: 24.49, lon: 54.61, jitter: [0, 0],
     record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，最高 52 m。',
     opened: 2010, maker: 'Intamin', duration: 92, maxG: 4.8,
     desc: '红色F1赛车主题的液压弹射过山车，4.9秒加速至240km/h。穿越沙漠赛道，需戴护目镜抵御风沙。',
@@ -605,7 +621,7 @@ const COASTERS = [
   },
   {
     id: 'falcons-flight', name: "Falcon's Flight", park: 'Six Flags Qiddiya City',
-    country: '沙特阿拉伯 · 利雅得', lat: 24.60, lon: 46.40, jitter: [0, 0],
+    country: '沙特阿拉伯 · 利雅得', continent: '亚洲', lat: 24.60, lon: 46.40, jitter: [0, 0],
     record: '世界最高 · 最快 · 最长记录保持者 — 250 km/h，195 m 落差，4.3 km。',
     opened: 2025, maker: 'Intamin', duration: 215, maxG: 4.5,
     desc: '从图瓦伊格悬崖俯冲而下的三连弹射巨兽，最高时速250km/h。4.25公里轨道横跨沙漠峡谷，如猎鹰掠过。',
@@ -622,7 +638,7 @@ const COASTERS = [
   },
   {
     id: 'kingda-ka', name: 'Kingda Ka', park: 'Six Flags Great Adventure',
-    country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [-10, 0],
+    country: '美国 · 新泽西', continent: '北美洲', lat: 40.14, lon: -74.44, jitter: [-10, 0],
     record: '前世界最高过山车 — 139 m 垂直扭转塔，3.5 秒弹射至 206 km/h。',
     opened: 2005, maker: 'Intamin', duration: 28, maxG: 4.0,
     desc: '曾经的绿色钢铁巨塔以3.5秒弹射至206km/h，直冲139米高空。2025年爆破拆除，只余传说。',
@@ -638,7 +654,7 @@ const COASTERS = [
   },
   {
     id: 'millennium-force', name: 'Millennium Force', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [-13, -4],
+    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [-13, -4],
     record: '世界首座突破 300 英尺的过山车 — 94 m 提升，80° 落差，149 km/h。',
     opened: 2000, maker: 'Intamin', duration: 140, maxG: 4.5,
     desc: '蓝色轨道沿伊利湖岸爬升94米，以80°俯冲掠过湖面。三座大坡与隧道带来持续失重。',
@@ -655,7 +671,7 @@ const COASTERS = [
   },
   {
     id: 'steel-dragon', name: 'Steel Dragon 2000', park: 'Nagashima Spa Land',
-    country: '日本 · 三重县', lat: 35.05, lon: 136.69, jitter: [0, 0],
+    country: '日本 · 三重县', continent: '亚洲', lat: 35.05, lon: 136.69, jitter: [0, 0],
     record: '世界最长钢制过山车 — 2,479 m，97 m 高度，152 km/h。',
     opened: 2000, maker: 'D.H. Morgan Manufacturing', duration: 240, maxG: 3.5,
     desc: '白色钢龙盘踞长岛温泉，97米提升后以153km/h俯冲。双螺旋与连绵坡道构成经典往返布局。',
@@ -672,7 +688,7 @@ const COASTERS = [
   },
   {
     id: 'the-smiler', name: 'The Smiler', park: 'Alton Towers',
-    country: '英国 · 斯塔福德郡', lat: 52.99, lon: -1.89, jitter: [0, 0],
+    country: '英国 · 斯塔福德郡', continent: '欧洲', lat: 52.99, lon: -1.89, jitter: [0, 0],
     record: '世界翻滚最多的过山车 — 14 次倒挂，1170 m 轨道。',
     opened: 2013, maker: 'Gerstlauer', duration: 165, maxG: 4.6,
     desc: '灰色轨道在阿尔顿庄园上空疯狂缠绕，14次翻滚令人晕眩。微笑主题与迷幻音效贯穿全程。',
@@ -690,7 +706,7 @@ const COASTERS = [
   },
   {
     id: 'takabisha', name: 'Takabisha', park: 'Fuji-Q Highland',
-    country: '日本 · 山梨县', lat: 35.49, lon: 138.78, jitter: [0, 0],
+    country: '日本 · 山梨县', continent: '亚洲', lat: 35.49, lon: 138.78, jitter: [0, 0],
     record: '世界最陡过山车 — 121° 超越垂直的坠落，弹射 + 7 次翻滚。',
     opened: 2011, maker: 'Gerstlauer', duration: 112, maxG: 4.4,
     desc: '从富士山脚出发，2秒弹射至100km/h，再挑战121°倒挂俯冲。七次反转藏在黑暗与山景之间。',
@@ -706,7 +722,7 @@ const COASTERS = [
   },
   {
     id: 'steel-vengeance', name: 'Steel Vengeance', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [0, 12],
+    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [0, 12],
     record: '钢木混合纪录打破者 — 27.4 m 落差、4 次倒挂、满程失重。',
     opened: 2018, maker: 'Rocky Mountain Construction', duration: 150, maxG: 3.5,
     desc: '橙红钢轨架在旧木结构之上，90°俯冲后连续四次翻转。1.75公里的疯狂扭转让失重感不断。',
@@ -723,7 +739,7 @@ const COASTERS = [
   },
   {
     id: 'fury-325', name: 'Fury 325', park: 'Carowinds',
-    country: '美国 · 北卡罗来纳', lat: 35.10, lon: -80.94, jitter: [0, 0],
+    country: '美国 · 北卡罗来纳', continent: '北美洲', lat: 35.10, lon: -80.94, jitter: [0, 0],
     record: '世界最高 Giga 过山车之一 — 99 m 提升，154 km/h，5.5G。',
     opened: 2015, maker: 'Bolliger & Mabillard', duration: 95, maxG: 4.0,
     desc: '青蓝色轨道从99米高塔俯冲，以153km/h穿越南北州界。高速弯与蜂巢主题构成纯粹速度体验。',
@@ -740,7 +756,7 @@ const COASTERS = [
   },
   {
     id: 'velocicoaster', name: 'VelociCoaster', park: 'Universal Islands of Adventure',
-    country: '美国 · 奥兰多', lat: 28.47, lon: -81.47, jitter: [-9, -5],
+    country: '美国 · 奥兰多', continent: '北美洲', lat: 28.47, lon: -81.47, jitter: [-9, -5],
     record: '最高双弹射过山车 — 0→112 km/h，47 m 高，穿越迅猛龙围场。',
     opened: 2021, maker: 'Intamin', duration: 90, maxG: 4.55,
     desc: '两次LSM弹射将列车推至112km/h，冲上47米高顶帽。迅猛龙追逐中完成四次翻转与湖面翻滚。',
@@ -756,7 +772,7 @@ const COASTERS = [
   },
   {
     id: 'red-force', name: 'Red Force', park: 'PortAventura World',
-    country: '西班牙 · 塔拉戈纳', lat: 41.09, lon: 1.16, jitter: [0, 0],
+    country: '西班牙 · 塔拉戈纳', continent: '欧洲', lat: 41.09, lon: 1.16, jitter: [0, 0],
     record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
     opened: 2017, maker: 'Intamin', duration: 39, maxG: 4.5,
     desc: '红色支撑托起112米垂直塔，5秒弹射至180km/h。短暂而暴烈的爬升与俯冲令人窒息。',
@@ -772,7 +788,7 @@ const COASTERS = [
   },
   {
     id: 'magnum-xl', name: 'Magnum XL-200', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [13, -5],
+    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [13, -5],
     record: '世界首座 200 英尺过山车（1989）— 62 m，穿越湖畔隧道的经典。',
     opened: 1989, maker: 'Arrow Dynamics', duration: 120, maxG: 4.0,
     desc: '猩红色轨道沿湖岸延伸，1989年首次将过山车推过60米。七座连绵小坡带来经典失重。',
@@ -789,7 +805,7 @@ const COASTERS = [
   },
   {
     id: 'expedition-everest', name: 'Expedition Everest', park: "Disney's Animal Kingdom",
-    country: '美国 · 奥兰多', lat: 28.36, lon: -81.59, jitter: [9, 5],
+    country: '美国 · 奥兰多', continent: '北美洲', lat: 28.36, lon: -81.59, jitter: [9, 5],
     record: '喜马拉雅主题过山车 — 34 m 雪山，倒行段与雪人洞穴。',
     opened: 2006, maker: 'Vekoma', duration: 170, maxG: 3.0,
     desc: '穿越喜马拉雅村落的暗乘过山车，在雪峰内遭遇雪人。轨道先倒退坠落，再以80km/h冲出山洞。',
@@ -806,7 +822,7 @@ const COASTERS = [
   },
   {
     id: 'el-toro', name: 'El Toro', park: 'Six Flags Great Adventure',
-    country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [10, 0],
+    country: '美国 · 新泽西', continent: '北美洲', lat: 40.14, lon: -74.44, jitter: [10, 0],
     record: '世界最陡木质下降之一 — 76°，113 km/h，纯木质失重弹跳。',
     opened: 2006, maker: 'Intamin', duration: 102, maxG: 4.5,
     desc: '预制木轨带来钢轨般顺滑，76°陡降直插谷底。连续驼峰与-2g弹射坡道是木质经典。',
@@ -823,7 +839,7 @@ const COASTERS = [
   },
   {
     id: 'the-beast', name: 'The Beast', park: 'Kings Island',
-    country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, -10],
+    country: '美国 · 俄亥俄', continent: '北美洲', lat: 39.34, lon: -84.27, jitter: [0, -10],
     record: '世界最长木质过山车之一 — 2,260 m 穿越森林，105 km/h。',
     opened: 1979, maker: 'Kings Island (in-house)', duration: 250, maxG: 3.6,
     desc: '木制巨兽在俄亥俄山林中蜿蜒2.2公里，两次提升穿越隧道。夜间乘坐如坠入黑暗森林。',
@@ -840,7 +856,7 @@ const COASTERS = [
   },
   {
     id: 'banshee', name: 'Banshee', park: 'Kings Island',
-    country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, 10],
+    country: '美国 · 俄亥俄', continent: '北美洲', lat: 39.34, lon: -84.27, jitter: [0, 10],
     record: '世界最快最长的倒挂过山车 — 109 km/h，7 次倒挂。',
     opened: 2014, maker: 'Bolliger & Mabillard', duration: 160, maxG: 4.5,
     desc: '紫色悬挂列车从51米高空俯冲，七次翻转贴地飞掠。墓园主题与长轨布局带来持续压迫感。',
@@ -3535,18 +3551,45 @@ document.getElementById('zoomReset').addEventListener('click', () => {
   mapPan.x = 0; mapPan.y = 0; mapPan.s = 1; applyMapTransform();
 });
 
-/* ---- 底部名录 ---- */
+/* ---- 底部名录：按大洲分组 ---- */
+const CONTINENT_ORDER = ['亚洲', '欧洲', '北美洲', '南美洲', '非洲', '大洋洲', '南极洲'];
+let activeContinent = null;
+
 function buildChips() {
-  const rail = document.getElementById('chipRail');
-  rail.innerHTML = '';
-  COASTERS.forEach((def) => {
+  const tabs = document.getElementById('contTabs');
+  const row = document.getElementById('chipRow');
+  const groups = CONTINENT_ORDER
+    .map((c) => ({
+      c,
+      items: COASTERS.filter((d) => d.continent === c)
+        .sort((a, b) => a.country.localeCompare(b.country, 'zh') || a.name.localeCompare(b.name)),
+    }))
+    .filter((g) => g.items.length);
+  if (!groups.length) return;
+
+  const active = groups.find((g) => g.c === activeContinent) || groups[0];
+  activeContinent = active.c;
+
+  tabs.innerHTML = '';
+  groups.forEach((g) => {
+    const on = g.c === active.c;
+    const t = document.createElement('button');
+    t.className = 'cont-tab' + (on ? ' on' : '');
+    t.setAttribute('aria-pressed', String(on));
+    t.innerHTML = `<b>${g.c}</b><span>${g.items.length}</span>`;
+    t.addEventListener('click', () => { activeContinent = g.c; buildChips(); });
+    tabs.appendChild(t);
+  });
+
+  row.innerHTML = '';
+  active.items.forEach((def) => {
     const b = document.createElement('button');
     b.className = 'chip';
     b.innerHTML = `<i></i><b>${def.name}</b>`;
     b.addEventListener('click', () => startRide(def));
     b.addEventListener('mouseenter', () => mapMarkers.get(def.id)?.classList.add('hot'));
     b.addEventListener('mouseleave', () => mapMarkers.get(def.id)?.classList.remove('hot'));
-    rail.appendChild(b);
+    row.appendChild(b);
   });
 }
 
