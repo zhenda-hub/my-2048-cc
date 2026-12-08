@@ -462,15 +462,19 @@ h1,h2,h3,p{margin:0}
 /* ============================================================================
    3D 过山车 · 环球旅程
    ----------------------------------------------------------------------------
-   纯前端单文件实现，基于 Three.js（CDN importmap）。
-   结构：
-     1. 数据：过山车列表（含轨道生成脚本）、环境主题、天气预设
-     2. 轨道生成器 TrackBuilder：用「元素语言」拼出轨道
-     3. 轨道几何 / 支撑 / 列车
-     4. 乐园环境、天空、云、粒子、天气系统
-     5. 物理 & 摄像机
-     6. 声音（WebAudio 合成）
-     7. 世界地图 UI & 主循环
+   纯前端单文件实现，基于本地 Three.js r170（importmap 指向 ./vendor/）。
+
+   ★ 这个文件是故意不拆的（3700+ 行）：改之前先看 docs/coaster.md，里面有
+     章节地图、「改什么去哪里」、数据字段说明、验证基线与踩过的坑。
+
+   章节（搜标题即可跳）
+     CSS 0. 设计变量与单刻度     CSS 1. 世界地图    CSS 2. 乘坐界面
+     CSS 3. 响应式（只放布局开关）
+     JS  1. 数据层 COASTERS      JS 1.5 回站连接器（Dubins）
+     JS  2. TrackBuilder         JS 3. 轨道几何 / 列车
+     JS  4. 乐园环境             JS 5. 天气系统
+     JS  6. AudioEngine          JS 7. RideSession 物理·镜头
+     JS  8. 世界地图 UI          JS 9. 主程序
 
    ★ 想新增过山车：在 COASTERS 里复制一项，改数据并在 build(B) 里写轨道元素即可。
    ★ 可用的轨道元素：station/launch/brake/straight/lift/drop/hill/turn/helix/loop/
@@ -2692,9 +2696,17 @@ class AudioEngine {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
+    // 三条总线：master -> destination，master 下挂 music / sfx，二者互不相连。
+    // 目标是「音乐峰值比音效峰值高 8~11 dB」（仓库音频规范），数值靠实测调，别照抄别的游戏。
     this.master = ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.55;
+    this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(ctx.destination);
+    this.sfx = ctx.createGain();
+    this.sfx.gain.value = 0.6;
+    this.sfx.connect(this.master);
+    this.music = ctx.createGain();
+    this.music.gain.value = 2.2;    // 实测：比音效峰值高 9~10 dB
+    this.music.connect(this.master);
 
     // 噪声缓冲
     const len = ctx.sampleRate * 2;
@@ -2719,7 +2731,7 @@ class AudioEngine {
     this.windGain.gain.value = 0;
     loopNoise().connect(this.windFilter);
     this.windFilter.connect(this.windGain);
-    this.windGain.connect(this.master);
+    this.windGain.connect(this.sfx);
 
     // ---- 轮轨低频滚动 ----
     this.rumbleFilter = ctx.createBiquadFilter();
@@ -2729,7 +2741,7 @@ class AudioEngine {
     this.rumbleGain.gain.value = 0;
     loopNoise().connect(this.rumbleFilter);
     this.rumbleFilter.connect(this.rumbleGain);
-    this.rumbleGain.connect(this.master);
+    this.rumbleGain.connect(this.sfx);
 
     // ---- 轮轨啸叫 ----
     this.whineOsc = ctx.createOscillator();
@@ -2742,7 +2754,7 @@ class AudioEngine {
     this.whineGain.gain.value = 0;
     this.whineOsc.connect(this.whineFilter);
     this.whineFilter.connect(this.whineGain);
-    this.whineGain.connect(this.master);
+    this.whineGain.connect(this.sfx);
     this.whineOsc.start();
 
     // ---- 雨声 ----
@@ -2753,7 +2765,7 @@ class AudioEngine {
     this.rainGain.gain.value = 0;
     loopNoise().connect(this.rainFilter);
     this.rainFilter.connect(this.rainGain);
-    this.rainGain.connect(this.master);
+    this.rainGain.connect(this.sfx);
 
     // ---- 背景音乐（氛围和弦垫 + 慢速铃音） ----
     this.bgmGain = ctx.createGain();
@@ -2762,7 +2774,7 @@ class AudioEngine {
     this.bgmFilter.type = 'lowpass';
     this.bgmFilter.frequency.value = 950;
     this.bgmGain.connect(this.bgmFilter);
-    this.bgmFilter.connect(this.master);
+    this.bgmFilter.connect(this.music);
 
     this.padOscs = [];
     for (let i = 0; i < 3; i++) {
@@ -2815,13 +2827,13 @@ class AudioEngine {
     bg.gain.setValueAtTime(0, t);
     bg.gain.linearRampToValueAtTime(0.06, t + 0.05);
     bg.gain.exponentialRampToValueAtTime(0.0008, t + 3.2);
-    bell.connect(bg); bg.connect(this.master);
+    bell.connect(bg); bg.connect(this.music);
     bell.start(t); bell.stop(t + 3.4);
   }
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.55, this.ctx.currentTime, 0.1);
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.1);
   }
 
   /** 每帧更新：把速度/天气映射为声音参数 */
@@ -2857,7 +2869,7 @@ class AudioEngine {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
-    src.connect(f); f.connect(g); g.connect(this.master);
+    src.connect(f); f.connect(g); g.connect(this.sfx);
     src.start(t); src.stop(t + 0.08);
   }
 
@@ -3559,6 +3571,8 @@ try {
 }
 
 const audio = new AudioEngine();
+// ?debug=1：把音频引擎挂到 window，方便用 AnalyserNode 实测音乐/音效峰值差
+if (new URLSearchParams(location.search).has('debug')) window.__audio = audio;
 let session = null;
 let currentDef = null;
 let currentWeather = 'sunny';
