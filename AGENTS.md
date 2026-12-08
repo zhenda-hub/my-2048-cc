@@ -15,10 +15,11 @@
 | 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(r128 本地)，**整页打开** | 无 |
 | 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，**整页打开** | 无（机器人用 Node 镜像模拟验证） |
 | 长征 3D | `public/games/changzheng/` | 三文件（index.html + game.js + 本地 three），**整页打开** | 无（道具/吸附用 CDP 量数据验证） |
+| 过山车 3D | `public/games/coaster/` | 单文件 index.html + 本地 three(r170)，**整页打开** | 无（乘骑/离线用 CDP 量数据验证） |
 
 ## 这些游戏是从哪来的（追溯过，别再猜）
 
-四个游戏出自两个 agent：**2048 和霓虹是 Claude Code 写的，贪吃蛇和长征是 pi 写的**。只有 2048 是在
+五个游戏出自两个 agent：**2048 和霓虹是 Claude Code 写的，贪吃蛇和长征是 pi 写的**。只有 2048 是在
 本仓库里从零写的，另外三个是整份搬进来的。
 
 | 游戏 | 谁写的 | 落地提交 |
@@ -27,6 +28,7 @@
 | 霓虹跑酷 3D | Claude Code | `7148b35` |
 | 贪吃蛇 | pi | `a9396b1` |
 | 长征 3D | pi | `279a7d0` |
+| 过山车 3D | Claude Code | 待提交 |
 
 ## 硬约束（改代码前先读）
 
@@ -233,7 +235,8 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - **端口**：Windows 保留了 `5119–5218` 等网段，绑 5173/5180 会 `EACCES`。起服务时换未被排除的端口（5500 / 5900 可用），并用 `--strictPort` 让失败立刻暴露
 - **`base`**：`vite.config.ts` 固定 `/my-2048-cc/`，所有静态路径都要拼 `import.meta.env.BASE_URL`
 - **Three.js 全部本地化**（不再依赖外网）：`public/games/vendor/three-r128.min.js`（跑酷用，603KB 的 UMD 构建，暴露全局 `THREE`）、`games/changzheng/vendor/three.module.js`（长征用，1.24MB 的 r160 dev 构建，走 importmap）
-  - **两个游戏用的不是同一个版本**（跑酷 r128 / 长征 r160）：跑酷的代码按 r128 的 API 写，升级到 r160 要改 `outputEncoding`→`outputColorSpace`、光照与色彩管理默认值，别直接换成长征那份
+  - `games/coaster/vendor/three.module.min.js`（过山车用，691KB r170 min 构建，走 importmap）
+  - **三个游戏用的不是同一个版本**（跑酷 r128 / 长征 r160 / 过山车 r170）：跑酷的代码按 r128 的 API 写，升级到 r160 要改 `outputEncoding`→`outputColorSpace`、光照与色彩管理默认值，别直接换成长征那份
   - 曾经跑酷从 `cdnjs.cloudflare.com` 加载 r128：国内手机大面积不通 → 白屏「加载失败」，这是把它搬进 `vendor/` 的原因
 - **`public/games/*` 是静态资源**：不会被 Vite 处理，改完刷新即可，别指望 HMR；`vue-tsc` 也管不到
 - **游戏页不要用 `window` 的 `blur` 暂停**：切窗口、鼠标移出、点浏览器 UI 都会触发 `blur`，表现为“鼠标一离开就暂停”。只用 `visibilitychange` + `document.hidden`（贪吃蛇踩过，已修）
