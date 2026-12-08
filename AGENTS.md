@@ -16,6 +16,18 @@
 | 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，**整页打开** | 无（机器人用 Node 镜像模拟验证） |
 | 长征 3D | `public/games/changzheng/` | 三文件（index.html + game.js + 本地 three），**整页打开** | 无（道具/吸附用 CDP 量数据验证） |
 
+## 这些游戏是从哪来的（追溯过，别再猜）
+
+四个游戏出自两个 agent：**2048 和霓虹是 Claude Code 写的，贪吃蛇和长征是 pi 写的**。只有 2048 是在
+本仓库里从零写的，另外三个是整份搬进来的。
+
+| 游戏 | 谁写的 | 落地提交 |
+|---|---|---|
+| 2048 | Claude Code | `962f1ef`… |
+| 霓虹跑酷 3D | Claude Code | `7148b35` |
+| 贪吃蛇 | pi | `a9396b1` |
+| 长征 3D | pi | `279a7d0` |
+
 ## 硬约束（改代码前先读）
 
 1. **加游戏只改 `src/games/registry.ts`**。卡片、顶栏标题、视图切换都由注册表驱动；`App.vue` 里不要再出现任何具体游戏名。
