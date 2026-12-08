@@ -12,9 +12,9 @@
 |---|---|---|---|
 | 库壳（首页 / 游戏切换） | `src/App.vue` + `src/games/registry.ts` | Vue | 无 |
 | 2048 | `src/components/Game2048.vue` + `composables/` + `utils/` | Vue 组件，逻辑纯函数化 | **78 用例** |
-| 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(CDN)，iframe 嵌入 | 无 |
-| 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，iframe 嵌入 | 无（机器人用 Node 镜像模拟验证） |
-| 长征 3D | `public/games/changzheng/` | 三文件（index.html + game.js + 本地 three），iframe 嵌入 | 无（道具/吸附用 CDP 量数据验证） |
+| 霓虹跑酷 3D | `public/games/neon-runner.html` | 自包含单文件 + Three.js(r128 本地)，**整页打开** | 无 |
+| 贪吃蛇 | `public/games/snake.html` | 自包含单文件 + Canvas 2D + WebAudio，零外部依赖，**整页打开** | 无（机器人用 Node 镜像模拟验证） |
+| 长征 3D | `public/games/changzheng/` | 三文件（index.html + game.js + 本地 three），**整页打开** | 无（道具/吸附用 CDP 量数据验证） |
 
 ## 硬约束（改代码前先读）
 
@@ -27,7 +27,8 @@
 7. **长征的道具 / 护盾 / 军号吸附改动前先读 `docs/changzheng.md`**：一条命、斗笠是一次性永久护盾（别改回倒计时）、军号只吸红星不吸道具、`S.xRoad` 是道路坐标而 `mesh.x` 是世界坐标。
 8. **主题只作用在主页壳上**（`App.vue` 首页 + 顶栏/返回钮/页脚）。颜色只走 `:root` 里的 token（全在 `src/styles/global.css`），壳里禁止出现 `#hex` / `rgba()` 字面量，连 1px 边框颜色也要走 token。新增 token 必须**同时给 `:root`（亮）和 `:root[data-theme="dark"]`（暗）两个值**，漏一个就是某块不换色。
 9. **主题只在 `<head>` 内联脚本里决定一次**（`?theme=` > `localStorage['site-theme']` > 系统 `prefers-color-scheme`），组件里不要再算；切换调 `App.vue` 的 `toggleTheme()`（会写 localStorage + `meta[theme-color]`）。内联脚本存在的原因是没有它首帧会闪白。
-10. **游戏面一律不做双主题，也不要再提议**：2048 固定经典米色（`#faf8ef` / `#bbada0` / `TILE_COLORS` 色阶），三个 iframe 游戏固定自己美术（贪吃蛇/跑酷的 HUD 直接压在深色画布上，换浅色字即不可读）。它们只跟随 `color-scheme` 与 `theme-color`，画布与配色一律不动。
+10. **iframe 类游戏一律整页打开，禁止用 `<iframe>` 嵌进游戏库壳里**（血泪，见「为什么不能把游戏嵌进 iframe」）。
+11. **游戏面一律不做双主题，也不要再提议**：2048 固定经典米色（`#faf8ef` / `#bbada0` / `TILE_COLORS` 色阶），三个独立页面游戏固定自己美术（贪吃蛇/跑酷的 HUD 直接压在深色画布上，换浅色字即不可读）。它们只跟随 `color-scheme` 与 `theme-color`，画布与配色一律不动。
 
 ## 每次改完必须跑（顺序执行，全绿才算完成）
 
@@ -75,6 +76,26 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 
 若环境没有视觉模型（本机就没有），**不要假装看过截图**——用 CDP 量数值。
 
+## 为什么不能把游戏嵌进 iframe（真机踩过，别改回去）
+
+**症状**：iPhone 上从游戏库点进霓虹跑酷 / 长征 3D，**上下左右滑动全无反应**；同一个 HTML 直接打开却一切正常。
+
+**根因**：iOS Safari 在「父页面 + iframe」这套结构里把手势归属判给了父页面。父页面当时是
+`overflow:hidden` + `touch-action:none` + `position:fixed` 顶栏，iframe 内的 `touchstart` 收不到
+（或立刻收到 `touchcancel`），游戏里怎么绑监听都没用。桌面浏览器、Android Chrome、CDP 注入的
+合成触摸全都正常，**只有 iOS 真机会死**，所以本机测不出来——别指望用无头浏览器复现这类问题。
+
+**定位方式**：让用户把同一个游戏 URL **直接打开**（不走游戏库壳）。直连能滑 → 问题在外壳/iframe
+这一层；直连也不行 → 问题在游戏内部。两次真机反馈就把范围从四个游戏缩到「外壳」这一处。
+
+**现在的做法**：`GameView.vue` 对 `kind: 'iframe'` 的游戏**不渲染 iframe**，直接
+`window.location.replace('games/<id>.html?theme=…')` 整页跳过去（用 `replace` 不用 `push`：
+历史里不留 `#/game/xxx` 这条废弃记录，手机后退直接回库）。代价是失去统一顶栏，所以每个游戏
+页面**必须自带 `#backlib` 返回入口**（e2e 里有断言守着）。
+
+**不要再提「用 postMessage 把父页面的触摸转发进 iframe」**：那等于在父页面重写一遍方向判定、
+阈值、多点触控，而且父页面自己的触摸会不会也被 Safari 判成滚动仍未验证。
+
 ## 路由与分享链接（hash 模式）
 
 原来游戏切换只是 `App.vue` 里一个 ref，URL 从不变化 → 分享出去的永远是游戏库首页，
@@ -97,6 +118,8 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 ### 加一个游戏
 
 1. 独立 HTML → 放 `public/games/<id>.html`（`kind: 'iframe'`，`entry: 'games/<id>.html'`，需要占满视口加 `fullscreen: true`）
+   - **页面里必须自带一个 `#backlib` 返回游戏库的链接**（`<a id="backlib" href="../">← 游戏库</a>`，多一层目录用 `../../`）：
+     游戏是整页打开的，没有它直接打开游戏链接的人就出不去了
 2. Vue 组件 → 放 `src/components/<Name>.vue`（`kind: 'component'`，`component: <Name>`）
 3. 在 `GAMES` 数组里加一条：`{ id, name, desc, icon, kind, ... }`
 4. `npm run test:run` + `build` + preview 点一遍
@@ -200,8 +223,8 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 - **Three.js 全部本地化**（不再依赖外网）：`public/games/vendor/three-r128.min.js`（跑酷用，603KB 的 UMD 构建，暴露全局 `THREE`）、`games/changzheng/vendor/three.module.js`（长征用，1.24MB 的 r160 dev 构建，走 importmap）
   - **两个游戏用的不是同一个版本**（跑酷 r128 / 长征 r160）：跑酷的代码按 r128 的 API 写，升级到 r160 要改 `outputEncoding`→`outputColorSpace`、光照与色彩管理默认值，别直接换成长征那份
   - 曾经跑酷从 `cdnjs.cloudflare.com` 加载 r128：国内手机大面积不通 → 白屏「加载失败」，这是把它搬进 `vendor/` 的原因
-- **iframe 游戏**：`public/games/*` 不会被 Vite 处理，改完刷新即可，别指望 HMR
-- **iframe 游戏不要用 `window` 的 `blur` 暂停**：点在顶栏、切窗口、鼠标移出都会触发 `blur`，表现为“鼠标一离开就暂停”。只用 `visibilitychange` + `document.hidden`（贪吃蛇踩过，已修）
+- **`public/games/*` 是静态资源**：不会被 Vite 处理，改完刷新即可，别指望 HMR；`vue-tsc` 也管不到
+- **游戏页不要用 `window` 的 `blur` 暂停**：切窗口、鼠标移出、点浏览器 UI 都会触发 `blur`，表现为“鼠标一离开就暂停”。只用 `visibilitychange` + `document.hidden`（贪吃蛇踩过，已修）
 - **`@vitest/coverage-v8` 没装**：`npm run test:coverage` 会失败，别在文档里宣传它
 
 ## 提交约定

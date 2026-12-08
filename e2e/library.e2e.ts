@@ -26,13 +26,24 @@ test('首页：4 张卡片 + 顶部公告入口与主题按钮同一行', async 
   await expect(page.locator('.updates-link')).toContainText('更新公告');
 });
 
-test('分享链接：直接打开 #/game/snake 进入贪吃蛇', async ({ page }) => {
+test('分享链接：直接打开 #/game/snake 进入贪吃蛇（整页，非 iframe）', async ({ page }) => {
   await page.goto('#/game/snake');
-  await expect(page.locator('.game-name')).toHaveText('贪吃蛇');
-  const src = await page.locator('iframe').getAttribute('src');
-  expect(src).toContain('games/snake.html');
-  expect(src).toContain('theme=');
-  expect(page.url()).toContain('#/game/snake');
+  // iframe 类游戏会 location.replace 到游戏本体；iOS Safari 下 iframe 内手势全失效，必须整页打开
+  await page.waitForURL(/games\/snake\.html\?theme=/, { timeout: 10000 });
+  await expect(page.locator('canvas')).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('游戏本体在左上角留了返回游戏库的入口', async ({ page }) => {
+  for (const [id, href] of [['neon-runner', '../'], ['changzheng', '../../'], ['snake', '../']]) {
+    await page.goto(`games/${id === 'changzheng' ? 'changzheng/index' : id}.html`);
+    const link = page.locator('#backlib');
+    await expect(link, `${id} 缺少返回入口`).toBeVisible();
+    expect(await link.getAttribute('href')).toBe(href);
+    // 44px 触控下限
+    const box = await link.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(40);
+  }
 });
 
 test('分享链接：#/game/2048 渲染棋盘而不是 iframe', async ({ page }) => {
@@ -53,22 +64,14 @@ test('未知 id：全新加载与页内改 hash 都回到首页', async ({ page 
   expect(page.url()).toMatch(/#\/$/);
 });
 
-test('点卡片改 URL，浏览器后退能回游戏库', async ({ page }) => {
+test('点卡片进游戏，浏览器后退能回游戏库', async ({ page }) => {
   await page.goto('./');
-  await page.locator('.game-card').nth(1).click();
-  await expect(page).toHaveURL(/#\/game\/.+/);
-  const name = await page.locator('.game-name').textContent();
+  await page.locator('.game-card').nth(1).click();          // 霓虹跑酷（iframe 类 → 整页打开）
+  await page.waitForURL(/games\/neon-runner\.html/, { timeout: 10000 });
+  await expect(page.locator('#backlib')).toBeVisible();
 
   await page.goBack();
   await expect(page.locator('.game-card')).toHaveCount(4);
-  expect(name?.trim()).toBeTruthy();
-});
-
-test('返回按钮回首页', async ({ page }) => {
-  await page.goto('#/game/changzheng');
-  await page.locator('.back-btn').click();
-  await expect(page.locator('.lib-title')).toBeVisible();
-  expect(page.url()).toMatch(/#\/$/);
 });
 
 test('更新公告页：条目渲染、可直接打开、返回可用', async ({ page }) => {

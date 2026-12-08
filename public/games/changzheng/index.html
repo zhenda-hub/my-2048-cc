@@ -55,6 +55,15 @@
   .ctl-btn:active{transform:scale(.94);background:rgba(239,230,208,.98)}
 
   /* ---------- 暂停遮罩 ---------- */
+  /* 左上角返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
+     z-index 要高过 .screen(30) 遮挡层，开始页上也能点。 */
+  #backlib{position:fixed;left:0;top:0;z-index:40;display:inline-flex;align-items:center;
+    min-height:calc(var(--fs) * 2.6);padding:0 calc(var(--s) * 1.1);
+    padding-top:env(safe-area-inset-top, 0px);
+    color:var(--ink);font-size:calc(var(--fs) * 0.76);letter-spacing:.08em;text-decoration:none;
+    background:rgba(239,230,208,.72);border-bottom-right-radius:8px;opacity:.75;
+    -webkit-tap-highlight-color:transparent}
+  #backlib:active{opacity:1}
   #pauseMask{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;
     gap:calc(var(--s) * 1.2);background:rgba(15,12,9,.55);color:var(--paper);backdrop-filter:blur(2px)}
   #pauseMask.on{display:flex}
@@ -275,6 +284,7 @@
 </head>
 <style>#stage{touch-action:none}</style>
 <body>
+<a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
 <div id="stage"></div>
 
 <!-- 门楼匾额上的大字（与 MILESTONES 逐条对应）-->

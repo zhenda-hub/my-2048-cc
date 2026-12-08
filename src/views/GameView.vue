@@ -7,13 +7,7 @@
     </div>
 
     <component :is="activeGame.component" v-if="activeGame.kind === 'component'" />
-    <iframe
-      v-else
-      class="game-frame"
-      :src="iframeSrc"
-      :title="activeGame.name"
-      allow="gamepad"
-    ></iframe>
+    <p v-else class="redirecting">正在进入 {{ activeGame.name }}…</p>
   </div>
 </template>
 
@@ -32,12 +26,23 @@ const { theme, themeIcon, themeLabel, toggleTheme } = useTheme();
 const activeGame = computed(() => getGame(props.id));
 
 // 用 BASE_URL 拼接，兼容 base 前缀（如 GitHub Pages 的 /my-2048-cc/）
-const iframeSrc = computed(() => {
+const gameUrl = computed(() => {
   if (!activeGame.value?.entry) return '';
   const base = `${import.meta.env.BASE_URL}${activeGame.value.entry}`;
   // 带上主题，游戏面才能跟着切（同源 localStorage 也读得到，双保险）
   return `${base}${base.includes('?') ? '&' : '?'}theme=${theme.value}`;
 });
+
+/*
+ * iframe 类游戏一律「整页打开」，不要在 iframe 里跑。
+ * 踩过：iOS Safari 下无论游戏在 iframe 内怎么绑触摸，滑动全部无效（父页面的
+ * overflow:hidden + touch-action:none + fixed 顶栏这套组合里，手势归属被父页
+ * 面拿走，iframe 收不到 touchstart）；而同一个 HTML 直连打开一切正常。
+ * 用 location.replace：历史里不留 #/game/xxx 这条废弃记录，手机后退直接回库。
+ */
+if (activeGame.value?.kind === 'iframe') {
+  window.location.replace(gameUrl.value);
+}
 
 function goHome() {
   router.push('/');
@@ -149,5 +154,14 @@ function goHome() {
   border: none;
   display: block;
   background: var(--bg-b);
+}
+
+/* iframe 类游戏整页跳转前的一瞬：给个文字提示，不要白屏 */
+.redirecting {
+  margin: calc(var(--s) * 4) auto 0;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: calc(var(--fs) * 0.86);
+  letter-spacing: 0.08em;
 }
 </style>
