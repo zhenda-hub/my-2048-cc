@@ -24,6 +24,11 @@
   --muted:#8ba0b8;
   --danger:#fb7185;
   --radius:16px;
+  /* ---- 唯一长度刻度（响应式唯一入口）：手机 11.3 → 1080p 14.4 → 2K 封顶 21 ----
+     字号 = calc(var(--fs) * k)，间距 = calc(var(--s) * k)。
+     媒体查询只保留布局开关（display / grid 重排），不再写 px 尺寸。 */
+  --s: clamp(11.3px, 1.8vmin, 21px);
+  --fs: calc(var(--s) * 1.5);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
@@ -57,23 +62,23 @@ h1,h2,h3,p{margin:0}
   -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
 }
 .topbar{position:absolute;top:0;left:0;right:0;display:flex;align-items:flex-start;
-  justify-content:space-between;padding:26px 38px;z-index:5;gap:20px}
-.brand{display:flex;align-items:center;gap:16px}
-.brand-mark{width:44px;height:44px;border-radius:14px;flex:none;position:relative;
+  justify-content:space-between;padding:calc(var(--s)*1.42) calc(var(--s)*1.59);z-index:5;gap:calc(var(--s)*1.77)}
+.brand{display:flex;align-items:center;gap:calc(var(--s)*1.42)}
+.brand-mark{width:calc(var(--s)*3.19);height:calc(var(--s)*3.19);border-radius:14px;flex:none;position:relative;
   background:conic-gradient(from 210deg,#5eead4,#38bdf8,#a78bfa,#fbbf24,#5eead4);
   box-shadow:0 0 28px rgba(94,234,212,.35), inset 0 0 0 1px rgba(255,255,255,.2)}
 .brand-mark::after{content:"";position:absolute;inset:6px;border-radius:10px;background:#080d16;
   box-shadow:inset 0 0 12px rgba(0,0,0,.8)}
 .brand-mark::before{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;border-radius:50%;
   transform:translate(-50%,-50%);background:var(--teal);box-shadow:0 0 14px var(--teal);z-index:2}
-.eyebrow{font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.32em;color:var(--teal);opacity:.85}
-.brand h1{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:24px;font-weight:600;letter-spacing:.01em;margin-top:4px}
-.topstats{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);
-  padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(10,17,28,.5);
+.eyebrow{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.53);letter-spacing:.32em;color:var(--teal);opacity:.85}
+.brand h1{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*1.06);font-weight:600;letter-spacing:.01em;margin-top:calc(var(--s)*0.35)}
+.topstats{display:flex;gap:calc(var(--s)*0.88);align-items:center;font-size:calc(var(--fs)*0.71);color:var(--muted);
+  padding:calc(var(--s)*0.8) calc(var(--s)*1.42);border:1px solid var(--line);border-radius:999px;background:rgba(10,17,28,.5);
   backdrop-filter:blur(12px);font-family:"JetBrains Mono",monospace;letter-spacing:.02em;white-space:nowrap}
-.topstats i{width:5px;height:5px;border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.topstats i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
 
-.map-stage{position:absolute;inset:108px 38px 106px;display:flex;align-items:center;justify-content:center;z-index:2}
+.map-stage{position:absolute;inset:calc(var(--s)*6.9) calc(var(--s)*1.24) calc(var(--s)*8.14);display:flex;align-items:center;justify-content:center;z-index:2}
 .map-frame{position:relative;width:100%;max-width:1180px;aspect-ratio:2/1;max-height:100%;
   border-radius:20px;border:1px solid var(--line);
   background:linear-gradient(180deg,rgba(9,17,29,.86),rgba(5,9,16,.96));
@@ -85,13 +90,13 @@ h1,h2,h3,p{margin:0}
 #mapViewport svg{position:absolute;inset:0;width:100%;height:100%;display:block;
   transform-origin:50% 50%;cursor:grab;will-change:transform}
 #mapViewport.dragging svg{cursor:grabbing}
-.map-toolbar{position:absolute;top:14px;right:14px;display:flex;gap:6px;z-index:6}
-.map-toolbar button{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);
-  background:rgba(8,14,24,.75);color:var(--muted);font-size:15px;line-height:1;
+.map-toolbar{position:absolute;top:calc(var(--s)*1.24);right:calc(var(--s)*1.24);display:flex;gap:calc(var(--s)*0.53);z-index:6}
+.map-toolbar button{width:calc(var(--s)*2.83);height:calc(var(--s)*2.83);border-radius:9px;border:1px solid var(--line);
+  background:rgba(8,14,24,.75);color:var(--muted);font-size:calc(var(--fs)*0.88);line-height:1;
   display:grid;place-items:center;backdrop-filter:blur(8px);transition:.18s}
 .map-toolbar button:hover{color:var(--text);border-color:var(--line-strong);background:rgba(20,32,48,.85)}
-.map-hint{position:absolute;left:16px;bottom:14px;z-index:5;font-size:11px;color:var(--muted);
-  letter-spacing:.04em;display:flex;align-items:center;gap:8px}
+.map-hint{position:absolute;left:calc(var(--s)*1.06);bottom:calc(var(--s)*1.24);z-index:5;font-size:calc(var(--fs)*0.59);color:var(--muted);
+  letter-spacing:.04em;display:flex;align-items:center;gap:calc(var(--s)*0.71)}
 .map-hint::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--teal);
   box-shadow:0 0 10px var(--teal);animation:blink 2.4s infinite}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
@@ -107,7 +112,7 @@ h1,h2,h3,p{margin:0}
 .marker .ring{fill:rgba(10,17,28,.9);stroke:var(--amber);stroke-width:1.4}
 .marker .dot{fill:var(--amber);filter:drop-shadow(0 0 6px rgba(251,191,36,.9))}
 .marker .hit{fill:transparent}
-.marker .label{font-family:"JetBrains Mono",monospace;font-size:8.5px;letter-spacing:.08em;
+.marker .label{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.5);letter-spacing:.08em;
   fill:rgba(232,240,249,.0);transition:fill .18s;pointer-events:none;text-transform:uppercase}
 .marker:hover .label,.marker.hot .label{fill:rgba(232,240,249,.82)}
 .marker:hover .ring,.marker.hot .ring{stroke:#fff;stroke-width:2}
@@ -117,30 +122,32 @@ h1,h2,h3,p{margin:0}
 
 /* 悬浮提示 */
 .tooltip{position:fixed;z-index:50;pointer-events:none;opacity:0;transform:translate(-50%,-114%) scale(.97);
-  transition:opacity .16s ease, transform .16s ease;width:250px;
+  transition:opacity .16s ease, transform .16s ease;width:calc(var(--s)*22.12);
   background:linear-gradient(180deg,rgba(12,22,36,.97),rgba(7,12,21,.98));
-  border:1px solid rgba(94,234,212,.34);border-radius:13px;padding:13px 15px 14px;
+  border:1px solid rgba(94,234,212,.34);border-radius:13px;padding:calc(var(--s)*1.15) calc(var(--s)*1.33) calc(var(--s)*1.24);
   box-shadow:0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06)}
 .tooltip.show{opacity:1;transform:translate(-50%,-118%) scale(1)}
-.tooltip .tt-name{font-family:"Space Grotesk",sans-serif;font-size:15px;font-weight:600;letter-spacing:.01em}
-.tooltip .tt-park{font-size:11px;color:var(--teal);margin-top:2px}
-.tooltip .tt-country{font-size:10.5px;color:var(--muted);margin-top:1px;letter-spacing:.05em}
-.tooltip .tt-rec{font-size:11.5px;color:#d6e4f2;line-height:1.5;margin-top:9px;padding-top:9px;
+.tooltip .tt-name{font-family:"Space Grotesk",sans-serif;font-size:calc(var(--fs)*0.88);font-weight:600;letter-spacing:.01em}
+.tooltip .tt-park{font-size:calc(var(--fs)*0.65);color:var(--teal);margin-top:calc(var(--s)*0.18)}
+.tooltip .tt-country{font-size:calc(var(--fs)*0.62);color:var(--muted);margin-top:calc(var(--s)*0.09);letter-spacing:.05em}
+.tooltip .tt-rec{font-size:calc(var(--fs)*0.68);color:#d6e4f2;line-height:1.5;margin-top:calc(var(--s)*0.8);padding-top:calc(var(--s)*0.8);
   border-top:1px dashed rgba(150,190,220,.18)}
-.tooltip .tt-stats{display:flex;gap:12px;margin-top:9px;font-family:"JetBrains Mono",monospace;font-size:10px;color:var(--muted)}
-.tooltip .tt-stats b{color:var(--amber);font-size:11.5px;font-weight:700}
-.tooltip .tt-go{font-size:10px;color:var(--teal);margin-top:9px;letter-spacing:.08em}
+.tooltip .tt-stats{display:flex;gap:calc(var(--s)*1.06);margin-top:calc(var(--s)*0.8);font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.59);color:var(--muted)}
+.tooltip .tt-stats b{color:var(--amber);font-size:calc(var(--fs)*0.68);font-weight:700}
+.tooltip .tt-meta{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.59);color:var(--muted);margin-top:calc(var(--s)*0.53);letter-spacing:.02em}
+.tooltip .tt-meta b{color:#cfe4f5;font-weight:500}
+.tooltip .tt-go{font-size:calc(var(--fs)*0.59);color:var(--teal);margin-top:calc(var(--s)*0.8);letter-spacing:.08em}
 
 /* 底部名录 */
-.chiprail{position:absolute;left:0;right:0;bottom:0;padding:14px 38px 18px;z-index:5;
-  display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;
+.chiprail{position:absolute;left:0;right:0;bottom:0;padding:calc(var(--s)*0.88) calc(var(--s)*1.42) calc(var(--s)*1.24);z-index:5;
+  display:flex;gap:calc(var(--s)*0.71);overflow-x:auto;scrollbar-width:none;
   mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
 .chiprail::-webkit-scrollbar{display:none}
-.chip{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line);
-  background:rgba(10,17,28,.6);font-size:11.5px;color:var(--muted);white-space:nowrap;
-  transition:.18s;display:flex;align-items:center;gap:7px;backdrop-filter:blur(8px)}
-.chip i{width:5px;height:5px;border-radius:50%;background:rgba(251,191,36,.75);flex:none}
+.chip{flex:none;padding:calc(var(--s)*0.62) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line);
+  background:rgba(10,17,28,.6);font-size:calc(var(--fs)*0.68);color:var(--muted);white-space:nowrap;
+  transition:.18s;display:flex;align-items:center;gap:calc(var(--s)*0.62);backdrop-filter:blur(8px)}
+.chip i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:rgba(251,191,36,.75);flex:none}
 .chip:hover,.chip.hot{color:var(--text);border-color:rgba(94,234,212,.45);background:rgba(16,30,44,.85)}
 .chip b{font-weight:500;color:inherit}
 
@@ -151,115 +158,131 @@ h1,h2,h3,p{margin:0}
 #scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .vignette{position:absolute;inset:0;pointer-events:none;z-index:2;
   background:radial-gradient(ellipse at 50% 52%,transparent 55%,rgba(0,0,0,.42) 100%)}
-.ride-head{position:absolute;top:0;left:0;right:0;z-index:10;padding:18px 22px;
-  display:flex;align-items:flex-start;gap:16px;pointer-events:none;
+.ride-head{position:absolute;top:0;left:0;right:0;z-index:10;padding:calc(var(--s)*1.06) calc(var(--s)*1.24);
+  display:flex;align-items:flex-start;gap:calc(var(--s)*0.88);pointer-events:none;
   background:linear-gradient(180deg,rgba(3,6,11,.75),transparent)}
 .ride-head>*{pointer-events:auto}
-.ghost-btn{padding:9px 14px;border-radius:11px;border:1px solid var(--line);
-  background:rgba(9,15,25,.66);font-size:12px;color:var(--muted);backdrop-filter:blur(12px);
+.ghost-btn{padding:calc(var(--s)*0.62) calc(var(--s)*0.88);border-radius:11px;border:1px solid var(--line);
+  background:rgba(9,15,25,.66);font-size:calc(var(--fs)*0.65);color:var(--muted);backdrop-filter:blur(12px);
   transition:.18s;white-space:nowrap}
 .ghost-btn:hover{color:var(--text);border-color:var(--line-strong);background:rgba(18,30,44,.8)}
 .ride-title{padding-top:2px;min-width:0}
-.ride-title h2{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:19px;font-weight:600;
+.ride-title h2{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.88);font-weight:600;
   letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ride-title p{font-size:11px;color:var(--muted);margin-top:3px;letter-spacing:.04em;
+.ride-title p{font-size:calc(var(--fs)*0.56);color:var(--muted);margin-top:3px;letter-spacing:.04em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ride-title p b{color:var(--amber);font-weight:600}
 
 /* HUD */
-.hud{position:absolute;left:22px;bottom:24px;z-index:10;pointer-events:none;
-  display:flex;flex-direction:column;gap:8px}
-.hud-speed{display:flex;align-items:baseline;gap:7px;padding:12px 18px 10px;border-radius:15px;
+.hud{position:absolute;left:calc(var(--s)*1.06);bottom:calc(var(--s)*2.12);z-index:10;pointer-events:none;
+  display:flex;flex-direction:column;gap:calc(var(--s)*0.71)}
+.hud-speed{display:flex;align-items:baseline;gap:calc(var(--s)*0.62);padding:calc(var(--s)*0.71) calc(var(--s)*1.24) calc(var(--s)*0.62);border-radius:15px;
   border:1px solid var(--line);background:linear-gradient(180deg,rgba(9,16,27,.66),rgba(5,9,16,.82));
   backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.45)}
-.hud-speed span{font-family:"JetBrains Mono",monospace;font-size:42px;font-weight:700;line-height:1;
+.hud-speed span{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*1.76);font-weight:700;line-height:1;
   letter-spacing:-.03em;min-width:2.6ch;text-align:right;
   background:linear-gradient(180deg,#fff,#9fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent;
   text-shadow:0 0 30px rgba(94,234,212,.25)}
-.hud-speed small{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--muted);letter-spacing:.08em}
-.hud-row{display:flex;gap:8px}
-.hud-row>div{padding:8px 14px;border-radius:12px;border:1px solid var(--line);
-  background:rgba(9,16,27,.6);backdrop-filter:blur(12px);display:flex;flex-direction:column;gap:2px}
-.hud-row b{font-family:"JetBrains Mono",monospace;font-size:16px;font-weight:700;line-height:1.1}
-.hud-row small{font-size:9.5px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.hud-speed small{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.65);color:var(--muted);letter-spacing:.08em}
+.hud-row{display:flex;gap:calc(var(--s)*0.71)}
+.hud-row>div{padding:calc(var(--s)*0.53) calc(var(--s)*0.88);border-radius:12px;border:1px solid var(--line);
+  background:rgba(9,16,27,.6);backdrop-filter:blur(12px);display:flex;flex-direction:column;gap:calc(var(--s)*0.18)}
+.hud-row b{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.76);font-weight:700;line-height:1.1}
+.hud-row small{font-size:calc(var(--fs)*0.56);color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
 
 /* 控制面板 */
-.panel{position:absolute;right:22px;bottom:24px;z-index:10;width:274px;
+.panel{position:absolute;right:calc(var(--s)*0.88);bottom:calc(var(--s)*2.12);z-index:10;width:calc(var(--s)*24.25);
   background:linear-gradient(180deg,rgba(11,19,31,.78),rgba(6,11,19,.86));
-  border:1px solid var(--line);border-radius:18px;padding:15px;
+  border:1px solid var(--line);border-radius:18px;padding:calc(var(--s)*0.97);
   backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
-  display:flex;flex-direction:column;gap:11px}
-.panel-title{font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.24em;
-  color:var(--teal);text-transform:uppercase;opacity:.85;display:flex;justify-content:space-between;align-items:center}
+  display:flex;flex-direction:column;gap:calc(var(--s)*0.71)}
+.panel-title{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.56);letter-spacing:.24em;
+  color:var(--teal);text-transform:uppercase;opacity:.85;display:flex;gap:calc(var(--s)*0.6);align-items:center}
+.panel-title em{margin-left:auto}
+.panel-hide{display:inline-flex;align-items:center;gap:calc(var(--s)*0.3);
+  font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.78);font-weight:600;letter-spacing:.04em;
+  color:var(--teal);text-transform:none;padding:calc(var(--s)*0.45) calc(var(--s)*1.05);
+  border-radius:999px;border:1px solid rgba(94,234,212,.45);background:rgba(94,234,212,.14);
+  min-height:calc(var(--fs)*2.6);transition:background .18s,color .18s,border-color .18s}
+.panel-hide svg{width:calc(var(--fs)*0.75);height:calc(var(--fs)*0.75);flex:none;
+  stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.panel-hide:hover{background:rgba(94,234,212,.26);color:#f2fffd;border-color:rgba(94,234,212,.7)}
+.panel-hide:active{transform:translateY(1px)}
+/* 控制台收放：收起时整块滑出屏幕，只留右下角一颗召唤钮 */
+#ridePanel{transition:transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s}
+#rideScreen.panel-off #ridePanel{transform:translateY(130%);opacity:0;pointer-events:none}
+.panel-toggle{position:absolute;right:calc(var(--s)*1.06);bottom:calc(var(--s)*1.2 + env(safe-area-inset-bottom));
+  z-index:12;display:none;align-items:center;gap:calc(var(--s)*0.5);
+  padding:calc(var(--s)*0.55) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line-strong);
+  background:rgba(10,17,28,.86);backdrop-filter:blur(14px);color:var(--text);
+  font-size:calc(var(--fs)*0.68);letter-spacing:.04em;min-height:calc(var(--fs)*2.4);
+  box-shadow:0 10px 28px rgba(0,0,0,.5)}
+#rideScreen.panel-off .panel-toggle{display:inline-flex}
 .panel-title em{font-style:normal;color:var(--muted);letter-spacing:.1em;opacity:.7}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--s)*0.35);padding:calc(var(--s)*0.35);border-radius:12px;
   background:rgba(0,0,0,.32);border:1px solid rgba(150,190,220,.1)}
-.seg button{padding:9px 6px;border-radius:9px;font-size:11.5px;color:var(--muted);transition:.2s;
-  display:flex;align-items:center;justify-content:center;gap:6px}
-.seg button svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.7}
+.seg button{padding:calc(var(--s)*0.71) calc(var(--s)*0.35);border-radius:9px;font-size:calc(var(--fs)*0.62);color:var(--muted);transition:.2s;
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--s)*0.53)}
+.seg button svg{width:calc(var(--s)*1.15);height:calc(var(--s)*1.15);stroke:currentColor;fill:none;stroke-width:1.7}
 .seg button:hover{color:var(--text)}
 .seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.2),rgba(94,234,212,.09));
   color:var(--teal);box-shadow:inset 0 0 0 1px rgba(94,234,212,.3)}
-.field{display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:8px 12px;border-radius:11px;border:1px solid rgba(150,190,220,.12);background:rgba(0,0,0,.22)}
-.field>span{font-size:11.5px;color:var(--muted);letter-spacing:.04em}
-.field select{background:transparent;border:none;outline:none;color:var(--text);font-size:12.5px;
+.field{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--s)*0.88);
+  padding:calc(var(--s)*0.53) calc(var(--s)*0.88);border-radius:11px;border:1px solid rgba(150,190,220,.12);background:rgba(0,0,0,.22)}
+.field>span{font-size:calc(var(--fs)*0.68);color:var(--muted);letter-spacing:.04em}
+.field select{background:transparent;border:none;outline:none;color:var(--text);font-size:calc(var(--fs)*0.74);
   text-align:right;cursor:pointer;padding:2px 0;max-width:120px}
 .field select option{background:#0a1220;color:#e8f0f9}
-.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.btnrow button,.wide{width:100%;padding:10px 8px;border-radius:11px;font-size:12px;
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--s)*0.71)}
+.btnrow button,.wide{width:100%;padding:calc(var(--s)*0.88) calc(var(--s)*0.71);border-radius:11px;font-size:calc(var(--fs)*0.71);
   border:1px solid var(--line);background:rgba(20,32,48,.5);color:#cfe0f0;transition:.18s;
-  display:flex;align-items:center;justify-content:center;gap:7px}
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--s)*0.62)}
 .btnrow button:hover,.wide:hover{background:rgba(30,48,68,.7);border-color:var(--line-strong);color:#fff}
 .wide{background:linear-gradient(180deg,rgba(94,234,212,.14),rgba(94,234,212,.06));
-  border-color:rgba(94,234,212,.28);color:var(--teal);padding:11px}
+  border-color:rgba(94,234,212,.28);color:var(--teal);padding:calc(var(--s)*0.97)}
 .wide:hover{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));color:#c9fff6}
 #btnSkip{display:none;background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07));
   border-color:rgba(251,191,36,.4);color:var(--amber)}
 #btnSkip:hover{background:linear-gradient(180deg,rgba(251,191,36,.28),rgba(251,191,36,.12));color:#ffe7a3}
-.icon{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.icon{width:calc(var(--s)*1.24);height:calc(var(--s)*1.24);stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .muted-off{color:var(--danger)!important}
-.panel-hint{font-size:10px;color:var(--muted);text-align:center;opacity:.65;letter-spacing:.04em;margin-top:-2px}
+.panel-hint{font-size:calc(var(--fs)*0.59);color:var(--muted);text-align:center;opacity:.65;letter-spacing:.04em;margin-top:-calc(var(--s)*0.18)}
 
 /* 载入遮罩 */
 .loading{position:absolute;inset:0;z-index:40;display:none;place-items:center;
   background:radial-gradient(ellipse at center,#0a1220 0%,#03060b 75%);transition:opacity .4s}
 .loading.show{display:grid}
-.loading .inner{display:flex;flex-direction:column;align-items:center;gap:18px}
-.loader{width:54px;height:54px;border-radius:50%;position:relative;
+.loading .inner{display:flex;flex-direction:column;align-items:center;gap:calc(var(--s)*1.59)}
+.loader{width:calc(var(--s)*4.78);height:calc(var(--s)*4.78);border-radius:50%;position:relative;
   background:conic-gradient(from 0deg,transparent 0deg,#5eead4 120deg,#38bdf8 240deg,transparent 360deg);
   animation:spin 1s linear infinite;filter:drop-shadow(0 0 14px rgba(94,234,212,.4))}
 .loader::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#050a12}
 @keyframes spin{to{transform:rotate(360deg)}}
-.loading h3{font-family:"Space Grotesk",sans-serif;font-size:19px;font-weight:600;letter-spacing:.01em}
-.loading p{font-size:11px;color:var(--muted);letter-spacing:.22em;font-family:"JetBrains Mono",monospace}
+.loading h3{font-family:"Space Grotesk",sans-serif;font-size:calc(var(--fs)*1.12);font-weight:600;letter-spacing:.01em}
+.loading p{font-size:calc(var(--fs)*0.65);color:var(--muted);letter-spacing:.22em;font-family:"JetBrains Mono",monospace}
 
 /* ==========================================================================
    3. 响应式
    ========================================================================== */
 @media (max-width: 900px){
-  .topbar{padding:16px 18px}
-  .brand h1{font-size:18px}
-  .brand-mark{width:36px;height:36px;border-radius:11px}
-  .eyebrow{font-size:9px;letter-spacing:.24em}
+  .topbar{}
+  .brand-mark{border-radius:11px}
+  .eyebrow{letter-spacing:.24em}
   .topstats{display:none}
-  .map-stage{inset:78px 14px 92px}
+  .map-stage{}
   .map-frame{border-radius:14px}
-  .chiprail{padding:10px 16px 14px}
-  .map-hint{font-size:10px;left:12px}
+  .chiprail{}
+  .map-hint{}
 }
 @media (max-width: 720px){
-  .ride-head{padding:12px 14px;gap:10px}
-  .ride-title h2{font-size:15px}
-  .ride-title p{font-size:9.5px}
-  .ghost-btn{padding:7px 10px;font-size:11px}
-  .hud{left:12px;bottom:calc(300px + env(safe-area-inset-bottom))}
-  .hud-speed{padding:8px 14px 7px;border-radius:12px}
-  .hud-speed span{font-size:30px}
-  .hud-row>div{padding:6px 10px}
-  .hud-row b{font-size:13px}
-  .panel{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;
-    padding:11px;gap:8px;border-radius:15px;
+  /* 状态栏改成贴底一条横排：不再占画面中段 97px 高的一块 */
+  .hud{left:calc(var(--s)*0.88);right:auto;max-width:calc(100% - var(--fs)*6.4);
+    bottom:calc(var(--s)*1.2 + env(safe-area-inset-bottom));
+    flex-direction:row;align-items:flex-end;gap:calc(var(--s)*0.53)}
+  #rideScreen:not(.panel-off) .hud{bottom:calc(300px + env(safe-area-inset-bottom))}
+  .hud-speed{border-radius:12px}
+  .panel{bottom:calc(10px + env(safe-area-inset-bottom));width:auto;
+    border-radius:15px;
     display:grid;grid-template-columns:1fr 1fr;grid-template-areas:
       "title title" "seg seg" "field field" "row row" "skip skip" "back back"}
   .panel-title{grid-area:title}
@@ -269,9 +292,6 @@ h1,h2,h3,p{margin:0}
   #btnSkip{grid-area:skip}
   #btnMap{grid-area:back}
   .panel-hint{display:none}
-  .seg button{padding:8px 4px;font-size:10.5px}
-  .btnrow button{font-size:11px;padding:9px 4px}
-  .field{padding:6px 10px}
 }
 @media (max-height: 520px) and (orientation: landscape){
   .panel{transform:scale(.86);transform-origin:bottom right}
@@ -281,12 +301,19 @@ h1,h2,h3,p{margin:0}
 /* 返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
    左上角被 .brand / .ride-head 占了，这里放右上角，地图页工具条顺延下移。 */
 #backlib{position:fixed;top:0;right:0;z-index:40;display:inline-flex;align-items:center;
-  min-height:44px;padding:0 14px;padding-top:env(safe-area-inset-top,0px);
+  min-height:calc(var(--s)*3.89);padding:0 calc(var(--s)*1.24);padding-top:env(safe-area-inset-top,0px);
   color:#8fd8ff;font-family:"Space Grotesk","PingFang SC",sans-serif;
-  font-size:13px;letter-spacing:.08em;text-decoration:none;
+  font-size:calc(var(--fs)*0.76);letter-spacing:.08em;text-decoration:none;
   text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:.72;-webkit-tap-highlight-color:transparent}
 #backlib:active{opacity:1}
 .map-toolbar{top:58px !important}
+
+/* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
+.seg button,.btnrow button,.chip,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+
+/* #backlib 固定右上（宽度约 6.8 倍 --fs）。顶栏 / 乘骑头栏右侧让出这段宽度，
+   否则 901px 以上会压住 .topstats 与「返回地图」按钮。 */
+.topbar,.ride-head{padding-right:calc(var(--fs)*7)}
 </style>
 </head>
 <body>
@@ -331,6 +358,7 @@ h1,h2,h3,p{margin:0}
   <div class="tt-country"></div>
   <div class="tt-rec"></div>
   <div class="tt-stats"></div>
+  <div class="tt-meta"></div>
   <div class="tt-go">点击标记 → 开始乘坐</div>
 </div>
 
@@ -359,9 +387,15 @@ h1,h2,h3,p{margin:0}
     </div>
   </div>
 
-  <!-- 悬浮控制台 -->
-  <aside class="panel">
-    <div class="panel-title"><span>控制台 / CONSOLE</span><em id="lapInfo">LAP 1</em></div>
+  <!-- 悬浮控制台（手机上默认收起，见 #rideScreen.panel-off） -->
+  <aside class="panel" id="ridePanel">
+    <div class="panel-title">
+      <span>控制台 / CONSOLE</span>
+      <em id="lapInfo">LAP 1</em>
+      <button id="btnPanelHide" class="panel-hide" aria-label="收起控制台">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>收起
+      </button>
+    </div>
 
     <div class="seg" id="camSeg">
       <button data-cam="pov" class="active">
@@ -402,6 +436,9 @@ h1,h2,h3,p{margin:0}
     <button id="btnMap" class="wide">返回世界地图</button>
     <div class="panel-hint" id="panelHint">拖动旋转视角 · 滚轮缩放 · C 切换视角</div>
   </aside>
+
+  <!-- 控制台收起后的召唤按钮（只在收起状态显示） -->
+  <button id="panelToggle" class="panel-toggle" aria-controls="ridePanel" aria-expanded="false">⚙ 控制台</button>
 
   <!-- 载入遮罩 -->
   <div id="loading" class="loading">
@@ -548,6 +585,8 @@ const COASTERS = [
     id: 'formula-rossa', name: 'Formula Rossa', park: 'Ferrari World',
     country: '阿联酋 · 阿布扎比', lat: 24.49, lon: 54.61, jitter: [0, 0],
     record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，最高 52 m。',
+    opened: 2010, maker: 'Intamin', duration: 92, maxG: 4.8,
+    desc: '红色F1赛车主题的液压弹射过山车，4.9秒加速至240km/h。穿越沙漠赛道，需戴护目镜抵御风沙。',
     stats: { speed: 240, height: 52, length: 2200, inv: 0 },
     theme: 'desert', colors: { rail: 0xd93a2b, track: 0xb5261b, support: 0xe8e2d4, car: 0xff2d1a },
     launchSpeed: 240 / 3.6,
@@ -564,6 +603,8 @@ const COASTERS = [
     id: 'falcons-flight', name: "Falcon's Flight", park: 'Six Flags Qiddiya City',
     country: '沙特阿拉伯 · 利雅得', lat: 24.60, lon: 46.40, jitter: [0, 0],
     record: '世界最高 · 最快 · 最长记录保持者 — 250 km/h，195 m 落差，4.3 km。',
+    opened: 2025, maker: 'Intamin', duration: 215, maxG: 4.5,
+    desc: '从图瓦伊格悬崖俯冲而下的三连弹射巨兽，最高时速250km/h。4.25公里轨道横跨沙漠峡谷，如猎鹰掠过。',
     stats: { speed: 250, height: 195, length: 4300, inv: 0 },
     theme: 'canyon', colors: { rail: 0xf0b323, track: 0xc88a12, support: 0x5b5148, car: 0x1b3a5c },
     launchSpeed: 250 / 3.6,
@@ -579,6 +620,8 @@ const COASTERS = [
     id: 'kingda-ka', name: 'Kingda Ka', park: 'Six Flags Great Adventure',
     country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [-10, 0],
     record: '前世界最高过山车 — 139 m 垂直扭转塔，3.5 秒弹射至 206 km/h。',
+    opened: 2005, maker: 'Intamin', duration: 28, maxG: 4.0,
+    desc: '曾经的绿色钢铁巨塔以3.5秒弹射至206km/h，直冲139米高空。2025年爆破拆除，只余传说。',
     stats: { speed: 206, height: 139, length: 950, inv: 0 },
     theme: 'plains', colors: { rail: 0x38bdf8, track: 0x2a7fb8, support: 0xd9d4c6, car: 0x0f4c81 },
     launchSpeed: 206 / 3.6,
@@ -593,6 +636,8 @@ const COASTERS = [
     id: 'millennium-force', name: 'Millennium Force', park: 'Cedar Point',
     country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [-13, -4],
     record: '世界首座突破 300 英尺的过山车 — 94 m 提升，80° 落差，149 km/h。',
+    opened: 2000, maker: 'Intamin', duration: 140, maxG: 4.5,
+    desc: '蓝色轨道沿伊利湖岸爬升94米，以80°俯冲掠过湖面。三座大坡与隧道带来持续失重。',
     stats: { speed: 149, height: 94, length: 2010, inv: 0 },
     theme: 'lakeside', colors: { rail: 0xf2e6c8, track: 0x2f5c8a, support: 0x1b3a5c, car: 0xf5b400 },
     liftSpeed: 4.6,
@@ -608,6 +653,8 @@ const COASTERS = [
     id: 'steel-dragon', name: 'Steel Dragon 2000', park: 'Nagashima Spa Land',
     country: '日本 · 三重县', lat: 35.05, lon: 136.69, jitter: [0, 0],
     record: '世界最长钢制过山车 — 2,479 m，97 m 高度，152 km/h。',
+    opened: 2000, maker: 'D.H. Morgan Manufacturing', duration: 240, maxG: 3.5,
+    desc: '白色钢龙盘踞长岛温泉，97米提升后以153km/h俯冲。双螺旋与连绵坡道构成经典往返布局。',
     stats: { speed: 152, height: 97, length: 2479, inv: 0 },
     theme: 'japan', colors: { rail: 0xe8eef2, track: 0x2f8f6e, support: 0x1d5a47, car: 0x0f6b52 },
     liftSpeed: 4.4,
@@ -623,6 +670,8 @@ const COASTERS = [
     id: 'the-smiler', name: 'The Smiler', park: 'Alton Towers',
     country: '英国 · 斯塔福德郡', lat: 52.99, lon: -1.89, jitter: [0, 0],
     record: '世界翻滚最多的过山车 — 14 次倒挂，1170 m 轨道。',
+    opened: 2013, maker: 'Gerstlauer', duration: 165, maxG: 4.6,
+    desc: '灰色轨道在阿尔顿庄园上空疯狂缠绕，14次翻滚令人晕眩。微笑主题与迷幻音效贯穿全程。',
     stats: { speed: 85, height: 30, length: 1170, inv: 14 },
     theme: 'english', colors: { rail: 0xffc72c, track: 0x3a3f4b, support: 0x2a2e38, car: 0xf5f5f5 },
     liftSpeed: 3.6,
@@ -639,6 +688,8 @@ const COASTERS = [
     id: 'takabisha', name: 'Takabisha', park: 'Fuji-Q Highland',
     country: '日本 · 山梨县', lat: 35.49, lon: 138.78, jitter: [0, 0],
     record: '世界最陡过山车 — 121° 超越垂直的坠落，弹射 + 7 次翻滚。',
+    opened: 2011, maker: 'Gerstlauer', duration: 112, maxG: 4.4,
+    desc: '从富士山脚出发，2秒弹射至100km/h，再挑战121°倒挂俯冲。七次反转藏在黑暗与山景之间。',
     stats: { speed: 100, height: 43, length: 1000, inv: 7 },
     theme: 'alpine', colors: { rail: 0xef4444, track: 0x9f1239, support: 0xf1f5f9, car: 0xb91c1c },
     launchSpeed: 100 / 3.6,
@@ -653,6 +704,8 @@ const COASTERS = [
     id: 'steel-vengeance', name: 'Steel Vengeance', park: 'Cedar Point',
     country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [0, 12],
     record: '钢木混合纪录打破者 — 27.4 m 落差、4 次倒挂、满程失重。',
+    opened: 2018, maker: 'Rocky Mountain Construction', duration: 150, maxG: 3.5,
+    desc: '橙红钢轨架在旧木结构之上，90°俯冲后连续四次翻转。1.75公里的疯狂扭转让失重感不断。',
     stats: { speed: 74, height: 31, length: 1750, inv: 4 },
     theme: 'frontier', colors: { rail: 0xd9482b, track: 0x8f2f1c, support: 0x5b4632, car: 0x2b2b2b },
     liftSpeed: 3.8,
@@ -668,6 +721,8 @@ const COASTERS = [
     id: 'fury-325', name: 'Fury 325', park: 'Carowinds',
     country: '美国 · 北卡罗来纳', lat: 35.10, lon: -80.94, jitter: [0, 0],
     record: '世界最高 Giga 过山车之一 — 99 m 提升，154 km/h，5.5G。',
+    opened: 2015, maker: 'Bolliger & Mabillard', duration: 95, maxG: 4.0,
+    desc: '青蓝色轨道从99米高塔俯冲，以153km/h穿越南北州界。高速弯与蜂巢主题构成纯粹速度体验。',
     stats: { speed: 154, height: 99, length: 2010, inv: 0 },
     theme: 'carolina', colors: { rail: 0x7dd3fc, track: 0x0e7490, support: 0x155e75, car: 0x0891b2 },
     liftSpeed: 4.5,
@@ -683,6 +738,8 @@ const COASTERS = [
     id: 'velocicoaster', name: 'VelociCoaster', park: 'Universal Islands of Adventure',
     country: '美国 · 奥兰多', lat: 28.47, lon: -81.47, jitter: [-9, -5],
     record: '最高双弹射过山车 — 0→112 km/h，47 m 高，穿越迅猛龙围场。',
+    opened: 2021, maker: 'Intamin', duration: 90, maxG: 4.55,
+    desc: '两次LSM弹射将列车推至112km/h，冲上47米高顶帽。迅猛龙追逐中完成四次翻转与湖面翻滚。',
     stats: { speed: 112, height: 47, length: 1430, inv: 2 },
     theme: 'tropical', colors: { rail: 0xf5f5f4, track: 0x2b3a42, support: 0x8a9aa3, car: 0x1f6f5c },
     launchSpeed: 112 / 3.6,
@@ -697,6 +754,8 @@ const COASTERS = [
     id: 'red-force', name: 'Red Force', park: 'PortAventura World',
     country: '西班牙 · 塔拉戈纳', lat: 41.09, lon: 1.16, jitter: [0, 0],
     record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
+    opened: 2017, maker: 'Intamin', duration: 39, maxG: 4.5,
+    desc: '红色支撑托起112米垂直塔，5秒弹射至180km/h。短暂而暴烈的爬升与俯冲令人窒息。',
     stats: { speed: 180, height: 112, length: 880, inv: 0 },
     theme: 'mediterranean', colors: { rail: 0xe11d48, track: 0x9f1239, support: 0xf1f5f9, car: 0xd6194e },
     launchSpeed: 180 / 3.6,
@@ -711,6 +770,8 @@ const COASTERS = [
     id: 'magnum-xl', name: 'Magnum XL-200', park: 'Cedar Point',
     country: '美国 · 俄亥俄', lat: 41.48, lon: -82.68, jitter: [13, -5],
     record: '世界首座 200 英尺过山车（1989）— 62 m，穿越湖畔隧道的经典。',
+    opened: 1989, maker: 'Arrow Dynamics', duration: 120, maxG: 4.0,
+    desc: '猩红色轨道沿湖岸延伸，1989年首次将过山车推过60米。七座连绵小坡带来经典失重。',
     stats: { speed: 116, height: 62, length: 1560, inv: 0 },
     theme: 'lakeside', colors: { rail: 0xf0e6cf, track: 0x9b2c2c, support: 0xe6dfd0, car: 0x7f1d1d },
     liftSpeed: 4.2,
@@ -726,6 +787,8 @@ const COASTERS = [
     id: 'expedition-everest', name: 'Expedition Everest', park: "Disney's Animal Kingdom",
     country: '美国 · 奥兰多', lat: 28.36, lon: -81.59, jitter: [9, 5],
     record: '喜马拉雅主题过山车 — 34 m 雪山，倒行段与雪人洞穴。',
+    opened: 2006, maker: 'Vekoma', duration: 170, maxG: 3.0,
+    desc: '穿越喜马拉雅村落的暗乘过山车，在雪峰内遭遇雪人。轨道先倒退坠落，再以80km/h冲出山洞。',
     stats: { speed: 80, height: 34, length: 1340, inv: 0 },
     theme: 'himalaya', colors: { rail: 0x8b5a2b, track: 0x6b4423, support: 0x7d6b55, car: 0x3f2a1d },
     liftSpeed: 4.0,
@@ -741,6 +804,8 @@ const COASTERS = [
     id: 'el-toro', name: 'El Toro', park: 'Six Flags Great Adventure',
     country: '美国 · 新泽西', lat: 40.14, lon: -74.44, jitter: [10, 0],
     record: '世界最陡木质下降之一 — 76°，113 km/h，纯木质失重弹跳。',
+    opened: 2006, maker: 'Intamin', duration: 102, maxG: 4.5,
+    desc: '预制木轨带来钢轨般顺滑，76°陡降直插谷底。连续驼峰与-2g弹射坡道是木质经典。',
     stats: { speed: 113, height: 55, length: 1100, inv: 0 },
     theme: 'pineforest', colors: { rail: 0xc0a37a, track: 0x8a6a48, support: 0x6b5238, car: 0x8b1e1e },
     liftSpeed: 4.0,
@@ -756,6 +821,8 @@ const COASTERS = [
     id: 'the-beast', name: 'The Beast', park: 'Kings Island',
     country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, -10],
     record: '世界最长木质过山车之一 — 2,260 m 穿越森林，105 km/h。',
+    opened: 1979, maker: 'Kings Island (in-house)', duration: 250, maxG: 3.6,
+    desc: '木制巨兽在俄亥俄山林中蜿蜒2.2公里，两次提升穿越隧道。夜间乘坐如坠入黑暗森林。',
     stats: { speed: 105, height: 33, length: 2260, inv: 0 },
     theme: 'deepforest', colors: { rail: 0xb9a27e, track: 0x7a5f42, support: 0x5c4630, car: 0x5b3a1e },
     liftSpeed: 3.7,
@@ -771,6 +838,8 @@ const COASTERS = [
     id: 'banshee', name: 'Banshee', park: 'Kings Island',
     country: '美国 · 俄亥俄', lat: 39.34, lon: -84.27, jitter: [0, 10],
     record: '世界最快最长的倒挂过山车 — 109 km/h，7 次倒挂。',
+    opened: 2014, maker: 'Bolliger & Mabillard', duration: 160, maxG: 4.5,
+    desc: '紫色悬挂列车从51米高空俯冲，七次翻转贴地飞掠。墓园主题与长轨布局带来持续压迫感。',
     stats: { speed: 109, height: 51, length: 1250, inv: 7 },
     theme: 'autumn', colors: { rail: 0x9d6bff, track: 0x5b21b6, support: 0x312e81, car: 0x4c1d95 },
     liftSpeed: 4.2,
@@ -3353,6 +3422,8 @@ function showTooltip(def, e) {
     `<span>高度 <b>${def.stats.height}</b> m</span>` +
     `<span>长度 <b>${def.stats.length}</b> m</span>` +
     (def.stats.inv ? `<span>翻滚 <b>${def.stats.inv}</b></span>` : '');
+  tooltip.querySelector('.tt-meta').innerHTML =
+    `${def.opened} · ${def.maker} · ${def.duration} 秒`;
   tooltip.classList.add('show');
   moveTooltip(e);
 }
@@ -3363,7 +3434,9 @@ function moveTooltip(e) {
   let x = e.clientX;
   let y = e.clientY - 18;
   x = Math.max(pad + w / 2, Math.min(innerWidth - pad - w / 2, x));
-  y = Math.max(pad + h, Math.min(innerHeight - pad, y));
+  // CSS 是 translate(-50%,-118%)，不是 -100%：按 1.18 倍高度留顶边距，
+  // 否则卡片变高（加了 meta / 描述行）后会从视口上沿顶出去。
+  y = Math.max(pad + h * 1.18, Math.min(innerHeight - pad, y));
   tooltip.style.left = x + 'px';
   tooltip.style.top = y + 'px';
 }
@@ -3524,6 +3597,8 @@ async function startRide(def) {
 
   mapScreen.classList.remove('active');
   rideScreen.classList.add('active');
+  // 手机上先收起控制台，画面优先；平板/桌面常开
+  setPanel(innerWidth > 720 && innerHeight > 520);
   loading.classList.add('show');
   loadingName.textContent = def.name;
   hideTooltip();
@@ -3593,6 +3668,14 @@ $('btnRide').addEventListener('click', () => { if (session) session.reset(); });
 $('btnSkip').addEventListener('click', () => { if (session) session.skipLift(); });
 $('btnMap').addEventListener('click', backToMap);
 $('btnMapTop').addEventListener('click', backToMap);
+
+/* 控制台收放：手机上默认收起，让画面完整可见 */
+function setPanel(open) {
+  rideScreen.classList.toggle('panel-off', !open);
+  $('panelToggle').setAttribute('aria-expanded', String(open));
+}
+$('panelToggle').addEventListener('click', () => setPanel(true));
+$('btnPanelHide').addEventListener('click', () => setPanel(false));
 
 const btnMute = $('btnMute');
 btnMute.addEventListener('click', () => {
