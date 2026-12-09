@@ -211,63 +211,71 @@ h1,h2,h3,p{margin:0}
 .hud-row b{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.76);font-weight:700;line-height:1.1}
 .hud-row small{font-size:calc(var(--fs)*0.56);color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
 
-/* 控制面板 */
-.panel{position:absolute;right:calc(var(--s)*0.88);bottom:calc(var(--s)*2.12);z-index:10;width:calc(var(--s)*24.25);
-  background:linear-gradient(180deg,rgba(11,19,31,.78),rgba(6,11,19,.86));
-  border:1px solid var(--line);border-radius:18px;padding:calc(var(--s)*0.97);
-  backdrop-filter:blur(18px);box-shadow:0 24px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
-  display:flex;flex-direction:column;gap:calc(var(--s)*0.71)}
-.panel-title{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.56);letter-spacing:.24em;
-  color:var(--teal);text-transform:uppercase;opacity:.85;display:flex;gap:calc(var(--s)*0.6);align-items:center}
-.panel-title em{margin-left:auto}
-.panel-hide{display:inline-flex;align-items:center;gap:calc(var(--s)*0.3);
-  font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.78);font-weight:600;letter-spacing:.04em;
-  color:var(--teal);text-transform:none;padding:calc(var(--s)*0.45) calc(var(--s)*1.05);
-  border-radius:999px;border:1px solid rgba(94,234,212,.45);background:rgba(94,234,212,.14);
-  min-height:calc(var(--fs)*2.6);transition:background .18s,color .18s,border-color .18s}
-.panel-hide svg{width:calc(var(--fs)*0.75);height:calc(var(--fs)*0.75);flex:none;
-  stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.panel-hide:hover{background:rgba(94,234,212,.26);color:#f2fffd;border-color:rgba(94,234,212,.7)}
-.panel-hide:active{transform:translateY(1px)}
-/* 控制台收放：收起时整块滑出屏幕，只留右下角一颗召唤钮 */
-#ridePanel{transition:transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s}
-#rideScreen.panel-off #ridePanel{transform:translateY(130%);opacity:0;pointer-events:none}
-.panel-toggle{position:absolute;right:calc(var(--s)*1.06);bottom:calc(var(--s)*1.2 + env(safe-area-inset-bottom));
+/* 控制台：底部一条横向工具条（做法参照 D：药丸按钮 + 图标 + 毛玻璃底） */
+.panel{position:absolute;left:0;right:0;bottom:calc(var(--s)*1.24 + env(safe-area-inset-bottom));
+  width:max-content;margin-inline:auto;z-index:11;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;
+  gap:calc(var(--s)*0.44);padding:calc(var(--s)*0.44);border-radius:calc(var(--s)*1.06);
+  background:rgba(8,15,25,.82);border:1px solid var(--line);
+  backdrop-filter:blur(18px) saturate(1.25);
+  box-shadow:0 18px 44px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  max-width:calc(100vw - var(--s)*2.4);
+  transition:transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s}
+#rideScreen.panel-off #ridePanel{transform:translateY(150%);opacity:0;pointer-events:none}
+
+/* 药丸：视角 / 重新乘坐 / 音效 / 跳过 / 地图 */
+.seg{display:flex;gap:calc(var(--s)*0.35)}
+.btnrow{display:contents}
+.seg button,.btnrow button,.wide,.field{display:inline-flex;align-items:center;justify-content:center;
+  gap:calc(var(--s)*0.5);padding:calc(var(--s)*0.62) calc(var(--s)*1.0);border-radius:calc(var(--s)*0.7);
+  font-size:calc(var(--fs)*0.64);letter-spacing:.02em;white-space:nowrap;color:#d6e3f0;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
+  transition:background .18s,color .18s,border-color .18s}
+.seg button:hover,.btnrow button:hover,.wide:hover,.field:hover{
+  background:rgba(94,234,212,.12);border-color:rgba(94,234,212,.4);color:#fff}
+.seg button svg,.btnrow button svg,.wide svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
+  stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));
+  border-color:rgba(94,234,212,.45);color:var(--teal)}
+.seg button:active,.btnrow button:active,.wide:active{transform:translateY(1px)}
+#btnSkip{display:none;background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07));
+  border-color:rgba(251,191,36,.4);color:var(--amber)}
+#btnSkip:hover{background:linear-gradient(180deg,rgba(251,191,36,.28),rgba(251,191,36,.12));color:#ffe7a3}
+
+/* 天气药丸：图标 + 原生 select + chevron */
+.field{position:relative;padding-left:calc(var(--s)*0.97);padding-right:calc(var(--s)*1.9)}
+.field>span{display:none}
+.field .ic{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;opacity:.85;
+  stroke:currentColor;fill:none;stroke-width:1.7;pointer-events:none}
+.field select{appearance:none;-webkit-appearance:none;background:transparent;border:0;outline:none;
+  color:inherit;font-size:calc(var(--fs)*0.64);cursor:pointer;padding:0;max-width:calc(var(--s)*8.4)}
+.field select option{background:#0a1220;color:#e8f0f9}
+.field .chev{position:absolute;right:calc(var(--s)*0.88);width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);
+  stroke:currentColor;fill:none;stroke-width:2;opacity:.6;pointer-events:none}
+
+/* 圈数 + 收起钮（圆形，纯图标） */
+.lap{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.58);letter-spacing:.16em;
+  color:var(--muted);padding:0 calc(var(--s)*0.5);white-space:nowrap}
+.panel-hide{display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:calc(var(--fs)*2.5);height:calc(var(--fs)*2.5);padding:0;border-radius:999px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.045);color:var(--muted);
+  transition:background .18s,color .18s,border-color .18s}
+.panel-hide svg{width:calc(var(--fs)*0.9);height:calc(var(--fs)*0.9);stroke:currentColor;fill:none;
+  stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.panel-hide:hover{background:rgba(94,234,212,.16);color:var(--teal);border-color:rgba(94,234,212,.45)}
+
+/* 收起后的召唤钮 */
+.panel-toggle{position:absolute;right:calc(var(--s)*1.06);bottom:calc(var(--s)*1.24 + env(safe-area-inset-bottom));
   z-index:12;display:none;align-items:center;gap:calc(var(--s)*0.5);
   padding:calc(var(--s)*0.55) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line-strong);
   background:rgba(10,17,28,.86);backdrop-filter:blur(14px);color:var(--text);
   font-size:calc(var(--fs)*0.68);letter-spacing:.04em;min-height:calc(var(--fs)*2.4);
   box-shadow:0 10px 28px rgba(0,0,0,.5)}
 #rideScreen.panel-off .panel-toggle{display:inline-flex}
-.panel-title em{font-style:normal;color:var(--muted);letter-spacing:.1em;opacity:.7}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--s)*0.35);padding:calc(var(--s)*0.35);border-radius:12px;
-  background:rgba(0,0,0,.32);border:1px solid rgba(150,190,220,.1)}
-.seg button{padding:calc(var(--s)*0.71) calc(var(--s)*0.35);border-radius:9px;font-size:calc(var(--fs)*0.62);color:var(--muted);transition:.2s;
-  display:flex;align-items:center;justify-content:center;gap:calc(var(--s)*0.53)}
-.seg button svg{width:calc(var(--s)*1.15);height:calc(var(--s)*1.15);stroke:currentColor;fill:none;stroke-width:1.7}
-.seg button:hover{color:var(--text)}
-.seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.2),rgba(94,234,212,.09));
-  color:var(--teal);box-shadow:inset 0 0 0 1px rgba(94,234,212,.3)}
-.field{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--s)*0.88);
-  padding:calc(var(--s)*0.53) calc(var(--s)*0.88);border-radius:11px;border:1px solid rgba(150,190,220,.12);background:rgba(0,0,0,.22)}
-.field>span{font-size:calc(var(--fs)*0.68);color:var(--muted);letter-spacing:.04em}
-.field select{background:transparent;border:none;outline:none;color:var(--text);font-size:calc(var(--fs)*0.74);
-  text-align:right;cursor:pointer;padding:2px 0;max-width:120px}
-.field select option{background:#0a1220;color:#e8f0f9}
-.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--s)*0.71)}
-.btnrow button,.wide{width:100%;padding:calc(var(--s)*0.88) calc(var(--s)*0.71);border-radius:11px;font-size:calc(var(--fs)*0.71);
-  border:1px solid var(--line);background:rgba(20,32,48,.5);color:#cfe0f0;transition:.18s;
-  display:flex;align-items:center;justify-content:center;gap:calc(var(--s)*0.62)}
-.btnrow button:hover,.wide:hover{background:rgba(30,48,68,.7);border-color:var(--line-strong);color:#fff}
-.wide{background:linear-gradient(180deg,rgba(94,234,212,.14),rgba(94,234,212,.06));
-  border-color:rgba(94,234,212,.28);color:var(--teal);padding:calc(var(--s)*0.97)}
-.wide:hover{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));color:#c9fff6}
-#btnSkip{display:none;background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07));
-  border-color:rgba(251,191,36,.4);color:var(--amber)}
-#btnSkip:hover{background:linear-gradient(180deg,rgba(251,191,36,.28),rgba(251,191,36,.12));color:#ffe7a3}
+
 .icon{width:calc(var(--s)*1.24);height:calc(var(--s)*1.24);stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .muted-off{color:var(--danger)!important}
-.panel-hint{font-size:calc(var(--fs)*0.59);color:var(--muted);text-align:center;opacity:.65;letter-spacing:.04em;margin-top:-calc(var(--s)*0.18)}
+/* 底栏放不下操作提示，文案移到各按钮的 title 上；元素保留给 JS 写入 */
+.panel-hint{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 /* 载入遮罩 */
 .loading{position:absolute;inset:0;z-index:40;display:none;place-items:center;
@@ -300,19 +308,11 @@ h1,h2,h3,p{margin:0}
   .hud{left:calc(var(--s)*0.88);right:auto;max-width:calc(100% - var(--fs)*6.4);
     bottom:calc(var(--s)*1.2 + env(safe-area-inset-bottom));
     flex-direction:row;align-items:flex-end;gap:calc(var(--s)*0.53)}
-  #rideScreen:not(.panel-off) .hud{bottom:calc(300px + env(safe-area-inset-bottom))}
   .hud-speed{border-radius:12px}
-  .panel{bottom:calc(10px + env(safe-area-inset-bottom));width:auto;
-    border-radius:15px;
-    display:grid;grid-template-columns:1fr 1fr;grid-template-areas:
-      "title title" "seg seg" "field field" "row row" "skip skip" "back back"}
-  .panel-title{grid-area:title}
-  .seg{grid-area:seg}
-  .field{grid-area:field}
-  .btnrow{grid-area:row}
-  #btnSkip{grid-area:skip}
-  #btnMap{grid-area:back}
-  .panel-hint{display:none}
+  /* 底栏在窄屏只留图标，自然换行成两排（原来那套六行 grid 是给竖排面板写的） */
+  .panel{width:auto;bottom:calc(10px + env(safe-area-inset-bottom))}
+  .field select{max-width:calc(var(--s)*7.2)}
+  #rideScreen:not(.panel-off) .hud{bottom:calc(var(--fs)*7.2 + env(safe-area-inset-bottom))}
 }
 @media (max-height: 520px) and (orientation: landscape){
   .panel{transform:scale(.86);transform-origin:bottom right}
@@ -330,7 +330,17 @@ h1,h2,h3,p{margin:0}
 .map-toolbar{top:58px !important}
 
 /* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
-.seg button,.btnrow button,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+.seg button,.btnrow button,.wide,.field,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+/* 平板竖屏塞不下一排带字的药丸：只留图标，保证工具条单行 */
+@media (max-width:900px){
+  .panel .lbl,.panel .lap{display:none}
+}
+
+/* 宽屏底栏常显：把 HUD 抬到工具条上方，避免两块撞在一起 */
+@media (min-width:721px){
+  #rideScreen:not(.panel-off) .hud{bottom:calc(var(--s)*2.12 + var(--fs)*2.4 + var(--s)*2.4)}
+}
+
 
 /* #backlib 固定右上（宽度约 6.8 倍 --fs）。顶栏 / 乘骑头栏右侧让出这段宽度，
    否则 901px 以上会压住 .topstats 与「返回地图」按钮。 */
@@ -413,29 +423,21 @@ h1,h2,h3,p{margin:0}
   </div>
 
   <!-- 悬浮控制台（手机上默认收起，见 #rideScreen.panel-off） -->
-  <aside class="panel" id="ridePanel">
-    <div class="panel-title">
-      <span>控制台 / CONSOLE</span>
-      <em id="lapInfo">LAP 1</em>
-      <button id="btnPanelHide" class="panel-hide" aria-label="收起控制台">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>收起
-      </button>
-    </div>
-
+  <aside class="panel" id="ridePanel" aria-label="控制台">
     <div class="seg" id="camSeg">
-      <button data-cam="pov">
+      <button data-cam="pov" title="第一人称">
         <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
-        第一人称
+        <span class="lbl">第一人称</span>
       </button>
-      <button data-cam="third" class="active">
+      <button data-cam="third" class="active" title="第三人称">
         <svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
-        第三人称
+        <span class="lbl">第三人称</span>
       </button>
     </div>
 
-    <label class="field">
-      <span>天气</span>
-      <select id="weatherSelect">
+    <label class="field" title="天气 / 时间">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
+      <select id="weatherSelect" aria-label="天气与时间">
         <option value="sunny">☀ 晴天</option>
         <option value="cloudy">☁ 多云</option>
         <option value="rainy">☂ 雨天</option>
@@ -444,21 +446,33 @@ h1,h2,h3,p{margin:0}
         <option value="dusk">◐ 黄昏</option>
         <option value="night">☾ 夜晚</option>
       </select>
+      <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
     </label>
 
     <div class="btnrow">
-      <button id="btnRide">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-        重新乘坐
+      <button id="btnRide" title="重新乘坐">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <span class="lbl">重新乘坐</span>
       </button>
-      <button id="btnMute">
-        <svg class="icon" id="muteIcon" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>
-        <span id="muteLabel">音效开</span>
+      <button id="btnMute" title="音效开关">
+        <svg viewBox="0 0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>
+        <span class="lbl" id="muteLabel">音效开</span>
       </button>
     </div>
 
-    <button id="btnSkip" class="wide">⏩ 跳过爬升 (L)</button>
-    <button id="btnMap" class="wide">返回世界地图</button>
+    <button id="btnSkip" title="跳过爬升 (L)">⏩ <span class="lbl">跳过爬升</span></button>
+
+    <button id="btnMap" class="wide" title="返回世界地图">
+      <svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 17 9 4Z"/><path d="M9 4v13M15 6.5v13"/></svg>
+      <span class="lbl">世界地图</span>
+    </button>
+
+    <span class="lap" id="lapInfo">LAP 1</span>
+
+    <button id="btnPanelHide" class="panel-hide" aria-label="收起控制台" title="收起控制台">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+
     <div class="panel-hint" id="panelHint">拖动旋转视角 · 滚轮缩放 · C 切换视角</div>
   </aside>
 
