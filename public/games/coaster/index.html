@@ -236,21 +236,18 @@ h1,h2,h3,p{margin:0}
 /* 药丸：视角 / 重新乘坐 / 音效 / 跳过 / 地图 */
 .seg{display:flex;gap:calc(var(--s)*0.35)}
 .btnrow{display:contents}
-.seg button,.btnrow button,.wide,.field{display:inline-flex;align-items:center;justify-content:center;
+.seg button,.btnrow button,.wide,.field,#btnSpeed{display:inline-flex;align-items:center;justify-content:center;
   gap:calc(var(--s)*0.5);padding:calc(var(--s)*0.62) calc(var(--s)*1.0);border-radius:calc(var(--s)*0.7);
   font-size:calc(var(--fs)*0.64);letter-spacing:.02em;white-space:nowrap;color:#d6e3f0;
   background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
   transition:background .18s,color .18s,border-color .18s}
-.seg button:hover,.btnrow button:hover,.wide:hover,.field:hover{
+.seg button:hover,.btnrow button:hover,.wide:hover,.field:hover,#btnSpeed:hover{
   background:rgba(94,234,212,.12);border-color:rgba(94,234,212,.4);color:#fff}
-.seg button svg,.btnrow button svg,.wide svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
+.seg button svg,.btnrow button svg,.wide svg,#btnSpeed svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
   stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
 .seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));
   border-color:rgba(94,234,212,.45);color:var(--teal)}
-.seg button:active,.btnrow button:active,.wide:active{transform:translateY(1px)}
-#btnSkip{display:none;background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07));
-  border-color:rgba(251,191,36,.4);color:var(--amber)}
-#btnSkip:hover{background:linear-gradient(180deg,rgba(251,191,36,.28),rgba(251,191,36,.12));color:#ffe7a3}
+.seg button:active,.btnrow button:active,.wide:active,#btnSpeed:active{transform:translateY(1px)}
 
 /* 天气药丸：图标 + 原生 select + chevron */
 .field{position:relative;padding-left:calc(var(--s)*0.97);padding-right:calc(var(--s)*1.9)}
@@ -262,6 +259,12 @@ h1,h2,h3,p{margin:0}
 .field select option{background:#0a1220;color:#e8f0f9}
 .field .chev{position:absolute;right:calc(var(--s)*0.88);width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);
   stroke:currentColor;fill:none;stroke-width:2;opacity:.6;pointer-events:none}
+
+/* 速度档位：数值别跟着 .lbl 在窄屏一起藏掉 */
+.val{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.62);letter-spacing:.02em;
+  min-width:2.6ch;text-align:center}
+#btnSpeed.hot{color:var(--amber);border-color:rgba(251,191,36,.45);
+  background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07))}
 
 /* 圈数 + 收起钮（圆形，纯图标） */
 .lap{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.58);letter-spacing:.16em;
@@ -341,7 +344,7 @@ h1,h2,h3,p{margin:0}
 .map-toolbar{top:58px !important}
 
 /* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
-.seg button,.btnrow button,.wide,.field,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+.seg button,.btnrow button,.wide,.field,#btnSpeed,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
 /* 平板竖屏塞不下一排带字的药丸：只留图标，保证工具条单行 */
 @media (max-width:900px){
   .panel .lbl,.panel .lap{display:none}
@@ -475,7 +478,10 @@ h1,h2,h3,p{margin:0}
       </button>
     </div>
 
-    <button id="btnSkip" title="跳过爬升 (L)">⏩ <span class="lbl">跳过爬升</span></button>
+    <button id="btnSpeed" title="播放速度（点击切换 0.5× / 1× / 2× / 4×）">
+      <svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.4-5.4"/><circle cx="12" cy="17" r="1.2"/></svg>
+      <span class="val" id="speedLabel">1×</span>
+    </button>
 
     <button id="btnMap" class="wide" title="返回世界地图">
       <svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 17 9 4Z"/><path d="M9 4v13M15 6.5v13"/></svg>
@@ -3133,7 +3139,9 @@ const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 /* ==========================================================================
    7. 乘坐会话：物理 / 列车 / 摄像机
    ========================================================================== */
-const TIME_SCALE = 1.0;     // 时间缩放（1.0 = 真实速度；调小可放慢整段体验）
+/* 播放速度档位：0.5× 慢放看细节，4× 刷一圈。物理按小步切分，见 RideSession.update */
+const SPEED_STEPS = [0.5, 1, 2, 4];
+let simSpeed = 1;
 
 class RideSession {
   constructor(def, renderer, weatherKey, audio) {
@@ -3195,18 +3203,6 @@ class RideSession {
     }
   }
 
-  /** 跳过提升段：直接到坡顶，保留下滑初速 */
-  skipLift() {
-    const lift = this.track.regions.find(
-      (r) => r.type === 'lift' && this.u >= r.u0 - 0.0005 && this.u <= r.u1 + 0.0005
-    );
-    if (!lift) return false;
-    this.u = Math.min(0.999, lift.u1 + 0.0015);
-    this.v = Math.max(this.v, 16);
-    this.frontFrame = this.track.frameAt(this.u);
-    this.placeTrain(0);
-    return true;
-  }
 
   reset() {
     this.u = this.track.startU;
@@ -3219,8 +3215,10 @@ class RideSession {
 
   update(dt) {
     this.time += dt;
-    const dtSim = dt * TIME_SCALE;
-    this.stepPhysics(dtSim);
+    const dtSim = dt * simSpeed;
+    // 4× 时一帧能到 0.07s，一次积分会跨过弯道或整个站区：切成 ≤1/120s 的小步积分
+    const steps = Math.max(1, Math.min(12, Math.ceil(dtSim * 120)));
+    for (let i = 0; i < steps; i++) this.stepPhysics(dtSim / steps);
     this.placeTrain(dt);
     this.placeCamera(dt, false);
     this.weather.update(dt);
@@ -3919,11 +3917,6 @@ if (!WEATHER[currentWeather]) currentWeather = 'sunny';
 const $ = (id) => document.getElementById(id);
 
 onHud = (hud, laps) => {
-  const skip = $('btnSkip');
-  if (skip && session) {
-    const onLift = session.track.regionAt(session.u) === 'lift';
-    skip.style.display = onLift ? 'flex' : 'none';
-  }
   $('hudSpeed').textContent = Math.round(hud.speed);
   $('hudHeight').textContent = Math.round(hud.height);
   $('hudG').textContent = hud.g.toFixed(1);
@@ -3982,7 +3975,6 @@ async function startRide(def) {
     b.classList.toggle('active', b.dataset.cam === session.camMode);
   });
 
-  $('btnSkip').style.display = 'none';
   loading.classList.remove('show');
 }
 
@@ -4016,7 +4008,6 @@ weatherSelect.addEventListener('change', () => {
 });
 
 $('btnRide').addEventListener('click', () => { if (session) session.reset(); });
-$('btnSkip').addEventListener('click', () => { if (session) session.skipLift(); });
 $('btnMap').addEventListener('click', backToMap);
 $('btnMapTop').addEventListener('click', backToMap);
 
@@ -4037,6 +4028,17 @@ btnMute.addEventListener('click', () => {
   $('muteIcon').innerHTML = audio.muted
     ? '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l4 6M21 9l-4 6"/>'
     : '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/>';
+});
+
+/* 播放速度：循环切档，非 1× 时按钮泛琥珀色 */
+const setSpeed = (v) => {
+  simSpeed = v;
+  $('speedLabel').textContent = v + '×';
+  $('btnSpeed').classList.toggle('hot', v !== 1);
+};
+$('btnSpeed').addEventListener('click', () => {
+  const i = SPEED_STEPS.indexOf(simSpeed);
+  setSpeed(SPEED_STEPS[(i + 1) % SPEED_STEPS.length]);
 });
 
 /* ---- 第三人称拖拽 / 缩放 ---- */
@@ -4098,8 +4100,6 @@ window.addEventListener('keydown', (e) => {
     document.querySelector(`#camSeg button[data-cam="${mode}"]`)?.click();
   } else if (k === 'r') {
     session.reset();
-  } else if (k === 'l') {
-    session.skipLift();
   } else if (k === 'm') {
     btnMute.click();
   } else if (e.key === 'Escape') {
