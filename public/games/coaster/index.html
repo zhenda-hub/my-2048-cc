@@ -1436,6 +1436,10 @@ function buildTrack(def) {
   // 站台只在第二圈才路过得着，一开局就看不到它）
   const station = B.marks.filter(m => m.type === 'station').pop();
   const startU = station ? Math.max(0.001, uOfBuildIdx(station.i0)) : 0.001;
+  // 停机点 = 月台末端前 8m（那条 stopLine）。放在站台开头只有 4m 刹车距离，
+  // 9.5m/s 的车会被硬生生拽停；往前挪到末端，整个月台都是刹车距离。
+  const stationEndU = station ? uOfBuildIdx(station.i1) : startU;
+  const stopU = Math.max(startU + 1e-4, Math.min(0.98, stationEndU - 8 / length));
 
   function regionAt(u) {
     for (let i = 0; i < regions.length; i++) {
@@ -1659,7 +1663,7 @@ function buildTrack(def) {
   const center = bbox.getCenter(new THREE.Vector3());
 
   return {
-    group, curve, length, frames, N, frameAt, regions, startU, regionAt,
+    group, curve, length, frames, N, frameAt, regions, startU, stopU, regionAt,
     railMats: [railMat], spineMat, tieMat, supportMat, lightPts, center,
     debug: { bank, rollAt, pts, close: B.lastClose, supports: supItems.map((it) => ({ x: it.cx, z: it.cz, top: it.top })) },
   };
@@ -2471,7 +2475,7 @@ function buildWorld(def, scene, track) {
   // 站台停止线（出发点）
   const stopLine = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 3.0),
     new THREE.MeshStandardMaterial({ color: 0xe8b44c, roughness: 0.6, emissive: 0xe8b44c, emissiveIntensity: 0.25 }));
-  stopLine.position.copy(P(4, 3.3, PLAT_TOP + 0.02));
+  stopLine.position.copy(P(ST_LEN - 8, 3.3, PLAT_TOP + 0.02));
   stGroup.add(stopLine);
 
   // ---------- 站台人群：躯干/头/腿三件 InstancedMesh ----------
@@ -2550,6 +2554,41 @@ function buildWorld(def, scene, track) {
   }
   if (crBodies.instanceColor) crBodies.instanceColor.needsUpdate = true;
   world.crowd = { bodies: crBodies, heads: crHeads, legs: crLegs, count: N_CROWD };
+
+  // ---------- 上下车的人：6 个，只在停站期间走动 ----------
+  // 3 个从车门一侧走向月台（下车）、3 个反向（上车）。以停机点（along = ST_LEN-8）为中心散开。
+  const BOARD_N = 6;
+  const brBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, BOARD_N);
+  const brHeads = new THREE.InstancedMesh(headGeo, headMat, BOARD_N);
+  const brLegs = new THREE.InstancedMesh(legGeo, legMat, BOARD_N);
+  const boardList = [];
+  for (let i = 0; i < BOARD_N; i++) {
+    const out = i < 3;                             // 前 3 个下车
+    const k = i % 3;
+    const along = ST_LEN - 10.6 + k * 1.15 + (out ? 0 : 0.55);   // 以停机点(along=ST_LEN-8)为中心散开
+    boardList.push({
+      out,
+      along,
+      scl: 0.94 + crRand() * 0.12,
+      yaw: stYaw + (out ? Math.PI / 2 : -Math.PI / 2),   // 下车朝月台、上车朝车门
+      latFrom: out ? 1.75 : 4.45,
+      latTo: out ? 4.45 : 1.75,
+      delay: k * 0.5 + (out ? 0 : 0.25),           // 错开出发，别六个人齐步走
+    });
+    crColor.setHex(SHIRT[Math.floor(crRand() * SHIRT.length)]);
+    brBodies.setColorAt(i, crColor);
+  }
+  for (const m of [brBodies, brHeads, brLegs]) {
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.visible = false;
+    stGroup.add(m);
+  }
+  world.boarding = { bodies: brBodies, heads: brHeads, legs: brLegs, list: boardList, visible: false };
+  world.at = P;                        // 站台局部 (along, lat, y) → 世界坐标，供上下车动画用
+  world.platTop = PLAT_TOP;
 
   scene.add(stGroup);
 
@@ -3280,6 +3319,7 @@ const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
    ========================================================================== */
 /* 播放速度档位：0.5× 慢放看细节，4× 刷一圈。物理按小步切分，见 RideSession.update */
 const SPEED_STEPS = [0.5, 1, 2, 4];
+const STATION_DWELL = 5;      // 站台停留秒数（换乘客）
 let simSpeed = 1;
 
 class RideSession {
@@ -3301,11 +3341,14 @@ class RideSession {
     this.scene.add(this.train.group);
 
     // 状态
-    this.u = this.track.startU;
+    this.u = this.track.stopU;      // 直接停在月台停机点，上下车的人就在车门边
     this.v = 2.5;
     this.lap = 1;
     this.laps = 1;
     this.stallT = 0;
+    // 停站：stopped 期间 v=0，dwellT 累计到 STATION_DWELL 才发车
+    this.stopped = true;
+    this.dwellT = 0;
     this.camMode = 'third';
     this.camera.fov = 72;
     this.blend = 1;
@@ -3344,10 +3387,12 @@ class RideSession {
 
 
   reset() {
-    this.u = this.track.startU;
+    this.u = this.track.stopU;
     this.v = 2.5;
     this.lap = 1;
     this.stallT = 0;
+    this.stopped = true;      // 重新乘坐也先在站台停一下，看得见上下车
+    this.dwellT = 0;
     this.blend = 1;
     this.placeTrain(0);
   }
@@ -3369,12 +3414,21 @@ class RideSession {
       this.train.headLight.intensity = lights * lights * 55;
       this.train.headMat.emissiveIntensity = lights * 4;
     }
+    this.updateBoarding();
     this.updateHUD(dt);
 
     this.audio.update(dt, this.v, this.weather.current.rain, true);
   }
 
   stepPhysics(dt) {
+    // 停站整段冻结：不积分 u。原先靠 v=0 不够 —— 后面「防止卡死」会把速度抬回 1.2 m/s，
+    // 结果停站 5 秒里车悄悄往前爬了 4 米。
+    if (this.stopped) {
+      this.v = 0;
+      this.dwellT += dt;
+      if (this.dwellT >= STATION_DWELL) { this.stopped = false; this.dwellT = 0; }
+      return;
+    }
     const t = this.track;
     const f = this.track.frameAt(this.u);
     const T = f.t;
@@ -3393,13 +3447,20 @@ class RideSession {
     } else if (reg === 'brake') {
       this.v = Math.max(9.5, this.v - 8 * dt);
     } else if (reg === 'station') {
-      // 站内分两段：前 15% 慢速滑行（12 km/h），之后线性加速到 32 km/h 衔接升降/弹射段。
-      // 回到站时如果还很快，用更狠的减速阀（约 1.2g 的刹车感）。
-      const sr = t.regions.find((r) => r.type === 'station' && this.u >= r.u0 && this.u <= r.u1);
-      const p = sr ? (this.u - sr.u0) / Math.max(1e-6, sr.u1 - sr.u0) : 1;
-      const target = p < 0.15 ? 3.3 : 3.3 + 5.7 * Math.min(1, (p - 0.15) / 0.85);
-      const k = target < this.v ? 4.5 : 2.2;
-      this.v += (target - this.v) * Math.min(1, dt * k);
+      // 停站换乘客：到停机点刹车停稳 → 停 STATION_DWELL 秒（期间上下车的人走动）→ 发车。
+      // 停稳后 u 直接钉在 stopU，下一圈再从同一位置刹。
+      // 还没到停机点（进站滑行）：速度交给后面的「剩余距离上限」，这里不许再踩油门
+      // —— 否则站内那套 12→32 km/h 的加速会跟刹车曲线互相打，进站忽快忽慢。
+      if ((t.stopU - this.u) * t.length > 0.15) {
+        // 什么都不做，等下面的比例刹车接管
+      } else {
+        // 出站：前 15% 慢滑（12 km/h），之后加速到 32 km/h 衔接升降/弹射段
+        const sr = t.regions.find((r) => r.type === 'station' && this.u >= r.u0 && this.u <= r.u1);
+        const p = sr ? (this.u - sr.u0) / Math.max(1e-6, sr.u1 - sr.u0) : 1;
+        const target = p < 0.15 ? 3.3 : 3.3 + 5.7 * Math.min(1, (p - 0.15) / 0.85);
+        const k = target < this.v ? 4.5 : 2.2;
+        this.v += (target - this.v) * Math.min(1, dt * k);
+      }
     } else {
       // 自由滑行：重力分量 - 空气阻力 - 滚动阻力
       let a = -GRAV * T.y - 0.00025 * this.v * this.v - 0.004 * this.v;
@@ -3408,9 +3469,22 @@ class RideSession {
       this.v += a * dt;
     }
 
-    // 防止卡死
-    if (this.v < 1.2) this.v = 1.2;
+    // 防止卡死（站台段除外：进站刹车要允许降到 0）
+    if (this.v < 1.2 && reg !== 'station') this.v = 1.2;
     if (this.v > MAXV * 1.35) this.v = MAXV * 1.35;
+
+    // 进站刹车：比例律 v ≤ 0.8·d（指数收敛，v 越小剩余距离消耗越慢 → 数学上永远冲不过停机点）。
+    // 早先那版「匀减速曲线 √(2ad)」理论正确，但实际滞后一点点就冲过停机点，再没机会停。
+    // dist 只在 u < stopU 时为正；离站后 u > stopU，dist=0，不干预。
+    const dist = Math.max(0, t.stopU - this.u) * t.length;
+    if (dist > 0) {
+      const vmax = dist * 0.8;
+      if (this.v > vmax) this.v = Math.max(vmax, this.v - 6 * dt);
+      if (dist < 0.15) {
+        this.v = 0; this.u = t.stopU; this.stopped = true; this.dwellT = 0;
+        return;
+      }
+    }
     if (this.v < 4 && reg !== 'station' && reg !== 'brake') {
       this.stallT += dt;
       if (this.stallT > 1.6) { this.v = Math.max(this.v, 6); this.stallT = 0; }
@@ -3422,6 +3496,39 @@ class RideSession {
       this.laps += 1;
       onLap?.(this.laps);
     }
+  }
+
+  updateBoarding() {
+    const b = this.world.boarding;
+    if (!b) return;
+    const on = this.stopped;
+    if (!on) {
+      if (b.visible) { b.bodies.visible = b.heads.visible = b.legs.visible = false; b.visible = false; }
+      return;
+    }
+    if (!b.visible) { b.bodies.visible = b.heads.visible = b.legs.visible = true; b.visible = true; }
+    const dummy = this._brDummy || (this._brDummy = new THREE.Object3D());
+    const P = this.world.at;
+    b.list.forEach((w, i) => {
+      // 每个 2.0 秒走完，各自的 delay 让队伍看起来是陆续下/上
+      const t = Math.max(0, Math.min(1, (this.dwellT - w.delay) / 2.0));
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // easeInOutQuad
+      const lat = w.latFrom + (w.latTo - w.latFrom) * e;
+      const pos = P(w.along, lat, 0);
+      const bob = Math.sin(t * Math.PI * 6) * 0.035 * (t > 0 && t < 1 ? 1 : 0);   // 走路时轻微起伏
+      dummy.rotation.set(0, w.yaw, 0);
+      dummy.scale.setScalar(w.scl);
+      const top = this.world.platTop || 0;
+      dummy.position.set(pos.x, top + (0.36 + bob) * w.scl, pos.z);
+      dummy.updateMatrix(); b.legs.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = top + (1.13 + bob) * w.scl;
+      dummy.updateMatrix(); b.bodies.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = top + (1.71 + bob) * w.scl;
+      dummy.updateMatrix(); b.heads.setMatrixAt(i, dummy.matrix);
+    });
+    b.bodies.instanceMatrix.needsUpdate = true;
+    b.heads.instanceMatrix.needsUpdate = true;
+    b.legs.instanceMatrix.needsUpdate = true;
   }
 
   placeTrain(dt) {
