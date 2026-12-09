@@ -41,7 +41,8 @@
 ```js
 {
   id, name, park, country, lat, lon, jitter,   // 地图位置
-  continent,                                    // 大洲（亚洲/欧洲/北美洲/…），首页名录按它分组
+  continent,                                    // 大洲（亚洲/欧洲/北美洲/…），名录第一组标签
+  type,                                         // steel / launch / wood / invert，名录第二组标签，决定 chip 圆点颜色
   status,                                       // 可选。写成 '已拆除 · 2025' 会让标记压暗、chip 加红字、悬浮卡出徽章（仍可乘坐）
   record,                                       // 悬浮卡里的「纪录」一句
   opened, maker, duration, maxG, desc,          // 档案（2026-12 从 B 的 26 字段版搬入）
@@ -53,6 +54,11 @@
 ```
 
 `stats.inv`（翻滚数）必须和现实一致；`desc` 是卡片里的两行描述（最长约 45 字，超了会被 `-webkit-line-clamp` 截掉）。
+
+**两层筛选**（`buildChips()`）：大洲 × 类型，两组标签并排在 `.tabs-row` 一行里（窄屏整行横滑，不换行不占高）。
+类型表是 `TYPE_INFO`（钢制/弹射/木质/倒挂，色值照抄 `roller-coaster-oc` 的 mark 配色，两边是同一套语言）；
+类型行只列**当前大洲实际有**的类型，计数跟着大洲走；切洲后如果选中的类型不存在，自动退回「全部」。
+新增一条过山车时 `type` 必填，漏了 chip 圆点会退回默认琥珀色。
 
 ## 改完必须验（不靠眼睛）
 

@@ -163,13 +163,23 @@ h1,h2,h3,p{margin:0}
 .cont-tab:hover{color:var(--text);border-color:rgba(94,234,212,.4)}
 .cont-tab.on{color:#04121a;background:var(--teal);border-color:var(--teal)}
 .cont-tab.on span{opacity:.8}
+/* 第二组标签：过山车类型。点色与 D 的标记配色一致 */
+.type-tab i{width:calc(var(--s)*0.5);height:calc(var(--s)*0.5);border-radius:50%;flex:none;
+  box-shadow:0 0 6px currentColor}
+.type-tab.on i{box-shadow:0 0 0 2px rgba(4,18,26,.45)}
+/* 两组标签并排一行（中间一道竖线），不额外占高度；窄屏整行横滑 */
+.tabs-row{display:flex;align-items:center;gap:calc(var(--s)*0.71);overflow-x:auto;scrollbar-width:none}
+.tabs-row::-webkit-scrollbar{display:none}
+.tabs-row>.cont-tabs{overflow:visible}
+.tabs-sep{flex:none;width:1px;height:calc(var(--fs)*1.15);background:var(--line)}
 .chip{flex:none;padding:calc(var(--s)*0.62) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line);
   background:rgba(10,17,28,.6);font-size:calc(var(--fs)*0.68);color:var(--muted);white-space:nowrap;
   transition:.18s;display:flex;align-items:center;gap:calc(var(--s)*0.62);backdrop-filter:blur(8px);min-width:0}
 .chip b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip em{font-style:normal;font-size:calc(var(--fs)*0.5);color:#fca5a5;opacity:.85;flex:none}
 .chip.gone i{background:rgba(148,163,184,.7)}
-.chip i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:rgba(251,191,36,.75);flex:none}
+.chip i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;flex:none;
+  background:var(--tc, rgba(251,191,36,.75))}
 .chip:hover,.chip.hot{color:var(--text);border-color:rgba(94,234,212,.45);background:rgba(16,30,44,.85)}
 .chip b{font-weight:500;color:inherit}
 
@@ -381,7 +391,11 @@ h1,h2,h3,p{margin:0}
   </main>
 
   <footer class="chiprail" id="chipRail">
-    <div class="cont-tabs" id="contTabs"></div>
+    <div class="tabs-row">
+      <div class="cont-tabs" id="contTabs"></div>
+      <span class="tabs-sep" aria-hidden="true"></span>
+      <div class="cont-tabs" id="typeTabs" aria-label="按类型筛选"></div>
+    </div>
     <div class="chiprow" id="chipRow"></div>
   </footer>
 </div>
@@ -627,7 +641,7 @@ const WEATHER = {
 const COASTERS = [
   {
     id: 'formula-rossa', name: 'Formula Rossa', station: 'Maranello Station', park: 'Ferrari World',
-    country: '阿联酋 · 阿布扎比', continent: '亚洲', lat: 24.49, lon: 54.61, jitter: [0, 0],
+    country: '阿联酋 · 阿布扎比', continent: '亚洲', type: 'launch', lat: 24.49, lon: 54.61, jitter: [0, 0],
     record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，最高 52 m。',
     opened: 2010, maker: 'Intamin', duration: 92, maxG: 4.8,
     desc: '红色F1赛车主题的液压弹射过山车，4.9秒加速至240km/h。穿越沙漠赛道，需戴护目镜抵御风沙。',
@@ -645,7 +659,7 @@ const COASTERS = [
   },
   {
     id: 'falcons-flight', name: "Falcon's Flight", station: 'Tuwaiq Station', park: 'Six Flags Qiddiya City',
-    country: '沙特阿拉伯 · 利雅得', continent: '亚洲', lat: 24.60, lon: 46.40, jitter: [0, 0],
+    country: '沙特阿拉伯 · 利雅得', continent: '亚洲', type: 'launch', lat: 24.60, lon: 46.40, jitter: [0, 0],
     record: '世界最高 · 最快 · 最长记录保持者 — 250 km/h，195 m 落差，4.3 km。',
     opened: 2025, maker: 'Intamin', duration: 215, maxG: 4.5,
     desc: '从图瓦伊格悬崖俯冲而下的三连弹射巨兽，最高时速250km/h。4.25公里轨道横跨沙漠峡谷，如猎鹰掠过。',
@@ -662,7 +676,7 @@ const COASTERS = [
   },
   {
     id: 'kingda-ka', name: 'Kingda Ka', station: 'Ka Station', park: 'Six Flags Great Adventure',
-    country: '美国 · 新泽西', continent: '北美洲', lat: 40.14, lon: -74.44, jitter: [-10, 0],
+    country: '美国 · 新泽西', continent: '北美洲', type: 'launch', lat: 40.14, lon: -74.44, jitter: [-10, 0],
     status: '已拆除 · 2025',
     record: '前世界最高过山车 — 139 m 垂直扭转塔，3.5 秒弹射至 206 km/h。',
     opened: 2005, maker: 'Intamin', duration: 28, maxG: 4.0,
@@ -679,7 +693,7 @@ const COASTERS = [
   },
   {
     id: 'millennium-force', name: 'Millennium Force', station: 'Millennium Station', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [-13, -4],
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'steel', lat: 41.48, lon: -82.68, jitter: [-13, -4],
     record: '世界首座突破 300 英尺的过山车 — 94 m 提升，80° 落差，149 km/h。',
     opened: 2000, maker: 'Intamin', duration: 140, maxG: 4.5,
     desc: '蓝色轨道沿伊利湖岸爬升94米，以80°俯冲掠过湖面。三座大坡与隧道带来持续失重。',
@@ -696,7 +710,7 @@ const COASTERS = [
   },
   {
     id: 'steel-dragon', name: 'Steel Dragon 2000', station: 'Dragon Station', park: 'Nagashima Spa Land',
-    country: '日本 · 三重县', continent: '亚洲', lat: 35.05, lon: 136.69, jitter: [0, 0],
+    country: '日本 · 三重县', continent: '亚洲', type: 'steel', lat: 35.05, lon: 136.69, jitter: [0, 0],
     record: '世界最长钢制过山车 — 2,479 m，97 m 高度，152 km/h。',
     opened: 2000, maker: 'D.H. Morgan Manufacturing', duration: 240, maxG: 3.5,
     desc: '白色钢龙盘踞长岛温泉，97米提升后以153km/h俯冲。双螺旋与连绵坡道构成经典往返布局。',
@@ -713,7 +727,7 @@ const COASTERS = [
   },
   {
     id: 'the-smiler', name: 'The Smiler', station: 'X-Sector Station', park: 'Alton Towers',
-    country: '英国 · 斯塔福德郡', continent: '欧洲', lat: 52.99, lon: -1.89, jitter: [0, 0],
+    country: '英国 · 斯塔福德郡', continent: '欧洲', type: 'steel', lat: 52.99, lon: -1.89, jitter: [0, 0],
     record: '世界翻滚最多的过山车 — 14 次倒挂，1170 m 轨道。',
     opened: 2013, maker: 'Gerstlauer', duration: 165, maxG: 4.6,
     desc: '灰色轨道在阿尔顿庄园上空疯狂缠绕，14次翻滚令人晕眩。微笑主题与迷幻音效贯穿全程。',
@@ -731,7 +745,7 @@ const COASTERS = [
   },
   {
     id: 'takabisha', name: 'Takabisha', station: 'Takabisha Station', park: 'Fuji-Q Highland',
-    country: '日本 · 山梨县', continent: '亚洲', lat: 35.49, lon: 138.78, jitter: [0, 0],
+    country: '日本 · 山梨县', continent: '亚洲', type: 'launch', lat: 35.49, lon: 138.78, jitter: [0, 0],
     record: '世界最陡过山车 — 121° 超越垂直的坠落，弹射 + 7 次翻滚。',
     opened: 2011, maker: 'Gerstlauer', duration: 112, maxG: 4.4,
     desc: '从富士山脚出发，2秒弹射至100km/h，再挑战121°倒挂俯冲。七次反转藏在黑暗与山景之间。',
@@ -747,7 +761,7 @@ const COASTERS = [
   },
   {
     id: 'steel-vengeance', name: 'Steel Vengeance', station: 'Frontier Station', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [0, 12],
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'wood', lat: 41.48, lon: -82.68, jitter: [0, 12],
     record: '钢木混合纪录打破者 — 27.4 m 落差、4 次倒挂、满程失重。',
     opened: 2018, maker: 'Rocky Mountain Construction', duration: 150, maxG: 3.5,
     desc: '橙红钢轨架在旧木结构之上，90°俯冲后连续四次翻转。1.75公里的疯狂扭转让失重感不断。',
@@ -764,7 +778,7 @@ const COASTERS = [
   },
   {
     id: 'fury-325', name: 'Fury 325', station: 'Carolina Station', park: 'Carowinds',
-    country: '美国 · 北卡罗来纳', continent: '北美洲', lat: 35.10, lon: -80.94, jitter: [0, 0],
+    country: '美国 · 北卡罗来纳', continent: '北美洲', type: 'steel', lat: 35.10, lon: -80.94, jitter: [0, 0],
     record: '世界最高 Giga 过山车之一 — 99 m 提升，154 km/h，5.5G。',
     opened: 2015, maker: 'Bolliger & Mabillard', duration: 95, maxG: 4.0,
     desc: '青蓝色轨道从99米高塔俯冲，以153km/h穿越南北州界。高速弯与蜂巢主题构成纯粹速度体验。',
@@ -781,7 +795,7 @@ const COASTERS = [
   },
   {
     id: 'velocicoaster', name: 'VelociCoaster', station: 'Jurassic Station', park: 'Universal Islands of Adventure',
-    country: '美国 · 奥兰多', continent: '北美洲', lat: 28.47, lon: -81.47, jitter: [-9, -5],
+    country: '美国 · 奥兰多', continent: '北美洲', type: 'launch', lat: 28.47, lon: -81.47, jitter: [-9, -5],
     record: '最高双弹射过山车 — 0→112 km/h，47 m 高，穿越迅猛龙围场。',
     opened: 2021, maker: 'Intamin', duration: 90, maxG: 4.55,
     desc: '两次LSM弹射将列车推至112km/h，冲上47米高顶帽。迅猛龙追逐中完成四次翻转与湖面翻滚。',
@@ -797,7 +811,7 @@ const COASTERS = [
   },
   {
     id: 'red-force', name: 'Red Force', station: 'Red Force Station', park: 'PortAventura World',
-    country: '西班牙 · 塔拉戈纳', continent: '欧洲', lat: 41.09, lon: 1.16, jitter: [0, 0],
+    country: '西班牙 · 塔拉戈纳', continent: '欧洲', type: 'launch', lat: 41.09, lon: 1.16, jitter: [0, 0],
     record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
     opened: 2017, maker: 'Intamin', duration: 39, maxG: 4.5,
     desc: '红色支撑托起112米垂直塔，5秒弹射至180km/h。短暂而暴烈的爬升与俯冲令人窒息。',
@@ -813,7 +827,7 @@ const COASTERS = [
   },
   {
     id: 'magnum-xl', name: 'Magnum XL-200', station: 'Magnum Station', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', continent: '北美洲', lat: 41.48, lon: -82.68, jitter: [13, -5],
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'steel', lat: 41.48, lon: -82.68, jitter: [13, -5],
     record: '世界首座 200 英尺过山车（1989）— 62 m，穿越湖畔隧道的经典。',
     opened: 1989, maker: 'Arrow Dynamics', duration: 120, maxG: 4.0,
     desc: '猩红色轨道沿湖岸延伸，1989年首次将过山车推过60米。七座连绵小坡带来经典失重。',
@@ -830,7 +844,7 @@ const COASTERS = [
   },
   {
     id: 'expedition-everest', name: 'Expedition Everest', station: 'Serka Zong Station', park: "Disney's Animal Kingdom",
-    country: '美国 · 奥兰多', continent: '北美洲', lat: 28.36, lon: -81.59, jitter: [9, 5],
+    country: '美国 · 奥兰多', continent: '北美洲', type: 'steel', lat: 28.36, lon: -81.59, jitter: [9, 5],
     record: '喜马拉雅主题过山车 — 34 m 雪山，倒行段与雪人洞穴。',
     opened: 2006, maker: 'Vekoma', duration: 170, maxG: 3.0,
     desc: '穿越喜马拉雅村落的暗乘过山车，在雪峰内遭遇雪人。轨道先倒退坠落，再以80km/h冲出山洞。',
@@ -847,7 +861,7 @@ const COASTERS = [
   },
   {
     id: 'el-toro', name: 'El Toro', station: 'Plaza del Toro', park: 'Six Flags Great Adventure',
-    country: '美国 · 新泽西', continent: '北美洲', lat: 40.14, lon: -74.44, jitter: [10, 0],
+    country: '美国 · 新泽西', continent: '北美洲', type: 'wood', lat: 40.14, lon: -74.44, jitter: [10, 0],
     record: '世界最陡木质下降之一 — 76°，113 km/h，纯木质失重弹跳。',
     opened: 2006, maker: 'Intamin', duration: 102, maxG: 4.5,
     desc: '预制木轨带来钢轨般顺滑，76°陡降直插谷底。连续驼峰与-2g弹射坡道是木质经典。',
@@ -864,7 +878,7 @@ const COASTERS = [
   },
   {
     id: 'the-beast', name: 'The Beast', station: 'Beast Station', park: 'Kings Island',
-    country: '美国 · 俄亥俄', continent: '北美洲', lat: 39.34, lon: -84.27, jitter: [0, -10],
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'wood', lat: 39.34, lon: -84.27, jitter: [0, -10],
     record: '世界最长木质过山车之一 — 2,260 m 穿越森林，105 km/h。',
     opened: 1979, maker: 'Kings Island (in-house)', duration: 250, maxG: 3.6,
     desc: '木制巨兽在俄亥俄山林中蜿蜒2.2公里，两次提升穿越隧道。夜间乘坐如坠入黑暗森林。',
@@ -881,7 +895,7 @@ const COASTERS = [
   },
   {
     id: 'banshee', name: 'Banshee', station: 'Banshee Station', park: 'Kings Island',
-    country: '美国 · 俄亥俄', continent: '北美洲', lat: 39.34, lon: -84.27, jitter: [0, 10],
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'invert', lat: 39.34, lon: -84.27, jitter: [0, 10],
     record: '世界最快最长的倒挂过山车 — 109 km/h，7 次倒挂。',
     opened: 2014, maker: 'Bolliger & Mabillard', duration: 160, maxG: 4.5,
     desc: '紫色悬挂列车从51米高空俯冲，七次翻转贴地飞掠。墓园主题与长轨布局带来持续压迫感。',
@@ -3789,9 +3803,18 @@ document.getElementById('zoomReset').addEventListener('click', () => {
   mapPan.x = 0; mapPan.y = 0; mapPan.s = 1; applyMapTransform();
 });
 
-/* ---- 底部名录：按大洲分组 ---- */
+/* ---- 底部名录：两层筛选（大洲 × 类型）---- */
 const CONTINENT_ORDER = ['亚洲', '欧洲', '北美洲', '南美洲', '非洲', '大洋洲', '南极洲'];
+/* 类型色取自 roller-coaster-oc 的标记配色，两边看到的是同一套语言 */
+const TYPE_INFO = {
+  steel:  { label: '钢制', color: '#7fb6d9' },
+  launch: { label: '弹射', color: '#ff5b3d' },
+  wood:   { label: '木质', color: '#ffb84d' },
+  invert: { label: '倒挂', color: '#5fd4e8' },
+};
+const TYPE_ORDER = ['steel', 'launch', 'wood', 'invert'];
 let activeContinent = null;
+let activeType = null;   // null = 全部类型
 
 function buildChips() {
   const tabs = document.getElementById('contTabs');
@@ -3819,10 +3842,35 @@ function buildChips() {
     tabs.appendChild(t);
   });
 
+  /* 类型行只列当前大洲实际有的类型，计数跟着走；切洲后该类型不存在就退回「全部」 */
+  const typeRow = document.getElementById('typeTabs');
+  const present = TYPE_ORDER
+    .map((k) => ({ k, items: active.items.filter((d) => d.type === k) }))
+    .filter((t) => t.items.length);
+  if (activeType && !present.some((t) => t.k === activeType)) activeType = null;
+
+  typeRow.innerHTML = '';
+  const mkTypeTab = (key, label, color, count, on) => {
+    const t = document.createElement('button');
+    t.className = 'cont-tab type-tab' + (on ? ' on' : '');
+    t.setAttribute('aria-pressed', String(on));
+    t.innerHTML = (color ? `<i style="background:${color};color:${color}"></i>` : '') +
+      `<b>${label}</b><span>${count}</span>`;
+    t.addEventListener('click', () => { activeType = key; buildChips(); });
+    typeRow.appendChild(t);
+  };
+  mkTypeTab(null, '全部', null, active.items.length, activeType === null);
+  present.forEach((t) => {
+    const info = TYPE_INFO[t.k];
+    mkTypeTab(t.k, info.label, info.color, t.items.length, activeType === t.k);
+  });
+
   row.innerHTML = '';
-  active.items.forEach((def) => {
+  const list = activeType ? active.items.filter((d) => d.type === activeType) : active.items;
+  list.forEach((def) => {
     const b = document.createElement('button');
     b.className = 'chip' + (def.status ? ' gone' : '');
+    b.style.setProperty('--tc', TYPE_INFO[def.type]?.color || 'rgba(251,191,36,.75)');
     b.innerHTML = `<i></i><b>${def.name}</b>` + (def.status ? '<em>拆除</em>' : '');
     b.addEventListener('click', () => startRide(def));
     b.addEventListener('mouseenter', () => mapMarkers.get(def.id)?.classList.add('hot'));
