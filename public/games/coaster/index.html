@@ -62,8 +62,13 @@ h1,h2,h3,p{margin:0}
   mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
   -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
 }
-.topbar{position:relative;display:flex;align-items:flex-start;flex:0 0 auto;
-  justify-content:space-between;padding:calc(var(--s)*1.42) calc(var(--s)*1.59);z-index:5;gap:calc(var(--s)*1.77)}
+/* 三列：左留白 / 品牌居中 / 右侧统计。左右留白相等，标题才是屏幕正中 */
+.topbar{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;flex:0 0 auto;
+  padding:calc(var(--s)*1.42);padding-left:calc(var(--s)*1.42 + var(--fs)*7);
+  padding-right:calc(var(--s)*1.42 + var(--fs)*7);z-index:5;gap:calc(var(--s)*1.77)}
+/* min-width:0 是关键：右侧统计的 min-content 会把 1fr 轨道撑大，品牌就被推左了 */
+.topbar>.brand{grid-column:2;justify-self:center;min-width:0}
+.topbar>.topstats{grid-column:3;justify-self:end;min-width:0}
 .brand{display:flex;align-items:center;gap:calc(var(--s)*1.42)}
 .brand-mark{width:calc(var(--s)*3.19);height:calc(var(--s)*3.19);border-radius:14px;flex:none;position:relative;
   background:conic-gradient(from 210deg,#5eead4,#38bdf8,#a78bfa,#fbbf24,#5eead4);
@@ -236,18 +241,18 @@ h1,h2,h3,p{margin:0}
 /* 药丸：视角 / 重新乘坐 / 音效 / 跳过 / 地图 */
 .seg{display:flex;gap:calc(var(--s)*0.35)}
 .btnrow{display:contents}
-.seg button,.btnrow button,.wide,.field,#btnSpeed{display:inline-flex;align-items:center;justify-content:center;
+.seg button,.btnrow button,.field,#btnSpeed{display:inline-flex;align-items:center;justify-content:center;
   gap:calc(var(--s)*0.5);padding:calc(var(--s)*0.62) calc(var(--s)*1.0);border-radius:calc(var(--s)*0.7);
   font-size:calc(var(--fs)*0.64);letter-spacing:.02em;white-space:nowrap;color:#d6e3f0;
   background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
   transition:background .18s,color .18s,border-color .18s}
-.seg button:hover,.btnrow button:hover,.wide:hover,.field:hover,#btnSpeed:hover{
+.seg button:hover,.btnrow button:hover,.field:hover,#btnSpeed:hover{
   background:rgba(94,234,212,.12);border-color:rgba(94,234,212,.4);color:#fff}
-.seg button svg,.btnrow button svg,.wide svg,#btnSpeed svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
+.seg button svg,.btnrow button svg,#btnSpeed svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
   stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
 .seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));
   border-color:rgba(94,234,212,.45);color:var(--teal)}
-.seg button:active,.btnrow button:active,.wide:active,#btnSpeed:active{transform:translateY(1px)}
+.seg button:active,.btnrow button:active,#btnSpeed:active{transform:translateY(1px)}
 
 /* 天气药丸：图标 + 原生 select + chevron */
 .field{position:relative;padding-left:calc(var(--s)*0.97);padding-right:calc(var(--s)*1.9)}
@@ -334,17 +339,16 @@ h1,h2,h3,p{margin:0}
 }
 
 /* 返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
-   左上角被 .brand / .ride-head 占了，这里放右上角，地图页工具条顺延下移。 */
-#backlib{position:fixed;top:0;right:0;z-index:40;display:inline-flex;align-items:center;
+   地图页放左上角（品牌居中后那里空了），乘坐页整条不显示。 */
+#backlib{position:fixed;top:0;left:0;z-index:40;display:inline-flex;align-items:center;
   min-height:calc(var(--s)*3.89);padding:0 calc(var(--s)*1.24);padding-top:env(safe-area-inset-top,0px);
   color:#8fd8ff;font-family:"Space Grotesk","PingFang SC",sans-serif;
   font-size:calc(var(--fs)*0.76);letter-spacing:.08em;text-decoration:none;
   text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:.72;-webkit-tap-highlight-color:transparent}
 #backlib:active{opacity:1}
-.map-toolbar{top:58px !important}
 
 /* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
-.seg button,.btnrow button,.wide,.field,#btnSpeed,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+.seg button,.btnrow button,.field,#btnSpeed,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
 /* 平板竖屏塞不下一排带字的药丸：只留图标，保证工具条单行 */
 @media (max-width:900px){
   .panel .lbl,.panel .lap{display:none}
@@ -356,9 +360,9 @@ h1,h2,h3,p{margin:0}
 }
 
 
-/* #backlib 固定右上（宽度约 6.8 倍 --fs）。顶栏 / 乘骑头栏右侧让出这段宽度，
-   否则 901px 以上会压住 .topstats 与「返回地图」按钮。 */
-.topbar,.ride-head{padding-right:calc(var(--fs)*7)}
+/* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
+body:has(#rideScreen.active) #backlib{display:none}
+.ride-head>#btnMapTop{margin-left:auto}
 </style>
 </head>
 <body>
@@ -423,11 +427,11 @@ h1,h2,h3,p{margin:0}
   <div class="vignette"></div>
 
   <header class="ride-head">
-    <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
     <div class="ride-title">
       <h2 id="rideName">—</h2>
       <p id="rideMeta">—</p>
     </div>
+    <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
   </header>
 
   <!-- 实时数据 -->
@@ -483,10 +487,6 @@ h1,h2,h3,p{margin:0}
       <span class="val" id="speedLabel">1×</span>
     </button>
 
-    <button id="btnMap" class="wide" title="返回世界地图">
-      <svg viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5v-13L15 17 9 4Z"/><path d="M9 4v13M15 6.5v13"/></svg>
-      <span class="lbl">世界地图</span>
-    </button>
 
     <span class="lap" id="lapInfo">LAP 1</span>
 
@@ -4151,7 +4151,6 @@ weatherSelect.addEventListener('change', () => {
 });
 
 $('btnRide').addEventListener('click', () => { if (session) session.reset(); });
-$('btnMap').addEventListener('click', backToMap);
 $('btnMapTop').addEventListener('click', backToMap);
 
 /* 控制台收放：手机上默认收起，让画面完整可见 */
