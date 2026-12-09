@@ -2236,6 +2236,7 @@ function buildWorld(def, scene, track) {
   const stRight = new THREE.Vector3().crossVectors(f0.t, new THREE.Vector3(0, 1, 0)).normalize();
   const P = (along, lat, y) => f0.p.clone()
     .addScaledVector(f0.t, along).addScaledVector(stRight, lat).setY(y);
+  const stYaw = Math.atan2(f0.t.x, f0.t.z);   // 局部坐标 → 世界朝向（楼梯/人群都用）
 
   // 四材质分档（混凝土 / 深色构件 / 屋顶 / 强调色），屋顶不再借用轨道色
   const concreteMat = new THREE.MeshStandardMaterial({ color: 0xb5aa91, roughness: 0.92, metalness: 0.02 });
@@ -2348,8 +2349,10 @@ function buildWorld(def, scene, track) {
 
   // ---------- 周边路灯：8 根，灯泡共用公园灯材质（夜里自动发光） ----------
   for (let i = 0; i < 8; i++) {
-    const along = -6 + i * 8;
     const side = i % 2 ? 1 : -1;
+    // 楼梯占着 +side 的 along 18~35 / lat 7~9.4，这一段的路灯往两头挪
+    const raw = -6 + i * 8;
+    const along = (side > 0 && raw > 17 && raw < 36) ? (raw < 26 ? 14 : 38) : raw;
     const lat = side * 8.6;
     const poleH = 4.4;
     addMesh(new THREE.CylinderGeometry(0.07, 0.11, poleH, 6), poleMat, P(along, lat, poleH / 2));
@@ -2405,6 +2408,66 @@ function buildWorld(def, scene, track) {
     world.stationLights.push(l);
   }
 
+  // ---------- 楼梯：从地面走上来（月台比地面高 PLAT_TOP ≈ 8.4m） ----------
+  // 直跑 + 中间休息平台，走在月台外沿那侧（lat 5.1~7.5），正好补上背墙删掉后的空当。
+  // 整段挂在一个按站台朝向旋转的 Group 里，实例只用局部坐标，不用逐个算朝向。
+  const ST_RT = 0.30;                     // 踏步进深
+  const ST_STEPS = Math.round(PLAT_TOP / 0.18);   // 按 0.18m 估算步数
+  const ST_RH = PLAT_TOP / ST_STEPS;              // 再反算真实踏步高，最后一级正好与月台齐平
+  const ST_W = 2.4;                       // 梯段宽
+  const ST_LAT = 8.2;                     // 梯段中心：让开门架立柱（lat ±5.9，间距 10m，避无可避只能横向让开）
+  const ST_BOTTOM = 34;                   // 梯脚所在的 along
+  const LAND_I = Math.round(ST_STEPS / 2); // 中间休息平台放在第几步
+  const LAND_D = 1.6;                      // 休息平台进深
+
+  const stairG = new THREE.Group();
+  stairG.name = 'stationStairs';
+  stairG.position.copy(P(ST_BOTTOM, ST_LAT, 0));
+  stairG.rotation.y = stYaw;
+  stGroup.add(stairG);
+
+  const stepGeo = new THREE.BoxGeometry(ST_W, ST_RH, ST_RT);
+  const steps = new THREE.InstancedMesh(stepGeo, concreteMat, ST_STEPS);
+  // 两侧阶梯状矮墙（比斜梁好算，看着也像混凝土梯段）
+  const baluGeo = new THREE.BoxGeometry(0.12, 0.95, ST_RT);
+  const balus = new THREE.InstancedMesh(baluGeo, darkMat, ST_STEPS * 2);
+  const stDummy = new THREE.Object3D();
+  let bi = 0;
+  for (let i = 0; i < ST_STEPS; i++) {
+    const z = -(i * ST_RT + (i >= LAND_I ? LAND_D : 0));   // 向站台里面爬
+    const top = (i + 1) * ST_RH;
+    stDummy.position.set(0, top - ST_RH / 2, z);
+    stDummy.rotation.set(0, 0, 0);
+    stDummy.updateMatrix();
+    steps.setMatrixAt(i, stDummy.matrix);
+    for (const side of [-1, 1]) {                            // 两侧矮墙跟着台阶长
+      stDummy.position.set(side * (ST_W / 2 - 0.06), top + 0.44, z);
+      stDummy.updateMatrix();
+      balus.setMatrixAt(bi++, stDummy.matrix);
+    }
+  }
+  steps.instanceMatrix.needsUpdate = true;
+  steps.frustumCulled = false;
+  steps.castShadow = true; steps.receiveShadow = true;
+  balus.instanceMatrix.needsUpdate = true;
+  balus.frustumCulled = false;
+  balus.castShadow = true; balus.receiveShadow = true;
+  stairG.add(steps, balus);
+  // 顶部平台：从梯顶横着接到月台边。梯段被立柱挤到 lat 7.0~9.4，
+  // 和月台外沿（5.1）之间差 1.9m，这块板就是那一步；再往 along 走会撞上 23m 处的立柱。
+  const zTopStep = -((ST_STEPS - 1) * ST_RT + LAND_D);      // 顶级台阶的中心
+  const topLand = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.2, 2.0), concreteMat);
+  // 局部 +x 是 -stRight 方向（lat = ST_LAT - x），所以往月台那边是 x 取正
+  topLand.position.set(ST_LAT - 7.25, PLAT_TOP - 0.1, zTopStep - ST_RT / 2 - 1.0);
+  topLand.castShadow = true; topLand.receiveShadow = true;
+  stairG.add(topLand);
+  // 休息平台：一整块厚板，压在两步之间
+  const landZ = -(LAND_I * ST_RT + LAND_D / 2 - ST_RT / 2);
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(ST_W, ST_RH, LAND_D), concreteMat);
+  landing.position.set(0, LAND_I * ST_RH - ST_RH / 2, landZ);
+  landing.castShadow = true; landing.receiveShadow = true;
+  stairG.add(landing);
+
   // 站台停止线（出发点）
   const stopLine = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 3.0),
     new THREE.MeshStandardMaterial({ color: 0xe8b44c, roughness: 0.6, emissive: 0xe8b44c, emissiveIntensity: 0.25 }));
@@ -2431,7 +2494,6 @@ function buildWorld(def, scene, track) {
   const crHeads = new THREE.InstancedMesh(headGeo, headMat, N_CROWD);
   const crLegs = new THREE.InstancedMesh(legGeo, legMat, N_CROWD);
   const crDummy = new THREE.Object3D();
-  const stYaw = Math.atan2(f0.t.x, f0.t.z);
   const crColor = new THREE.Color();
 
   for (let i = 0; i < N_CROWD; i++) {
