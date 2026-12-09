@@ -59,7 +59,7 @@ E2E 的几个固定设定（改了会出坑）：
   `npm run test:run` 当成单测跑，然后在 happy-dom 里报一堆没见过的错
 - `playwright.config.ts` 里 `channel: 'chrome'` —— 用本机装的 Chrome，**不要跑 `npx playwright install`**
   （那会额外下载 ~150MB 的 Chromium，本机 Chrome 完全够用）
-- 端口固定 5501 + `--strictPort`：避开 Windows 保留段 5119-5218，端口被占就立刻失败，
+- 端口固定 5510 + `--strictPort`：避开 Windows 保留段 5119-5218（5501 也会 EACCES，换端口前先 `netsh int ipv4 show excludedportrange protocol=tcp` 对一遍），端口被占就立刻失败，
   不会默默换端口把测试跑到旧服务上
 - `webServer` 会先 `npm run build` 再起 preview，测的是**构建产物**，不是 dev server
 - 只测「壳」（路由、分享链接、公告页、窄屏溢出）。四个游戏的玩法各有机器人自测（`?selftest=1`）
