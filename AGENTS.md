@@ -43,15 +43,24 @@
 9. **主题只在 `<head>` 内联脚本里决定一次**（`?theme=` > `localStorage['site-theme']` > 系统 `prefers-color-scheme`），组件里不要再算；切换调 `App.vue` 的 `toggleTheme()`（会写 localStorage + `meta[theme-color]`）。内联脚本存在的原因是没有它首帧会闪白。
 10. **iframe 类游戏一律整页打开，禁止用 `<iframe>` 嵌进游戏库壳里**（血泪，见「为什么不能把游戏嵌进 iframe」）。
 11. **游戏面一律不做双主题，也不要再提议**：2048 固定经典米色（`#faf8ef` / `#bbada0` / `TILE_COLORS` 色阶），三个独立页面游戏固定自己美术（贪吃蛇/跑酷的 HUD 直接压在深色画布上，换浅色字即不可读）。它们只跟随 `color-scheme` 与 `theme-color`，画布与配色一律不动。
+12. **每个页面都要有 SEO 元信息，加新游戏时一并写**。纯静态站没有服务端渲染，`<meta name="description">` 不写就等于搜索引擎只认识标题：
+    - 每个游戏页（`public/games/**/index.html`、`public/games/*.html`）+ 游戏库首页 `index.html` 都必须有：
+      `<title>`（游戏名 · 站点名）+ `<meta name="description">`（一句话 40~80 字，写清**玩法**：操作方式、核心机制、特色）
+    - 放在 `<title>` 后面、`<style>` 前面；不要塞关键词堆砌，就按玩家会搜的说法写
+    - 现有 5 个页面已补齐（2048 走 `index.html` 壳；贪吃蛇/跑酷/长征/过山车各自页面各一条）
+    - 现状由 `npm run check:games` 保语法，**SEO 元信息目前靠人眼**，加页面时别漏
 
 ## 每次改完必须跑（顺序执行，全绿才算完成）
 
 ```bash
 npm run type-check      # vue-tsc --noEmit
 npm run test:run        # 78 用例
+npm run check:games     # public/games 下内联 <script> 与 *.js 的语法（vue-tsc 管不到）
 npm run build           # 生产构建，能暴露 <component :is> / 动态 import 之类的问题
 npm run test:e2e        # Playwright 冒烟（路由/分享链接/公告/窄屏不溢出），会用本机 Chrome
 ```
+
+CI 里 `deploy.yml` 已跑 `test:run` + `check:games` + `build`（`test:e2e` 还不在 CI，要 3~5 分钟）。
 
 E2E 的几个固定设定（改了会出坑）：
 
@@ -134,6 +143,7 @@ node node_modules/vite/bin/vite.js preview --port 5900 --strictPort --host 127.0
 1. 独立 HTML → 放 `public/games/<id>.html`（`kind: 'iframe'`，`entry: 'games/<id>.html'`，需要占满视口加 `fullscreen: true`）
    - **页面里必须自带一个 `#backlib` 返回游戏库的链接**（`<a id="backlib" href="../">← 游戏库</a>`，多一层目录用 `../../`）：
      游戏是整页打开的，没有它直接打开游戏链接的人就出不去了
+   - **补 `<title>` 和 `<meta name="description">`**（硬约束 12）：描述按玩家会搜的说法写，一句 40~80 字，说清操作与玩法
 2. Vue 组件 → 放 `src/components/<Name>.vue`（`kind: 'component'`，`component: <Name>`）
 3. 在 `GAMES` 数组里加一条：`{ id, name, desc, icon, kind, ... }`
 4. `npm run test:run` + `build` + preview 点一遍
