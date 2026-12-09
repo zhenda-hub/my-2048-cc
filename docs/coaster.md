@@ -42,6 +42,7 @@
 {
   id, name, park, country, lat, lon, jitter,   // 地图位置
   continent,                                    // 大洲（亚洲/欧洲/北美洲/…），首页名录按它分组
+  status,                                       // 可选。写成 '已拆除 · 2025' 会让标记压暗、chip 加红字、悬浮卡出徽章（仍可乘坐）
   record,                                       // 悬浮卡里的「纪录」一句
   opened, maker, duration, maxG, desc,          // 档案（2026-12 从 B 的 26 字段版搬入）
   stats: { speed, height, length, inv },        // HUD 与卡片里的数值
