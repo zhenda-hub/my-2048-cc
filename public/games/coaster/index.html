@@ -2226,7 +2226,7 @@ function buildWorld(def, scene, track) {
   world.cloudMat = cloudMat;
   world.clouds = clouds;
 
-  // ---------- 站点月台（双面台面 · 安全线 · 门架立柱 · 背墙招牌 · 雨棚） ----------
+  // ---------- 站点月台（双面台面 · 安全线 · 门架立柱 · 门楣招牌 · 雨棚） ----------
   const f0 = track.frames[0];
   const sy = f0.p.y;
   const stGroup = new THREE.Group();
@@ -2282,9 +2282,8 @@ function buildWorld(def, scene, track) {
     addMesh(new THREE.BoxGeometry(50, 0.22, 0.28), accentMat, P(25, side * 6.25, sy + 6.28));
   }
 
-  // 背墙 + 大招牌
-  const wallMat2 = new THREE.MeshStandardMaterial({ color: 0x182a24, roughness: 0.78 });
-  addMesh(new THREE.BoxGeometry(ST_LEN * 0.9, 7.4, 0.5), wallMat2, P(ST_LEN / 2, 7.6, sy + 3.4));
+  // 招牌（背墙已删：那块 41×7.4 的深色板立在月台与排队区之间，
+  // 从车上看正好是排队那 16 个人的背景板，把人挡掉了）
   const signMat = new THREE.MeshStandardMaterial({
     map: stationSignTexture(def), roughness: 0.55, metalness: 0.12,
     emissive: new THREE.Color(0xffffff), emissiveMap: stationSignTexture(def),
@@ -2411,6 +2410,76 @@ function buildWorld(def, scene, track) {
     new THREE.MeshStandardMaterial({ color: 0xe8b44c, roughness: 0.6, emissive: 0xe8b44c, emissiveIntensity: 0.25 }));
   stopLine.position.copy(P(4, 3.3, PLAT_TOP + 0.02));
   stGroup.add(stopLine);
+
+  // ---------- 站台人群：躯干/头/腿三件 InstancedMesh ----------
+  // 上一版人放在排队区（离轨道 12m 开外）等于看不见。这次绝大多数贴着月台内沿
+  // （lat 2.0~4.4，就是列车经过时 1~3m 的地方），排队区只留少量当纵深。
+  let crSeed = 20251209;
+  const crRand = () => ((crSeed = (crSeed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  const SHIRT = [0xd9483b, 0x2f6fa8, 0xe8b44c, 0x4a8f6a, 0xb06fa8, 0xd9d3c4, 0x3b4a63, 0xc97b3a];
+  const N_PLAT = 34, N_QUEUE = 16, N_CROWD = N_PLAT + N_QUEUE;
+  const bodyGeo = new THREE.CapsuleGeometry(0.185, 0.5, 4, 8);
+  bodyGeo.scale(1.22, 1, 0.68);                 // 压扁成肩膀比前后厚
+  const headGeo = new THREE.SphereGeometry(0.128, 8, 6);
+  headGeo.scale(1, 1.08, 1);
+  const legGeo = new THREE.CylinderGeometry(0.155, 0.105, 0.72, 7);
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.02 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xd8b18f, roughness: 0.78 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x2c3442, roughness: 0.9 });
+
+  const crBodies = new THREE.InstancedMesh(bodyGeo, bodyMat, N_CROWD);
+  const crHeads = new THREE.InstancedMesh(headGeo, headMat, N_CROWD);
+  const crLegs = new THREE.InstancedMesh(legGeo, legMat, N_CROWD);
+  const crDummy = new THREE.Object3D();
+  const stYaw = Math.atan2(f0.t.x, f0.t.z);
+  const crColor = new THREE.Color();
+
+  for (let i = 0; i < N_CROWD; i++) {
+    let along, lat, baseY, yaw;
+    if (i < N_PLAT) {
+      const side = i % 2 ? 1 : -1;
+      along = 3.4 + Math.floor(i / 2) * 2.5 + crRand() * 1.1;   // 3.4 ~ 45
+      lat = side * (2.05 + crRand() * 2.2);                     // 贴着内沿，离轨道 1~4m
+      baseY = PLAT_TOP;
+      yaw = stYaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (crRand() - 0.5) * 0.7;  // 面向轨道
+    } else {
+      const q = i - N_PLAT;
+      along = Q_ALONG0 + (q % 6) * Q_STEP + crRand() * 1.2;
+      // 站在两排栏杆中间，别跟立杆穿模
+      lat = Q_LAT0 + Math.floor(q / 6) * Q_LAT_STEP + 1.05 + crRand() * 0.5;
+      baseY = 0;
+      yaw = stYaw + (crRand() - 0.5) * 0.5;                     // 排队的人面向栏杆方向
+    }
+    const scl = 0.92 + crRand() * 0.16;                          // 高矮差一点，别像棋子
+    const pos = P(along, lat, 0);
+
+    crDummy.position.set(pos.x, baseY + 0.36 * scl, pos.z);
+    crDummy.rotation.set(0, yaw, 0);
+    crDummy.scale.setScalar(scl);
+    crDummy.updateMatrix();
+    crLegs.setMatrixAt(i, crDummy.matrix);
+
+    crDummy.position.y = baseY + 1.13 * scl;
+    crDummy.rotation.set(0, yaw, 0);
+    crDummy.updateMatrix();
+    crBodies.setMatrixAt(i, crDummy.matrix);
+    crColor.setHex(SHIRT[Math.floor(crRand() * SHIRT.length)]);
+    crBodies.setColorAt(i, crColor);
+
+    crDummy.position.y = baseY + 1.71 * scl;
+    crDummy.updateMatrix();
+    crHeads.setMatrixAt(i, crDummy.matrix);
+  }
+  for (const m of [crBodies, crHeads, crLegs]) {
+    m.instanceMatrix.needsUpdate = true;
+    // 包围球只按几何体算（半径 0.6m、原点在站台外），相机一动整批就被剔除
+    m.frustumCulled = false;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    stGroup.add(m);
+  }
+  if (crBodies.instanceColor) crBodies.instanceColor.needsUpdate = true;
+  world.crowd = { bodies: crBodies, heads: crHeads, legs: crLegs, count: N_CROWD };
 
   scene.add(stGroup);
 
