@@ -28,7 +28,7 @@
 | 霓虹跑酷 3D | Claude Code | `7148b35` |
 | 贪吃蛇 | pi | `a9396b1` |
 | 长征 3D | pi | `279a7d0` |
-| 过山车 3D | Claude Code | 待提交 |
+| 过山车 3D | Claude Code | `61e1339`（源自 `roller-coaster-cc`，选 C 方案） |
 
 ## 硬约束（改代码前先读）
 
