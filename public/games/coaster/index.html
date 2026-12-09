@@ -3965,16 +3965,20 @@ function buildChips() {
     .filter((g) => g.items.length);
   if (!groups.length) return;
 
-  const active = groups.find((g) => g.c === activeContinent) || groups[0];
+  /* activeContinent === null 表示「全部」，默认就是它 */
+  const all = { c: null, items: COASTERS.slice() };
+  const active = activeContinent === null
+    ? all
+    : (groups.find((g) => g.c === activeContinent) || groups[0]);
   activeContinent = active.c;
 
   tabs.innerHTML = '';
-  groups.forEach((g) => {
+  [all, ...groups].forEach((g) => {
     const on = g.c === active.c;
     const t = document.createElement('button');
     t.className = 'cont-tab' + (on ? ' on' : '');
     t.setAttribute('aria-pressed', String(on));
-    t.innerHTML = `<b>${g.c}</b><span>${g.items.length}</span>`;
+    t.innerHTML = `<b>${g.c === null ? '全部' : g.c}</b><span>${g.items.length}</span>`;
     t.addEventListener('click', () => { activeContinent = g.c; buildChips(); });
     tabs.appendChild(t);
   });
