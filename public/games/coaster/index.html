@@ -2309,7 +2309,9 @@ function buildWorld(def, scene, track) {
 
   // ---------- 排队区：3 排栏杆（立杆 + 横杆都走 InstancedMesh） ----------
   const queueMat = new THREE.MeshStandardMaterial({ color: 0x3b403a, roughness: 0.7, metalness: 0.35 });
-  const Q_ROWS = 3, Q_N = 8, Q_STEP = 3.0, Q_LAT0 = 11.5, Q_LAT_STEP = 2.2, Q_ALONG0 = 4;
+  // 排队通道贴着楼梯侧面走：innermost 一排离梯侧矮墙(lat 9.34)留 0.5m，
+  // 末端 along 33.5 正好接在梯脚(along 34)上 —— 栏杆不再离楼梯 9m 远。
+  const Q_ROWS = 3, Q_N = 8, Q_STEP = 3.0, Q_LAT0 = 9.9, Q_LAT_STEP = 2.2, Q_ALONG0 = 12.5;
   const postGeo = new THREE.BoxGeometry(0.09, 0.95, 0.09);
   const posts = new THREE.InstancedMesh(postGeo, queueMat, Q_ROWS * Q_N);
   const tmpM = new THREE.Matrix4();
