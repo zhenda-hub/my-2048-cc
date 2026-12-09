@@ -3117,7 +3117,11 @@ class AudioEngine {
   }
 
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.startBgmTimer();
+      return;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
@@ -3228,12 +3232,18 @@ class AudioEngine {
       [55, 59, 62, 43],   // G
     ];
     this.applyChord(0);
+    this.startBgmTimer();
+
+    this.ready = true;
+  }
+
+  /** 和弦推进定时器：进站时恢复，离站时停掉（见 stopRide） */
+  startBgmTimer() {
+    if (this.bgmTimer || !this.chords) return;
     this.bgmTimer = setInterval(() => {
       this.bgmStep = (this.bgmStep + 1) % this.chords.length;
       this.applyChord(this.bgmStep);
     }, 7200);
-
-    this.ready = true;
   }
 
   applyChord(i) {
@@ -3298,7 +3308,11 @@ class AudioEngine {
     src.start(t); src.stop(t + 0.08);
   }
 
-  /** 离开乘坐：只静音风/轮轨，背景音乐保留 */
+  /**
+   * 离开乘坐：风/轮轨淡出并挂起整个 AudioContext。
+   * 背景音乐是常驻垫音，以前只静音风/轮轨 → 回到游戏首页还在响（bug）。
+   * 不用只把 music 音量调 0 的原因：suspended 会连 CPU 一起省，下次进站 init() 会 resume。
+   */
   stopRide() {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
@@ -3306,6 +3320,9 @@ class AudioEngine {
     this.rumbleGain.gain.setTargetAtTime(0, t, 0.2);
     this.whineGain.gain.setTargetAtTime(0, t, 0.2);
     this.rainGain.gain.setTargetAtTime(0, t, 0.4);
+    // 挂起前先停和弦推进：suspended 时 currentTime 冻住，铃音会堆在同一时刻，恢复时一起炸响
+    if (this.bgmTimer) { clearInterval(this.bgmTimer); this.bgmTimer = null; }
+    if (this.ctx.state === 'running') this.ctx.suspend();
   }
 
   dispose() {
