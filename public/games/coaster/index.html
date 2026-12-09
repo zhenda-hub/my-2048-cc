@@ -79,8 +79,9 @@ h1,h2,h3,p{margin:0}
   backdrop-filter:blur(12px);font-family:"JetBrains Mono",monospace;letter-spacing:.02em;white-space:nowrap}
 .topstats i{width:calc(var(--s)*0.44);height:calc(var(--s)*0.44);border-radius:50%;background:var(--teal);box-shadow:0 0 8px var(--teal)}
 
-.map-stage{position:relative;flex:1 1 auto;min-height:0;margin:calc(var(--s)*1.24) calc(var(--s)*1.24) 0;display:flex;align-items:center;justify-content:center;z-index:2}
-.map-frame{position:relative;width:100%;max-width:1180px;aspect-ratio:2/1;max-height:100%;
+.map-stage{position:relative;flex:1 1 auto;min-height:0;margin:calc(var(--s)*1.24) calc(var(--s)*1.24) 0;display:flex;align-items:center;justify-content:center;z-index:2;container-type:size}
+/* 宽高都吃满：宽取 100%，高取不超过容器高的最大 2:1 框（--map-ar 由 buildMap 写入） */
+.map-frame{position:relative;width:min(100%, calc(100cqh * var(--map-ar, 2)));aspect-ratio:var(--map-ar, 2);
   border-radius:20px;border:1px solid var(--line);
   background:linear-gradient(180deg,rgba(9,17,29,.86),rgba(5,9,16,.96));
   box-shadow:0 40px 90px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
@@ -3539,14 +3540,20 @@ function svgEl(tag, attrs = {}) {
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   return e;
 }
+/* 竖向日径：整球是 0..500（-90..90）。两极没有过山车，只留空白，
+   砍到 84°N..68°S 后视口是 2.37:1，同样的高度能多铺 18% 宽度 */
+const MAP_LAT_N = 84, MAP_LAT_S = -68;
+const MAP_VB_H = (500 * (MAP_LAT_N - MAP_LAT_S)) / 180;
 const projX = (lon) => ((lon + 180) / 360) * 1000;
-const projY = (lat) => ((90 - lat) / 180) * 500;
+const projY = (lat) => ((MAP_LAT_N - lat) / 180) * 500;
 
 const mapMarkers = new Map();
 
 function buildMap() {
   const svg = document.getElementById('worldMap');
   svg.innerHTML = '';
+  svg.setAttribute('viewBox', `0 0 1000 ${MAP_VB_H}`);
+  document.querySelector('.map-frame').style.setProperty('--map-ar', (1000 / MAP_VB_H).toFixed(4));
 
   const defs = svgEl('defs');
   defs.innerHTML = `
@@ -3565,12 +3572,12 @@ function buildMap() {
     </radialGradient>`;
   svg.appendChild(defs);
 
-  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 1000, height: 500, class: 'ocean' }));
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 1000, height: MAP_VB_H, class: 'ocean' }));
 
   // 经纬网格
   const grat = svgEl('g');
   for (let lon = -150; lon <= 150; lon += 30) {
-    grat.appendChild(svgEl('line', { x1: projX(lon), y1: 0, x2: projX(lon), y2: 500, class: 'grat' }));
+    grat.appendChild(svgEl('line', { x1: projX(lon), y1: 0, x2: projX(lon), y2: MAP_VB_H, class: 'grat' }));
   }
   for (let lat = -60; lat <= 60; lat += 30) {
     grat.appendChild(svgEl('line', { x1: 0, y1: projY(lat), x2: 1000, y2: projY(lat), class: 'grat' }));
