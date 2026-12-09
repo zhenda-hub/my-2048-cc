@@ -5,6 +5,7 @@
       <button class="theme-btn inline" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
     </div>
 
+    <div class="updates-inner">
     <h1 class="updates-title">更新公告</h1>
     <p class="updates-note">只记新增和修复，按日期倒序</p>
 
@@ -23,6 +24,7 @@
     <footer class="updates-footer">
       <a :href="REPO_URL" target="_blank" rel="noopener noreferrer">在 GitHub 上看全部提交 ↗</a>
     </footer>
+    </div>
   </div>
 </template>
 
@@ -115,6 +117,17 @@ function goHome() {
   box-shadow: 0 0 calc(var(--s) * 1.6) var(--glow);
 }
 
+/* 内容整体居中：以前只有 .log 限宽，宽屏上整页贴左边 */
+.updates-inner {
+  max-width: 52em;
+  margin-inline: auto;
+}
+
+.updates-inner .updates-title,
+.updates-inner .updates-note {
+  text-align: center;
+}
+
 .updates-title {
   font-size: min(calc(var(--fs) * 1.7), 9vw);
   letter-spacing: 0.06em;
@@ -130,12 +143,11 @@ function goHome() {
   color: var(--text-mute);
 }
 
-/* 正文宽度限制在 ~52em：太宽的公告不好读 */
+/* 正文宽度由 .updates-inner 的 52em 限制，条目本身左对齐更好读 */
 .log {
   list-style: none;
   margin: calc(var(--s) * 2.2) 0 0;
   padding: 0;
-  max-width: 52em;
 }
 
 .log-day {
