@@ -13,7 +13,8 @@
     "test:ui": "vitest --ui",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "check:games": "node scripts/check-game-scripts.mjs"
   },
   "dependencies": {
     "vue": "^3.4.0",

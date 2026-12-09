@@ -31,6 +31,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # 部署前的两道门禁：单测 + 静态游戏脚本语法（public/games 下 vue-tsc 看不见）
+      - name: Unit tests
+        run: npm run test:run
+
+      - name: Static game scripts syntax
+        run: npm run check:games
+
       - name: Build
         run: npm run build
 
