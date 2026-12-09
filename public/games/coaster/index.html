@@ -2356,9 +2356,9 @@ function buildWorld(def, scene, track) {
   // ---------- 周边路灯：8 根，灯泡共用公园灯材质（夜里自动发光） ----------
   for (let i = 0; i < 8; i++) {
     const side = i % 2 ? 1 : -1;
-    // 楼梯占着 +side 的 along 18~35 / lat 7~9.4，这一段的路灯往两头挪
+    // 楼梯占着 +side 的 along 12~29 / lat 7~9.4，这一段的路灯往两头挪
     const raw = -6 + i * 8;
-    const along = (side > 0 && raw > 17 && raw < 36) ? (raw < 26 ? 14 : 38) : raw;
+    const along = (side > 0 && raw > 10 && raw < 30) ? (raw < 20 ? 6 : 32) : raw;
     const lat = side * 8.6;
     const poleH = 4.4;
     addMesh(new THREE.CylinderGeometry(0.07, 0.11, poleH, 6), poleMat, P(along, lat, poleH / 2));
@@ -2422,14 +2422,16 @@ function buildWorld(def, scene, track) {
   const ST_RH = PLAT_TOP / ST_STEPS;              // 再反算真实踏步高，最后一级正好与月台齐平
   const ST_W = 2.4;                       // 梯段宽
   const ST_LAT = 8.2;                     // 梯段中心：让开门架立柱（lat ±5.9，间距 10m，避无可避只能横向让开）
-  const ST_BOTTOM = 34;                   // 梯脚所在的 along
+  const ST_BOTTOM = 12;                   // 梯脚所在的 along：紧贴排队区低 along 那一头（栏杆起于 12.5）
   const LAND_I = Math.round(ST_STEPS / 2); // 中间休息平台放在第几步
   const LAND_D = 1.6;                      // 休息平台进深
 
   const stairG = new THREE.Group();
   stairG.name = 'stationStairs';
   stairG.position.copy(P(ST_BOTTOM, ST_LAT, 0));
-  stairG.rotation.y = stYaw;
+  // 绕 Y 转 180°：梯段改成往 along 递增方向爬，梯脚就落在排队区末端 ——
+  // 这样“排队的方向”直接指向楼梯入口，不用再动人的朝向。
+  stairG.rotation.y = stYaw + Math.PI;
   stGroup.add(stairG);
 
   const stepGeo = new THREE.BoxGeometry(ST_W, ST_RH, ST_RT);
@@ -2463,8 +2465,9 @@ function buildWorld(def, scene, track) {
   // 和月台外沿（5.1）之间差 1.9m，这块板就是那一步；再往 along 走会撞上 23m 处的立柱。
   const zTopStep = -((ST_STEPS - 1) * ST_RT + LAND_D);      // 顶级台阶的中心
   const topLand = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.2, 2.0), concreteMat);
-  // 局部 +x 是 -stRight 方向（lat = ST_LAT - x），所以往月台那边是 x 取正
-  topLand.position.set(ST_LAT - 7.25, PLAT_TOP - 0.1, zTopStep - ST_RT / 2 - 1.0);
+  // 局部 +x 在未翻转时是 -stRight（lat = ST_LAT - x）；整体转了 180° 后
+  // 局部 +x 变成 +stRight（lat = ST_LAT + x），所以往月台那边符号要反过来。
+  topLand.position.set(-(ST_LAT - 7.25), PLAT_TOP - 0.1, zTopStep - ST_RT / 2 - 1.0);
   topLand.castShadow = true; topLand.receiveShadow = true;
   stairG.add(topLand);
   // 休息平台：一整块厚板，压在两步之间
