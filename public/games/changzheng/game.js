@@ -596,6 +596,18 @@ edgeGeo.setIndex(edgeIdx);
 const edgeMesh = new THREE.Mesh(edgeGeo, new THREE.MeshBasicMaterial({ color: 0x2f2a20, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
 edgeMesh.frustumCulled = false; scene.add(edgeMesh);
 
+/* 路面顶点只由 travel 决定：待机时 travel 不动，不必每帧重算（见 update）。
+   行驶中把 ROWS 行拆成两半、两帧轮流建，单帧只上传被改到的那一半顶点。 */
+let roadAt = NaN, roadHalf = 0;
+function markRoadUpload(i0, i1) {
+  const up = (attr, start, count) => {
+    attr.clearUpdateRanges(); attr.addUpdateRange(start, count); attr.needsUpdate = true;
+  };
+  up(roadGeo.attributes.position, i0 * 6, (i1 - i0) * 6);
+  up(roadGeo.attributes.uv, i0 * 4, (i1 - i0) * 4);
+  up(edgeGeo.attributes.position, i0 * 12, (i1 - i0) * 12);
+}
+
 /* 弯道函数 */
 function curveX(z) {
   return 9 * Math.sin(z * 0.0082) + 5.2 * Math.sin(z * 0.0212 + 1.7) + 13 * Math.sin(z * 0.0031 + 0.6);
@@ -1672,25 +1684,36 @@ function update(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 
   // —— 路面几何 ——
-  for (let i = 0; i < ROWS; i++) {
-    const d = i * STEP + ROW_START;   // 第一排进到镜头身后，避免路在脚边断头
-    const cx = curveX(travel + d);
-    const z = -d;
-    const slope = (curveX(travel + d + 1) - curveX(travel + d - 1)) / 2;
-    const off = slope * 0.0; // 断面不倾斜，保持版画平整
-    roadPos[i * 6 + 0] = cx - ROAD_W / 2; roadPos[i * 6 + 1] = 0; roadPos[i * 6 + 2] = z;
-    roadPos[i * 6 + 3] = cx + ROAD_W / 2; roadPos[i * 6 + 4] = 0; roadPos[i * 6 + 5] = z;
-    roadUV[i * 4 + 1] = (travel + d) / 16; roadUV[i * 4 + 3] = (travel + d) / 16;
-    // 路缘
-    edgePos[i * 12 + 0] = cx - ROAD_W / 2 - 0.55; edgePos[i * 12 + 1] = 0.02; edgePos[i * 12 + 2] = z;
-    edgePos[i * 12 + 3] = cx - ROAD_W / 2 + 0.1; edgePos[i * 12 + 4] = 0.02; edgePos[i * 12 + 5] = z;
-    edgePos[i * 12 + 6] = cx + ROAD_W / 2 - 0.1; edgePos[i * 12 + 7] = 0.02; edgePos[i * 12 + 8] = z;
-    edgePos[i * 12 + 9] = cx + ROAD_W / 2 + 0.55; edgePos[i * 12 + 10] = 0.02; edgePos[i * 12 + 11] = z;
-    void off;
+  // travel 没变（开始页 / 结算页待机）就整段跳过：顶点一模一样，重算 + 上传都是白烧，
+  // 而这些空转正好卡在「刚打开、还没点开始」那几帧上，点开始按钮像没反应。
+  if (travel !== roadAt) {
+    // 跳得很远（NaN 首帧 / ?seek 快进 / 重开一局）就两侧一起重建，否则只排一半
+    const jump = !(Math.abs(travel - roadAt) <= STEP * 2);
+    roadAt = travel;
+    let i0 = 0, i1 = ROWS;
+    if (!jump) {
+      i0 = roadHalf ? ROWS >> 1 : 0;
+      i1 = roadHalf ? ROWS : ROWS >> 1;
+      roadHalf ^= 1;
+    }
+    for (let i = i0; i < i1; i++) {
+      const d = i * STEP + ROW_START;   // 第一排进到镜头身后，避免路在脚边断头
+      const cx = curveX(travel + d);
+      const z = -d;
+      const slope = (curveX(travel + d + 1) - curveX(travel + d - 1)) / 2;
+      const off = slope * 0.0; // 断面不倾斜，保持版画平整
+      roadPos[i * 6 + 0] = cx - ROAD_W / 2; roadPos[i * 6 + 1] = 0; roadPos[i * 6 + 2] = z;
+      roadPos[i * 6 + 3] = cx + ROAD_W / 2; roadPos[i * 6 + 4] = 0; roadPos[i * 6 + 5] = z;
+      roadUV[i * 4 + 1] = (travel + d) / 16; roadUV[i * 4 + 3] = (travel + d) / 16;
+      // 路缘
+      edgePos[i * 12 + 0] = cx - ROAD_W / 2 - 0.55; edgePos[i * 12 + 1] = 0.02; edgePos[i * 12 + 2] = z;
+      edgePos[i * 12 + 3] = cx - ROAD_W / 2 + 0.1; edgePos[i * 12 + 4] = 0.02; edgePos[i * 12 + 5] = z;
+      edgePos[i * 12 + 6] = cx + ROAD_W / 2 - 0.1; edgePos[i * 12 + 7] = 0.02; edgePos[i * 12 + 8] = z;
+      edgePos[i * 12 + 9] = cx + ROAD_W / 2 + 0.55; edgePos[i * 12 + 10] = 0.02; edgePos[i * 12 + 11] = z;
+      void off;
+    }
+    markRoadUpload(i0, i1);
   }
-  roadGeo.attributes.position.needsUpdate = true;
-  roadGeo.attributes.uv.needsUpdate = true;
-  edgeGeo.attributes.position.needsUpdate = true;
 
   // —— 远山视差 ——
   mountains.forEach((m, i) => {
@@ -1976,7 +1999,7 @@ if (window.__czQueued) { window.__czQueued = 0; startGame(); }
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 
 /* ---------------- 自检（?selftest=1） ---------------- */
-window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, obPool, gates, FX };
+window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, obPool, gates, FX, roadGeo };
 if (location.search.includes('selftest')) {
   const log = [];
   const ok = (c, m) => log.push((c ? 'ok   ' : 'FAIL ') + m);
@@ -2058,6 +2081,18 @@ if (location.search.includes('selftest')) {
   };
   const fair = fairProbe();
   ok(fair.bad === 0, `全程无三道同时堵死 (违例 ${fair.bad} 次${fair.bad ? '，里程 ' + fair.worstAt : ''})`);
+  // 路面缓存 + 分帧：跑一段后顶点必须仍与曲线一致，否则「只更新一半」会留接缝
+  {
+    resetGame(); S.running = true; S.god = true;
+    for (let i = 0; i < 90; i++) update(1 / 60);
+    const pos = roadGeo.attributes.position.array, tr = S.li * M_PER_LI;
+    let worst = 0;
+    for (let i = 0; i < ROWS; i++) {
+      const cx = curveX(tr + (i * STEP + ROW_START));
+      worst = Math.max(worst, Math.abs(pos[i * 6] - (cx - ROAD_W / 2)), Math.abs(pos[i * 6 + 3] - (cx + ROAD_W / 2)));
+    }
+    ok(worst < 0.2, `路面顶点与曲线一致（误差 ${worst.toFixed(3)} 米）`);
+  }
 
   const probes = [18, 12, 8, 5, 3, 2, 1, 0, -1];
   const res = probes.map((t) => `${t}:${jumpProbe(t)}`).join(' ');

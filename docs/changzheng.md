@@ -145,6 +145,21 @@
 | 持续时间 | `S.shoeT = 6` / `S.hornT = 10`（拾取处） |
 | 免死 | `S.hat`（布尔，别改回倒计时） |
 
+## 路面几何：待机不重算、行驶中分两帧
+
+路面顶点的**唯一输入是 `travel`**（`curveX(travel + d)`，见 `update()` 的「路面几何」段）。据此有两条约定：
+
+- `travel` 不变就整段跳过 —— 开始页 / 结算页待机时 `S.li` 不前进，每帧重算 + 重传 226 行是纯空转，
+  而这段空转正好压在「刚打开、还没点开始」那几帧上。改路面时若要引入 `travel` 以外的新输入，
+  记得把它的变化一起算进这个判断，否则待机会显示上一次的画面。
+- 行驶中把 226 行拆成两半、两帧轮流建，并用 `markRoadUpload(i0, i1)` 只上传被改到的那一段
+  （`addUpdateRange`，three r160 才有）。相邻帧只差约 0.25 米行程，实测顶点横向误差 ≤0.1 米，看不出接缝。
+  `travel` 跳得很远（首帧 / `?seek` / 重开一局）时两侧一起重建。
+
+开始按钮的点击**由 `index.html` 里的早期 `<script>` 收下**：`game.js`（含 1.24MB three）就绪前点的那一下
+记进 `window.__czQueued`，初始化完设好 `window.__czStart` 后立刻补跑。别再在 `game.js` 里给 `#startBtn`
+挂第二个监听 —— 会双重开跑，也会把「刚打开点不动、过一会才能点」那个 bug 放回来。
+
 ## 验证方式
 
 ```bash
@@ -152,7 +167,7 @@ node --input-type=module --check < public/games/changzheng/game.js   # 语法（
 npm run build
 ```
 
-页面带 `?debug=1` 暴露 `window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, FX }`：
+页面带 `?debug=1` 暴露 `window.__game = { S, MILESTONES, ZONES, curveX, LI_TOTAL, SPEED_MAX, DAYS, M_PER_LI, pickPool, obPool, gates, FX, roadGeo }`：
 
 ```js
 __game.S.god = true;            // 无敌，方便测收集
