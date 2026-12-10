@@ -416,6 +416,16 @@
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
+<script>
+  /* 开始按钮的点击必须在 game.js（含 1.24MB three）就绪前就能收下：
+     早点的这一下先记进 __czQueued，game.js 初始化完设好 __czStart 后立刻开跑。
+     否则就是「打开后点不动，过一会才能点」—— 那段时间根本没有监听器，点击直接丢了。 */
+  window.__czQueued = 0;
+  document.getElementById('startBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (window.__czStart) window.__czStart(); else window.__czQueued++;
+  });
+</script>
 <script type="module" src="./game.js"></script>
 
 </body>

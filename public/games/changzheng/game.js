@@ -1969,7 +1969,10 @@ if (Q.has('auto') || Q.has('seek') || Q.has('sim')) {
 }
 
 /* ---------------- 按钮 ---------------- */
-$('startBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+// 开始按钮的点击由 index.html 里的早期监听收下（三件套还没加载完就先记进 __czQueued），
+// 这里只管把入口交出去、并把排队的那一下补上 —— 否则 module 就绪前的点击会直接丢掉。
+window.__czStart = startGame;
+if (window.__czQueued) { window.__czQueued = 0; startGame(); }
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 
 /* ---------------- 自检（?selftest=1） ---------------- */
