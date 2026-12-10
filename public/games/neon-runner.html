@@ -185,6 +185,15 @@
 
 <!-- three r128 本地化（原来是 cdnjs：国内手机大面积不通 → 白屏「加载失败」）。
      注意：跑酷的代码是按 r128 的 API 写的，升级到 r160 需改色彩空间/光照，不要直接换 vendor/three.module.min.js -->
+<!-- 开始按钮的点击必须在这两个脚本（603KB 的 three + 内联游戏完整）就绪前就能收下：
+     先点的那一下记进 __nrQueued，脚本末尾设好 __nrStart 后立刻补跑。
+     没有这段，慢网/手机上「开始游戏」会点了没反应 —— 那时根本没有监听器。 -->
+<script>
+  window.__nrQueued = 0;
+  document.getElementById('startBtn').addEventListener('click', () => {
+    if (window.__nrStart) window.__nrStart(); else window.__nrQueued++;
+  });
+</script>
 <script src="./vendor/three-r128.min.js"></script>
 <script>
 (() => {
@@ -858,7 +867,8 @@
   window.addEventListener('touchcancel', () => { sw = null; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === ST.PLAY) setState(ST.PAUSED); });
 
-  el('startBtn').addEventListener('click', start);
+  // 开始按钮的点击由文档头部那个早期 <script> 统一收口（three 未到就排队），
+  // 入口在脚本最末尾才交出（见文件结尾）—— 这里提前跑 start() 会被收尾的 setState(ST.MENU) 打回菜单。
   el('mute').addEventListener('click', e => { A.muted = !A.muted; e.currentTarget.textContent = A.muted ? '🔇' : '🔊'; });
   el('pauseBtn').addEventListener('click', togglePause);
   el('resume').addEventListener('click', () => { A.resume(); setState(ST.PLAY); });
@@ -1340,6 +1350,9 @@
 
   setState(ST.MENU);
   requestAnimationFrame(loop);
+  // 必须排在 setState(ST.MENU) 之后：早点开跑会被上面那行重置回菜单
+  window.__nrStart = start;
+  if (window.__nrQueued) { window.__nrQueued = 0; start(); }
 })();
 </script>
 </body>

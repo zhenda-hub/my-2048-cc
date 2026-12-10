@@ -356,6 +356,15 @@
   </div>
 </div>
 
+<!-- 开始按钮的点击要在下面那个内联脚本跑完前就能收下：先点的那一下记进 __snakeQueued，
+     脚本末尾设好 __snakeOvClick 后立刻补跑。（窗口很小，但和长征/跑酷统一，别留第二种行为） -->
+<script>
+  window.__snakeQueued = 0;
+  document.getElementById('ovBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (window.__snakeOvClick) window.__snakeOvClick(); else window.__snakeQueued++;
+  });
+</script>
 <script>
 (() => {
   const COLS = 22, ROWS = 22;
@@ -1540,11 +1549,12 @@
   botBtn.addEventListener('click', () => setBot(!(botOn && !botHuman), false));   // 回路：能跑满
   brainBtn.addEventListener('click', () => setBot(!(botOn && botHuman), true));   // 拟人：直奔食物
 
-  ovBtn.addEventListener('click', () => {
+  const ovClick = () => {
     if (mode === 'paused') resume();
     else if (mode === 'ready') start();
     else restart();
-  });
+  };
+  // 真实监听在文档头部的早期 <script> 里（脚本未跑完时点的先排队），入口在文件末尾才交出
 
   function toggleMute() {
     muted = !muted;
@@ -1914,6 +1924,9 @@
   hud();
   syncPauseBtn();
   requestAnimationFrame(frame);
+  // 排在 boot 之后：前面 reset() 会重设 mode，提前开跑会被打回去
+  window.__snakeOvClick = ovClick;
+  if (window.__snakeQueued) { window.__snakeQueued = 0; ovClick(); }
 })();
 </script>
 </body>

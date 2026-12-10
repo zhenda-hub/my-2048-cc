@@ -364,9 +364,13 @@ h1,h2,h3,p{margin:0}
 /* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
 body:has(#rideScreen.active) #backlib{display:none}
 .ride-head>#btnMapTop{margin-left:auto}
+/* module（含 691KB three）就绪前，页面上所有控件都还没有监听器：先置灰不响应，
+   启动完摘掉 .notready。否则就是「点了没反应，过一会才能点」。
+   长征/跑酷是给开始按钮排队点击；这边入口控件是动态生成的 chip、数量多，统一按未就绪处理更省事 */
+body.notready button,body.notready select{opacity:.45;pointer-events:none}
 </style>
 </head>
-<body>
+<body class="notready">
 <a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
 
 <!-- ==========================================================================
@@ -4407,6 +4411,7 @@ requestAnimationFrame(tick);
 buildMap();
 buildChips();
 applyMapTransform();
+document.body.classList.remove('notready');   // 控件从这一刻起才真的有监听器
 window.addEventListener('beforeunload', () => {
   audio.dispose();
   disposeSession();
