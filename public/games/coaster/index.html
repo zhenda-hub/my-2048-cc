@@ -63,13 +63,14 @@ h1,h2,h3,p{margin:0}
   mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
   -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 30%,transparent 78%);
 }
-/* 三列：左留白 / 品牌居中 / 右侧统计。左右留白相等，标题才是屏幕正中 */
+/* 三列：左留白 / 品牌居中 / 右侧统计。左右留白相等，标题才是屏幕正中。
+   别用 --fs*7 这种大留白去“给 #backlib 让位”：它是左右对称的，窄屏上直接吃掉 2/3 宽度，
+   标题被压成一列单字（手机上 5 行）。#backlib 的避让只在窄屏那一段做（见 6xx 媒体查询）。 */
 .topbar{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:start;flex:0 0 auto;
-  padding:calc(var(--s)*1.42);padding-left:calc(var(--s)*1.42 + var(--fs)*7);
-  padding-right:calc(var(--s)*1.42 + var(--fs)*7);z-index:5;gap:calc(var(--s)*1.77)}
-/* min-width:0 是关键：右侧统计的 min-content 会把 1fr 轨道撑大，品牌就被推左了 */
+  padding:calc(var(--s)*1.42);z-index:5;gap:calc(var(--s)*1.77)}
 .topbar>.brand{grid-column:2;justify-self:center;min-width:0}
-.topbar>.topstats{grid-column:3;justify-self:end;min-width:0}
+/* 不要给 topstats 写 min-width:0：那会让 nowrap 的统计溢出 1fr 轨道、盖到居中的品牌上（平板上踩过） */
+.topbar>.topstats{grid-column:3;justify-self:end}
 .brand{display:flex;align-items:center;gap:calc(var(--s)*1.42)}
 .brand-mark{width:calc(var(--s)*3.19);height:calc(var(--s)*3.19);border-radius:14px;flex:none;position:relative;
   background:conic-gradient(from 210deg,#5eead4,#38bdf8,#a78bfa,#fbbf24,#5eead4);
@@ -313,11 +314,14 @@ h1,h2,h3,p{margin:0}
 /* ==========================================================================
    3. 响应式
    ========================================================================== */
+@media (max-width: 1100px){
+  /* 统计条只是参考信息（16 条 / 3 大洲 / 实时物理），放不下就不放 —— 否则 900~1300 区间它向左溢出、盖住标题 */
+  .topstats{display:none}
+}
 @media (max-width: 900px){
   .topbar{}
   .brand-mark{border-radius:11px}
   .eyebrow{letter-spacing:.24em}
-  .topstats{display:none}
   .map-stage{}
   .map-frame{border-radius:14px}
   .chiprail{}
@@ -337,6 +341,17 @@ h1,h2,h3,p{margin:0}
 @media (max-height: 520px) and (orientation: landscape){
   .panel{transform:scale(.86);transform-origin:bottom right}
   .hud{transform:scale(.86);transform-origin:bottom left}
+}
+@media (max-width: 600px){
+  /* 手机：标题不再居中（居中会顶到 #backlib 底下），改成排在它右边、只留一行；
+     英文小标在窄屏纯占行，直接收掉 —— 原来是左右各留 --fs*7 的对称空白，
+     360 宽上标题只剩 53px，被压成 5 行堆在一起 */
+  .topbar{display:block;padding:calc(var(--s)*1.24);padding-left:calc(var(--s)*9)}
+  .topbar>.brand{justify-self:start}   /* 别再被基类的 justify-self:center 居中（居中会顶到 #backlib 底下） */
+  .brand{gap:calc(var(--s)*1.0)}
+  .brand-mark{width:calc(var(--s)*2.6);height:calc(var(--s)*2.6);border-radius:10px}
+  .eyebrow{display:none}
+  .brand h1{font-size:calc(var(--fs)*0.92);white-space:nowrap}
 }
 
 /* 返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
