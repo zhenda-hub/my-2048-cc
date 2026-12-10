@@ -227,7 +227,10 @@ await page.evaluate(() => document.getElementById('startBtn').click());   // 此
 - 三条总线：`master → destination`，`master` 下挂 `music` 与 `sfx`，二者互不相连
 - 所有音乐音符只接 `music`，所有音效只接 `sfx`；**禁止任何声音直连 `destination`**
 - 基准取霓虹跑酷（`public/games/neon-runner.html` 的 `musicGain 0.4 / sfxGain 0.5 / master 0.9`）
-- 当前总线值：2048 `music 2.6 / sfx 1.2`、贪吃蛇 `music 4.0 / sfx 0.9`、长征 `music 0.45 / sfx 0.5`、霓虹 `0.4 / 0.5`
+- 当前总线值：2048 `music 2.6 / sfx 1.2`、贪吃蛇 `music 4.0 / sfx 0.9`、长征 `music 0.45 / sfx 0.5`、霓虹 `0.4 / 0.5`、
+  过山车 `music 2.2 / sfx 0.6`（子总线 `bgmGain 0.18` 也是实测值：音乐峰值 −14 dBFS、比风噪峰值高 ≈9 dB）
+- 过山车的 sfx 总线上挂的是**持续风噪/轮轨**而不是瞬态音效：量 dBFS 时窗口要盖住整段乘坐（16s），
+  只量开头 8s 会落在慢速段，峰值偏低 4~5 dB，据此调音量就是自欺欺人
   （各游戏自己的音符电平不同，所以总线值不能互相抄）
 - 目标听感：**音乐峰值比音效峰值高 8–11 dB**（音乐铺底、音效点缀）。
   <6 dB 音效会顶，>14 dB 音乐发糊
