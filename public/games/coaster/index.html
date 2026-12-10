@@ -3231,6 +3231,26 @@ class AudioEngine {
     this.bgmGain.connect(this.bgmFilter);
     this.bgmFilter.connect(this.music);
 
+    // 空间感：程序生成的 1.8s 短混响（当园区是空的、声音在广场上摊开）。
+    // 只从 bgmFilter 后分一路进去，干声照旧直连 music，免得整个音轨都糊在尾巴里。
+    const irLen = Math.floor(ctx.sampleRate * 1.8);
+    const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      let lp = 0;
+      for (let i = 0; i < irLen; i++) {
+        lp += (Math.random() * 2 - 1 - lp) * 0.5;                 // 一阶低通：尾巴越往后越暗
+        d[i] = lp * Math.pow(1 - i / irLen, 2.4);
+      }
+    }
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = ir;
+    this.revSend = ctx.createGain();
+    this.revSend.gain.value = 0.42;
+    this.revSend.connect(this.reverb);
+    this.reverb.connect(this.music);
+    this.bgmFilter.connect(this.revSend);
+
     // 每小节一个大调三和弦：bass = 一拍的「嘭」，stab = 二、三拍的「嚓」，mel = 每拍一个旋律音（null = 上一音延续）
     // C | G7 | C | A7 | Dm | G7 | C | C —— 旋转木马最典型的那套进行
     this.bars = [
@@ -3266,28 +3286,47 @@ class AudioEngine {
     while (this.beatNext < ctx.currentTime + 0.35) {
       const bar = this.bars[Math.floor(this.beatStep / 3) % this.bars.length];
       const k = this.beatStep % 3;
-      if (k === 0) this.tone(this.beatNext, bar.bass, 0.62, 0.46, 'sine', 700);                  // 嘭
-      else for (const m of bar.stab) this.tone(this.beatNext, m, 0.3, 0.22, 'triangle', 2200);   // 嚓
+      if (k === 0) {
+        this.tone(this.beatNext, bar.bass, 0.62, 0.46, 'sine', 700);                                   // 嘭
+        // 小节头一记钟琴叮（叠在旋律上方八度，偏右），旋转木马那点闪光就靠它
+        if (bar.mel[0]) this.tone(this.beatNext, bar.mel[0] + 12, 0.13, 1.15, 'sine', 6500, 0.45);
+      } else {
+        // 嚓：三个音按高低左右排开一点，声音就有宽度了（原来全在正中）
+        bar.stab.forEach((m, i) => this.tone(this.beatNext, m, 0.3, 0.22, 'triangle', 2200, (i - 1) * 0.3));
+      }
       const mel = bar.mel[k];
-      if (mel) this.tone(this.beatNext, mel, 0.5, 0.58, 'square', 3000);                          // 汽笛风琴旋律
+      // 旋律用双振荡器微失谐（±8 音分）+ 偏右 0.12：手摇风琴的合唱感
+      if (mel) this.tone(this.beatNext, mel, 0.5, 0.58, 'square', 3000, 0.12, 2);
       this.beatStep++;
       this.beatNext += this.beat;
     }
   }
 
-  /** 一个音：振荡器 → 低通 → 音量包络，全部走 bgm→music 总线 */
-  tone(t, midi, peak, dur, type, cutoff) {
+  /** 一个音：振荡器(可多支) → 低通 → 音量包络 → 声像，全部走 bgm→music 总线 */
+  tone(t, midi, peak, dur, type, cutoff, pan = 0, voices = 1) {
     const ctx = this.ctx;
-    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(mtof(midi), t);
+    const f = ctx.createBiquadFilter(), g = ctx.createGain();
     f.type = 'lowpass';
     f.frequency.setValueAtTime(cutoff, t);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + 0.014);
     g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-    o.connect(f); f.connect(g); g.connect(this.bgmGain);   // 走 bgm→music 总线，别直连
-    o.start(t); o.stop(t + dur + 0.03);
+    f.connect(g);
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      g.connect(p); p.connect(this.bgmGain);
+    } else {
+      g.connect(this.bgmGain);
+    }
+    for (let i = 0; i < voices; i++) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(mtof(midi), t);
+      if (voices > 1) o.detune.setValueAtTime(i === 0 ? -8 : 8, t);   // 微失谐 → 拍音、合唱
+      o.connect(f);
+      o.start(t); o.stop(t + dur + 0.03);
+    }
   }
 
   setMuted(m) {
@@ -3306,6 +3345,9 @@ class AudioEngine {
     this.whineGain.gain.setTargetAtTime(running ? Math.min(0.05, s * 0.0011) : 0, t, 0.12);
     this.whineOsc.frequency.setTargetAtTime(48 + s * 1.6, t, 0.12);
     this.rainGain.gain.setTargetAtTime(rain * 0.22, t, 0.6);
+
+    // 音乐也跟着跑：速度越高风琴越亮（园区从身边掠过去的感觉），低速时闷一点
+    this.bgmFilter.frequency.setTargetAtTime(2600 + s * 16, t, 0.5);   // 0 → 2.6kHz，80 → 3.9kHz
 
     // 轮轨接缝声
     if (running && speed > 3) {
