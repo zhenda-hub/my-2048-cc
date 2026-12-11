@@ -34,6 +34,21 @@
 - 底栏：4 个等分按钮 `flex:1 1 0; max-width:84px`，图标在上、中文标签在下
 - 说明书：手机整屏（`top=0`），桌面 ≥640px 居中卡片；行高 `min-height:52px`、行距统一 6px
 
+## 顶栏 HUD（只剩两项）
+
+```
+SCORE 0            [ NEON SNAKE ]
+```
+
+- 左边 `SCORE`（本局实时分，吃到食物 `.pop` 弹一下）、中间标题徽章，**右边空着**
+- **BEST 不在顶栏了**（2026-12-10 删）：它只在 `gameOver()` 里更新，一局从头到尾都是个死数字，
+  而且结算面板已经写了「最高 N」—— 同一个数字出现两次，看着多余
+- `localStorage['neon-snake-best']` 与 `best` 变量还留着，只在结算页显示；`hud()` 不再碰它
+- 手机横屏是另一套布局：标题在上、SCORE 在下，竖排贴在棋盘右侧
+- **竖屏要给 `#backlib` 让出一条高度**（`@media (orientation:portrait)` → `.wrap` 的 `padding-top`）——
+  `#backlib` 是 fixed 左上角胶囊，而竖屏时 `.hud` 跟棋盘同宽、SCORE 顶在最左，不让就重叠（踩过）。
+  竖屏棋盘是宽度受限，让高度不亏棋盘；横屏 HUD 在右侧，不需要让
+
 ## 底栏（4 个按钮，都有字）
 
 ```
@@ -102,5 +117,8 @@
 7. 点 ✕ → 关闭并恢复游戏
 8. 开局后 `state().music === true`；暂停后 `false`；继续后 `true`
 9. 说明书里点「背景音乐」开关 → 文案在 开/关 之间切换，且音乐随之停止/恢复
+
+10. 顶栏只有 SCORE + 标题徽章：`document.getElementById('best') === null`，
+    标题中心 == 视口中心（±2px），结算面板里仍有「最高 N」
 
 > 注意：本机没有视觉模型，以上全部通过 `getBoundingClientRect` / `getComputedStyle` 量化验证，不看截图。
