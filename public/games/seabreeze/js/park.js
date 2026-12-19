@@ -623,12 +623,25 @@ export function buildPark(ctx) {
     for (let z = -104; z <= 104; z += 13) palm(B, col, 31.6, z + 2, 1.0 + ((z + 200) % 3) * 0.08, (z % 2) * 1.4 + 0.3);
     // railings on the boardwalk seaward edge (leave gaps at access ramps)
     for (const [a, b] of [[-110, -82], [-78, -42], [-38, -2], [2, 38], [42, 78], [82, 110]]) fence(B, col, 51.8, a, 51.8, b, { h: 1.0, y: 0.38, mat: 'steelWhite', step: 2.0 });
-    // Pier: ramp x 102→107, deck x 107→160 at y=1.2, width 6 (z 17..23)
+    // Pier: ramp x 102→107 (top face 0.02→1.33), deck x 107→160.5 (top face y=1.33), width 6 (z 17..23).
+    // Numbers mirror walkH() in world.js — keep them in sync or the player floats/sinks.
     B.pushFrame(0, 0, 20, 0);
-    B.geo('planks', new THREE.BoxGeometry(5.2, 0.1, 6), 104.5, 0.62, 0, 0, 0, -0.2155);
-    B.box('planks', 54, 0.22, 6.4, 133.5, 1.22, 0);
+    {
+      const RX0 = 102, RX1 = 107, RY0 = 0.02, RY1 = 1.33, RT = 0.1;
+      const len = Math.hypot(RX1 - RX0, RY1 - RY0), ang = Math.atan2(RY1 - RY0, RX1 - RX0);
+      // Rotated box (+ang tilts +x end up): centre sits RT/2 below the top-face midpoint along the normal,
+      // so the visible top surface runs exactly (RX0, RY0) → (RX1, RY1). B.box() also scales plank UVs.
+      B.box('planks', len, RT, 6, (RX0 + RX1) / 2 + Math.sin(ang) * RT / 2, (RY0 + RY1) / 2 - Math.cos(ang) * RT / 2, 0, 0, 0, ang);
+      // side stringers + piles so the ramp reads as a supported wooden gangway (no floating edge)
+      for (const sz of [-2.85, 2.85]) B.beam('bark', [RX0, RY0 - 0.14, sz], [RX1, RY1 - 0.14, sz], 0.16, 0.22);
+      for (const sx of [105.2, 106.6]) for (const sz of [-2.6, 2.6]) {
+        const g = natH(sx, 20 + sz), top = RY0 + (RY1 - RY0) * (sx - RX0) / (RX1 - RX0) - 0.16;
+        B.cylB('bark', 0.16, 0.2, top - g, sx, g, sz, { seg: 7 });
+      }
+    }
+    B.box('planks', 53.5, 0.22, 6.4, 133.75, 1.22, 0);   // x 107..160.5, top surface y=1.33 (meets ramp edge exactly)
     for (const sz of [-3.0, 3.0]) {
-      B.box('bark', 54, 0.28, 0.22, 133.5, 1.0, sz);
+      B.box('bark', 53.5, 0.28, 0.22, 133.75, 1.0, sz);
       fence(B, col, 107, sz, 133.6, sz, { h: 1.05, y: 1.33, mat: 'steelWhite', step: 2.6 });
     }
     // pier piles down into the seabed
