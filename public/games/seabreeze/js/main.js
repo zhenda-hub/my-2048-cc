@@ -21,9 +21,54 @@ const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches ||
 document.body.classList.toggle('touch', isTouch);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
-renderer.setPixelRatio(PIXEL_RATIO);
-renderer.setSize(window.innerWidth, window.innerHeight);
+// Adaptive pixel ratio. Phones are usually DPR 3 (or 2.625/3.5): the old touch cap of 1.5 rendered at half
+// resolution and looked blurry. Start sharp (touch: min(dpr, 2.25), desktop: min(dpr, 2)) and let the tuner
+// step down ×0.8 after 2 low-fps samples (< 42) / back up ×1.15 after 2 high-fps samples (> 55), never below
+// 1.5 and never above min(dpr, 3) on touch / min(dpr, 2) on desktop. ?dpr= or __park.setPixelRatio() overrides.
+const DPR_RAW = window.devicePixelRatio || 1;
+const PR_MAX = Math.max(1, Math.min(DPR_RAW, isTouch ? 3 : 2));
+const PR_MIN = Math.min(PR_MAX, 1.5);
+const PR_INIT = Math.min(DPR_RAW, isTouch ? 2.25 : 2);
+const PR_LOW_FPS = 42, PR_HIGH_FPS = 55, PR_DOWN = 0.8, PR_UP = 1.15;
+let pixelRatio = PR_INIT;
+let prManual = false;        // ?dpr= / __park.setPixelRatio() debug override pauses the auto tuner
+let prLowStreak = 0, prHighStreak = 0, prCooldown = 0, prSampleT = performance.now();
+let fpsOverride = null;      // test hook: __park.setFpsOverride(v) feeds a synthetic fps into the tuner
+function applyPixelRatio(pr, { manual = false, settle = true } = {}) {
+  const next = clamp(pr, PR_MIN, PR_MAX);
+  if (manual) prManual = true;
+  if (settle) { prLowStreak = 0; prHighStreak = 0; }
+  if (Math.abs(next - pixelRatio) > 1e-3) {
+    const dropped = next < pixelRatio;
+    pixelRatio = next;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);   // CSS size stays 100% (no inline style)
+    if (settle) prCooldown = dropped ? 1 : 0;                        // extra hysteresis after a downgrade
+  }
+  return pixelRatio;
+}
+function tunePixelRatio() {
+  if (prManual || document.hidden) { prLowStreak = 0; prHighStreak = 0; return; }
+  if (prCooldown > 0) { prCooldown -= 1; return; }
+  const fps = fpsOverride != null ? fpsOverride : game.fpsAvg;
+  if (fps < PR_LOW_FPS) { prLowStreak += 1; prHighStreak = 0; }
+  else if (fps > PR_HIGH_FPS) { prHighStreak += 1; prLowStreak = 0; }
+  else { prLowStreak = 0; prHighStreak = 0; }
+  if (prLowStreak >= 2 && pixelRatio > PR_MIN + 1e-3) applyPixelRatio(pixelRatio * PR_DOWN);
+  else if (prHighStreak >= 2 && pixelRatio < PR_MAX - 1e-3) applyPixelRatio(Math.min(PR_MAX, pixelRatio * PR_UP));
+}
+function resizeRenderer() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);   // keeps the current pixel-ratio tier
+}
+{
+  const dprParam = parseFloat(new URLSearchParams(window.location.search).get('dpr'));
+  if (Number.isFinite(dprParam) && dprParam > 0) { pixelRatio = dprParam; prManual = true; }
+  pixelRatio = clamp(pixelRatio, PR_MIN, PR_MAX);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -168,7 +213,7 @@ function readInput() {
   inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (sprintToggle && isTouch);
   if (joy.id !== null && joy.mag > 0.12) {
     inp.mf = -joy.ny; inp.ms = joy.nx;            // analog: joystick up = forward
-    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint
+    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint (still works alongside the 跑 toggle)
   } else { inp.mf = undefined; inp.ms = undefined; }
   inp.jump = jumpQueued; jumpQueued = false;
 }
@@ -234,7 +279,10 @@ window.addEventListener('pointercancel', (e) => {
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+window.addEventListener('resize', resizeRenderer);
+document.addEventListener('visibilitychange', () => {
+  prLowStreak = 0; prHighStreak = 0; prCooldown = 0; prSampleT = performance.now();
+});
 
 // touch controls: virtual joystick (bottom-left), action buttons (bottom-right), tappable prompt
 const joyEl = $('joy'), joyKnob = $('joy-knob');
@@ -1252,6 +1300,7 @@ function frame() {
   fpsAcc += dt; fpsFrames++; fpsT += dt;
   if (fpsAcc >= 0.5) { game.fpsAvg = fpsFrames / fpsAcc; game.frameMs = (fpsAcc / fpsFrames) * 1000; fpsAcc = 0; fpsFrames = 0; }
   if (fpsT > 1) { fpsT = 0; game.lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }
+  if (nowT - prSampleT >= 1000) { prSampleT = nowT; tunePixelRatio(); }
 }
 function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
 
@@ -1294,10 +1343,15 @@ window.__park = {
     const i = renderer.info;
     return {
       fps: +game.fpsAvg.toFixed(1), frameMs: +game.frameMs.toFixed(2), drawCalls: i.render.calls, triangles: i.render.triangles,
-      geometries: i.memory.geometries, textures: i.memory.textures, pixelRatio: PIXEL_RATIO, staticTris: Math.round(staticTris), staticMaterials: staticMeshes.length,
+      geometries: i.memory.geometries, textures: i.memory.textures, pixelRatio: +pixelRatio.toFixed(3), staticTris: Math.round(staticTris), staticMaterials: staticMeshes.length,
+      pixelRatioMin: PR_MIN, pixelRatioMax: PR_MAX, pixelRatioAuto: !prManual, dpr: DPR_RAW,
       viewport: [window.innerWidth, window.innerHeight],
     };
   },
+  get pixelRatio() { return +pixelRatio.toFixed(3); },
+  setPixelRatio(v) { return +applyPixelRatio(+v, { manual: true }).toFixed(3); },
+  resetPixelRatio() { prManual = false; prCooldown = 0; fpsOverride = null; return +applyPixelRatio(PR_INIT).toFixed(3); },
+  setFpsOverride(v) { fpsOverride = v == null ? null : +v; return fpsOverride; },
   measure: {
     parkBounds: { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: WORLD.maxZ },
     landSize: '260m × 232m (x -130..130, z -116..116 incl. beach), pier to x=160, sea rendered to x=440',

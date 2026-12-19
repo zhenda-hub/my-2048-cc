@@ -96,7 +96,7 @@
     </span></div>
     <div id="toast" role="status" aria-live="polite">
       <span class="toast-i" data-k="lock">鼠标已锁定 · 移动鼠标转动视角，Esc 释放</span>
-      <span class="toast-i" data-k="sprint-on">已开启奔跑：推摇杆即跑，再点一次取消</span>
+      <span class="toast-i" data-k="sprint-on">已开启奔跑：摇杆向前推一点就全速跑，再点一次取消</span>
       <span class="toast-i" data-k="sprint-off">已取消奔跑</span>
       <span class="toast-i" data-k="mute-on">已静音 · 按 M 恢复声音</span>
       <span class="toast-i" data-k="mute-off">声音已开启</span>
@@ -178,7 +178,7 @@
     <!-- 触屏（手机 / 平板横屏）：左下摇杆 + 右下动作键，右侧拖动转视角 -->
     <div id="joy" class="touch-ui" aria-label="移动摇杆"><div id="joy-knob" aria-hidden="true"></div></div>
     <div class="touch-actions touch-ui" aria-label="动作按钮">
-      <button id="btn-run" type="button" class="tbtn tbtn-run" aria-label="奔跑">跑</button>
+      <button id="btn-run" type="button" class="tbtn tbtn-run" aria-label="奔跑" aria-pressed="false">跑</button>
       <button id="btn-jump" type="button" class="tbtn tbtn-jump" aria-label="跳跃">跳</button>
       <button id="btn-interact" type="button" class="tbtn tbtn-interact" aria-label="互动">互动</button>
     </div>
@@ -202,9 +202,9 @@
       <div class="help-touch">
         <h3>触屏操作（手机 / 平板横屏）</h3>
         <div class="help-grid">
-          <div><kbd>左下摇杆</kbd></div><p>移动角色；把摇杆推到边缘自动奔跑，松手即停</p>
+          <div><kbd>左下摇杆</kbd></div><p>移动角色：轻推慢走，推到一半以上即全速步行，把摇杆推到边缘自动奔跑，松手即停</p>
           <div><kbd>右侧拖动</kbd></div><p>转动视角（向上拖仰望天空、向下拖俯视）；乘坐设施时拖动可以环视四周</p>
-          <div><kbd>跑</kbd></div><p>右下「跑」键：点一下切换奔跑，再点一下取消</p>
+          <div><kbd>跑</kbd></div><p>右下「跑」键：点一下开启「常跑」，之后摇杆只要向前推一点就全速奔跑（6.6 m/s），再点一下回到步行</p>
           <div><kbd>跳</kbd></div><p>右下「跳」键：跳跃（乘坐设施时无效）</p>
           <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、退出巡航，全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
           <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会弹出「ⓘ 设施名 · 点开」小胶囊，点它展开完整介绍，× 关闭或 8 秒后自动收起；轻点场景里的设施也能打开介绍卡片</p>

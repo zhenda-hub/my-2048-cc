@@ -43,10 +43,13 @@
 
 **手机 / 平板（横屏，`body.touch`）**
 
-- 左下虚拟摇杆：移动（模拟量，推到底自动奔跑）；松手即停。
+- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
 - 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「点开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
-- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/退出巡航）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+- 右下动作键：`跑`（点按切换「常跑」，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/退出巡航）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+  - **「跑」= 常跑开关**：开启后**只要摇杆有前进输入**（`fwd > 0.1`，轻推即可，不必推到底）就以 6.6 m/s 奔跑，不再乘摇杆幅度；再点回到步行。开启态按钮加 `.on`（芥末黄高亮 + 外圈光晕）且 `aria-pressed="true"`，首次开启 toast「已开启奔跑：摇杆向前推一点就全速跑，再点一次取消」（取消 toast「已取消奔跑」）。
+  - 推到底自动奔跑（`joy.mag > 0.97` → `inp.run = true`）保留，与 `跑` 开关叠加；摇杆向后 / 不动时不触发奔跑（后退仍是步行 3 m/s，静止 0）；键盘 `Shift` 逻辑不受影响。
+  - 旧实现的两个问题（用户反馈「跑按钮点不点都没啥用」）：① `character.js` 的 `targetSpeed = Math.min(1, dl) * speed` 把奔跑速度也乘了摇杆幅度——`mag 0.5` 时开跑只有 3.3 m/s（开/关 3.3 vs 1.5），且 `runBlend` 以 `speed > 4.2` 判定，根本看不到奔跑动画；② 多数人推摇杆本来就会推到底，`mag > 0.97` 已经自动 6.6 m/s，再点「跑」完全没变化。现在步行/奔跑都用 `speedScale`：奔跑恒为 1（6.6 m/s），步行模拟量映射 `clamp((mag − 0.12) / 0.38, 0, 1)`（`mag 0.5 → 3.0`、`mag 0.3 → 1.42`），键盘仍是满速。
 - 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
 - 右上按钮：时段 / 巡航 / 声音 / 说明（触屏下隐藏 `kbd` 键位与 fps）。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
@@ -96,7 +99,8 @@ npm run build
 1. 视口覆盖：手机横屏 844×390 / 667×375 / 732×412、平板 1024×768 / 1180×820、桌面 1440×900 / 1920×1080 / 2560×1440、竖屏 390×844。
 2. 量 `documentElement.scrollWidth - clientWidth === 0`；HUD 各块 `getBoundingClientRect()` 都在视口内且互不重叠（joystick × minimap、joystick × actions、chiprow × topright、minimap × backlib、prompt × actions、胶囊 / 抽屉 × 其余 HUD 等）。
 3. 量字号：`.chip` 手机 12.4px → 平板 16.05 / 17.14px → 1080p 17.6px（单调）；触屏控件均 ≥ 44px；`#keys`、`#lockhint`、`#fps` 在触屏隐藏，桌面显示。
-4. 触控事件（CDP `Input.dispatchTouchEvent`）：推摇杆 → `player.distanceWalked` 增加、松手停止；拖动画面 → `state.camYaw` 变化；`跳` → `onGround=false`；`跑` → `__park.touch.sprint`；传送到摩天轮互动点 → 提示条出现、点提示条或 `互动` 键 → `state.mode === 'riding'`。
+4. 触控事件（CDP `Input.dispatchTouchEvent`）：推摇杆 → `player.distanceWalked` 增加、松手停止；拖动画面 → `state.camYaw` 变化；`跳` → `onGround=false`；`跑` → `__park.touch.sprint`、`.on`、`aria-pressed`、toast；传送到摩天轮互动点 → 提示条出现、点提示条或 `互动` 键 → `state.mode === 'riding'`。
+   跑按钮实测（844×390 触屏，推摇杆后读 `player.speed`）：off `mag 0.5` → 3.00、`mag 0.8` → 3.00、`mag 0.3` → 1.42、`mag 1.0`（推到底）→ 6.60；点「跑」开启后 `mag 0.5 / 0.3 / 1.0` 均 6.60；开启态静止 0、向后 `mag 0.8` → 3.00（不误跑）；再点关闭 `mag 0.5` → 3.00。桌面 `W` 3.00、`Shift+W` 6.60 不变。按钮 47.5×47.5px（≥44）、`elementFromPoint` 命中自身不被遮挡。
 5. 竖屏触屏：`#rotate-hint` 覆盖视口；点「继续竖屏」后 `display:none`。
 6. 桌面回归：`body.touch` 不出现，键盘 W 移动、Shift+W ≈ 6.6 m/s、鼠标拖动转视角、触屏控件不可见。
 7. 地图快捷键与桌面体验（1366×768 / 1920×1080 / 2560×1440，Playwright `chromium.launch({ channel: 'chrome' })`）：
@@ -301,8 +305,28 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 触屏 844×390：CDP 推摇杆 2s 玩家移动 14.44m、狗 12.13m、最大距离 4.31m，松手 1.5s 后速度 0、状态 `idle`。
   - 回归：`npm run check:games`（17 文件 / 18 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
 
+## 渲染分辨率：自适应 DPR（手机清晰度）
+
+- **根因**：`main.js` 原先把像素比写死为 `Math.min(devicePixelRatio, isTouch ? 1.5 : 2)`。手机 DPR 常见 3（或 2.625 / 3.5），触屏封顶 1.5 = 只用约一半多的分辨率渲染，再被屏幕放大 → 糊；桌面封顶 2 只是略降。其余画质设置无触屏降级：`antialias: true`、`PCFShadowMap`、太阳 `shadow.mapSize 2048²`、贴图分辨率都与平台无关，调大贴图/阴影解决不了这个问题。
+- **现在的像素比分级**（`main.js` 顶部，常量 `DPR_RAW / PR_MAX / PR_MIN / PR_INIT`）：
+  - `PR_MAX = min(dpr, isTouch ? 3 : 2)`、`PR_MIN = min(PR_MAX, 1.5)`（永不低于 1.5，不再往 1.0 掉）、初始 `PR_INIT = min(dpr, isTouch ? 2.25 : 2)`；DPR ≤ 1.5 小屏（如 dpr 1.25）则 min=max=初始=dpr。
+  - 桌面初始仍是 `min(dpr, 2)`，行为不变。
+  - **自适应调档**（主循环里每 1s 用 `game.fpsAvg` 采样一次）：
+    - 连续 2 次采样 `< 42 fps` → 降一档 `× 0.8`（下限 1.5）；降档后 `prCooldown = 1` 多跳过一次采样（额外滞回）。
+    - 连续 2 次采样 `> 55 fps` 且低于上限 → 升一档 `× 1.15`（上限 `PR_MAX`）。
+    - 42–55 fps 为死区（清零连续计数），不会来回抖；`document.hidden` 时不调档，`visibilitychange` 清零计数并重置采样时刻。
+  - 每次调档：`renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false)`（`false` = 不写 canvas 内联 `style.width/height`，CSS `#scene { position:fixed; inset:0; width:100%; height:100% }` 保持满屏）；`resize` 只更新 aspect/size，保持当前档位，不重置回初始值。
+  - `__park.stats` 的 `pixelRatio` 改为当前实时值，并新增 `pixelRatioMin / pixelRatioMax / pixelRatioAuto / dpr`；另暴露 `__park.pixelRatio`、`__park.setPixelRatio(v)`（钳到 `[PR_MIN, PR_MAX]` 并暂停自动调档）、`__park.resetPixelRatio()`（回初始档、恢复自动）、`__park.setFpsOverride(v)`（`null` 清除；测试时注入合成 fps 驱动调档，不依赖真机帧率）；`?dpr=2.5` 作为 URL 覆盖（同样钳位并暂停自动调档）。
+- **实测**（Playwright `channel: 'chrome'`，`deviceScaleFactor: 3` 触屏 844×390，pageerror 0）：
+  - 初始 `pixelRatio = 2.25`、canvas 1899×877，实际像素 / CSS 宽 = 2.25（旧 1.5 → 1266×585，清晰度 1.5×）；高 fps 下继续升档 `2.25 → 2.59 → 2.98 → 3`，canvas 2532×1170，比值 3.00。
+  - 注入低 fps（30）：`2.587 → 2.07 → 1.656 → 1.5` 逐级下降，之后保持 1.5 不再降；注入高 fps（60）：`1.5 → 1.725 → 1.984 → 2.281 → 2.624 → 3` 逐级回升到上限。
+  - `resize` 667×375 / 回 844×390：档位保持 3，canvas 2001×1125 / 2532×1170，CSS 尺寸正确无拉伸；`setPixelRatio(1)` 钳到 1.5 且暂停自动，`resetPixelRatio()` 回 2.25；`?dpr=2.5` 固定 2.5、低 fps 不变；`?dpr=5` 钳到 3。
+  - dpr 2 触屏：初始 2 / 上限 2；dpr 1.25 触屏：初始 1.25。
+  - 桌面 1440×900 dpr 2：初始 2（上限 2、下限 1.5），低 fps 可降到 1.5；`W` 3.0 m/s、`Shift+W` 6.6 m/s 不变，触屏控件仍隐藏。
+
 ## 已知取舍
 
 - 触屏不提供镜头距离缩放（小地图有双指捏合）；镜头距离用默认 7.2 m。
+- 手机清晰度靠自适应 DPR（初始 min(dpr, 2.25)，可升到 min(dpr, 3)，低 fps 自动退到 ≥1.5）；超高 DPR 屏（3.5）不追到原生 DPR，以帧率换清晰度。
 - 游戏面不做双主题（沿用项目硬约束 11），HUD 配色固定海滨海报色。
 - 旋转引导靠 CSS `orientation: portrait` + `body.touch` 判定，不强制 `screen.orientation.lock()`（需全屏权限）。
