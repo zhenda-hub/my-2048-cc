@@ -113,15 +113,20 @@ export function createPlayer(scene, col) {
   P.update = (dt, inp, camYaw, t) => {
     if (P.sitting) { P.sitBlend += (1 - P.sitBlend) * Math.min(1, dt * 8); animate(dt, t); return; }
     if (P.frozen) { P.vel.set(0, 0, 0); P.speed = 0; animate(dt, t); return; }
-    const fwd = inp.mf !== undefined ? inp.mf : (inp.f ? 1 : 0) - (inp.b ? 1 : 0);
-    const str = inp.ms !== undefined ? inp.ms : (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+    const analog = inp.mf !== undefined;
+    const fwd = analog ? inp.mf : (inp.f ? 1 : 0) - (inp.b ? 1 : 0);
+    const str = analog ? inp.ms : (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
     const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
     let dx = -sy * fwd + cy * str, dz = -cy * fwd - sy * str;
     const dl = Math.hypot(dx, dz);
     if (dl > 0.01) { dx /= dl; dz /= dl; }
     const running = !!inp.run && fwd > 0.1 && dl > 0.01;
     const boost = P.boost > 0 ? 1.28 : 1;
-    const targetSpeed = dl > 0.01 ? Math.min(1, dl) * (running ? P.runSpeed : P.walkSpeed) * boost : 0;
+    // Joystick speed curve: deadzone ends at 0.12, full walk speed by 0.5 deflection (so a half push really walks at
+    // 3 m/s instead of 1.5); running ignores the analog magnitude (touch「跑」toggle / rim push = full 6.6 m/s).
+    const analogScale = Math.min(1, Math.max(0, (dl - 0.12) / 0.38));
+    const speedScale = running ? 1 : analog ? analogScale : Math.min(1, dl);
+    const targetSpeed = dl > 0.01 ? speedScale * (running ? P.runSpeed : P.walkSpeed) * boost : 0;
     const tx = dx * targetSpeed, tz = dz * targetSpeed;
     const k = (dl > 0.01 ? 12 : 14) * dt; const a = Math.min(1, k);
     P.vel.x += (tx - P.vel.x) * a; P.vel.z += (tz - P.vel.z) * a;
