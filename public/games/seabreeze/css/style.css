@@ -125,6 +125,9 @@ html.fullscreen, html.fullscreen body { height: 100%; }
 
 #lockhint { position: absolute; left: 50%; bottom: calc(var(--s) * 5.7); transform: translateX(-50%); max-width: 90vw; text-align: center; font-size: calc(var(--s) * 1.05); letter-spacing: 0.03em; color: rgba(255,246,224,0.82); text-shadow: 0 1px 6px rgba(4,12,24,0.8); opacity: 0; transition: opacity 300ms ease-out; line-height: 1.4; }
 #lockhint.show { opacity: 1; }
+/* 静态提示二选一：锁定可用时提示点击锁定，副屏/禁用时改提示拖拽转视角 */
+#lockhint .lk-i { display: none; }
+#lockhint:not(.nolock) .lk-i[data-lk="lock"], #lockhint.nolock .lk-i[data-lk="drag"] { display: inline; }
 
 /* ---------- minimap ---------- */
 /* zoom enlarges the panel itself: --mz is set from JS (1 = corner minimap, >1 = centred big map) */

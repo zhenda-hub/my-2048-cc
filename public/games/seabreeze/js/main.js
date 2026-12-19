@@ -247,6 +247,27 @@ function applyLook(dx, dy) {
 // pointer: mouse = pointer lock on click / drag fallback / tap to inspect; touch = drag to look / tap to inspect
 let dragging = false, dragMoved = 0, dragStart = { x: 0, y: 0, t: 0 };
 let locked = false;
+// Pointer Lock on Chrome is broken when the window sits on a secondary monitor: locking warps the cursor to the
+// primary screen's origin (e.g. (18, 97)) and the camera jerks/spins. So skip pointer lock on a non-primary display
+// (or when disabled with ?lock=0 / __park.setPointerLock(false)) and keep the left-drag look fallback.
+function onSecondaryDisplay() {
+  try {
+    const sc = window.screen || {};
+    if (sc.isExtended === false) return false;
+    // availLeft/availTop are the current monitor's origin in virtual-screen coordinates; 0,0 = primary
+    if (typeof sc.availLeft === 'number' && typeof sc.availTop === 'number' && (sc.availLeft !== 0 || sc.availTop !== 0)) return true;
+    if (window.screenX < 0 || window.screenY < 0) return true;
+    if (typeof sc.width === 'number' && typeof sc.height === 'number' && (window.screenX >= sc.width || window.screenY >= sc.height)) return true;
+  } catch (_) { /* ignore */ }
+  return false;
+}
+const LOCK_QUERY = new URLSearchParams(window.location.search).get('lock');
+let lockOverride = LOCK_QUERY === '0' ? false : LOCK_QUERY === '1' ? true : null;   // null = auto
+function pointerLockAllowed() {
+  if (isTouch) return false;
+  if (lockOverride !== null) return lockOverride;
+  return !onSecondaryDisplay();
+}
 let touchLook = null;   // { id, x, y, moved, t }
 const TOUCH_LOOK_SENS = 1.6;
 canvas.addEventListener('pointerdown', (e) => {
@@ -258,7 +279,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   dragging = true; dragMoved = 0; dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
-  if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
+  if (!locked && pointerLockAllowed() && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
 });
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') {
@@ -291,6 +312,7 @@ window.addEventListener('pointercancel', (e) => {
   dragging = false;
 });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
+document.addEventListener('pointerlockerror', () => { locked = false; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // single viewport-size sync for resize / orientationchange / fullscreenchange / screen.orientation
@@ -1555,6 +1577,7 @@ function frame() {
     if (now >= game.toastUntil && toastCur) hideToast();
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
+    hudLock.classList.toggle('nolock', !pointerLockAllowed());
     hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch);
     if (nav.target) updateNav(elapsed);
     if (mmList.classList.contains('open')) updateListDistances();
@@ -1643,6 +1666,9 @@ window.__park = {
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,
   get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
+  get pointerLock() { return { allowed: pointerLockAllowed(), locked, secondary: onSecondaryDisplay(), override: lockOverride }; },
+  setPointerLock(on) { lockOverride = on === null || on === undefined ? null : !!on; },
+  _onSecondaryDisplay: onSecondaryDisplay,
   enterFullscreen() { return attemptFullscreen(true); },
   exitFullscreen() { exitFullscreenSafe(); },
   toggleFullscreen,

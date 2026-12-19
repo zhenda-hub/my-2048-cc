@@ -25,7 +25,7 @@
 | `W A S D` / 方向键 | 相对镜头方向移动 |
 | `Shift` | 奔跑（6.6 m/s，步行 3 m/s） |
 | `Space` | 跳跃 |
-| 鼠标左键 / 拖动 | 锁定指针（Esc 释放）或按住拖动转视角：向上拖仰望天空、向下拖俯视；乘坐时环视 |
+| 鼠标左键 / 拖动 | 锁定指针（Esc 释放）或按住拖动转视角：向上拖仰望天空、向下拖俯视；乘坐时环视。**副屏上不锁定指针**：Chrome 在非主显示器上 Pointer Lock 会把指针瞬移到主屏原点（如 `(18, 97)`），`onSecondaryDisplay()`（`screen.availLeft/availTop != 0`、`screenX/screenY < 0`、或 `screenX/Y >= screen.width/height`，且 `screen.isExtended !== false`）命中时跳过 `requestPointerLock()`，直接用左键拖动转视角兜底；提示条 `#lockhint` 切到「按住鼠标左键拖动转视角 · 滚轮缩放」。可用 `?lock=0` / `?lock=1` 强制关闭/开启锁定，`__park.pointerLock` 看状态、`__park.setPointerLock(on|null)` 切换（null=自动）；每次 `pointerdown` 重新判断（窗口拖到副屏/主屏即时生效）。 |
 | 滚轮 | 镜头拉近 / 拉远（2.4–14 m） |
 | `单击画面里的设施` | 直接展开该设施介绍卡并 **pinned**（不会 8s 自动收起，点 × 关闭） |
 | 小地图下方按钮栏 `目的地 L` / `地图 F` / `+ −` 或鼠标滚轮 | 地图面板两档切换：最小（角落小地图 + 按钮栏）↔ 最大（居中悬浮大地图 + 右侧园区导览侧边栏）；`地图 F` 与 `+` 等效 |
