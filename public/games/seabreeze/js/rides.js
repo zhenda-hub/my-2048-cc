@@ -140,6 +140,7 @@ export function buildRides(ctx) {
       const shell = new THREE.Mesh(shellByColor[pk], M[pk]); shell.castShadow = true; g.add(shell);
       const gl = new THREE.Mesh(glassGeo, glassMat); gl.castShadow = false; g.add(gl);
       g.userData.seat = makeSeat(g, 0.05, -3.12, 0, Math.PI / 2); // faces radially outward (gondola local +x)
+      g.position.set(Math.cos(i * STEP) * R, Math.sin(i * STEP) * R, 0);
       wheelGroup.add(g); gondolas.push(g);
     }
     let angle = 0, riderIdx = -1, rotAccum = 0, orbit = 0.6, done = false;
@@ -160,7 +161,11 @@ export function buildRides(ctx) {
       update(dt, t) {
         const da = OMEGA * dt; angle += da;
         wheelGroup.rotation.z = angle;
-        for (let i = 0; i < N; i++) { const a = angle + i * STEP; gondolas[i].position.set(Math.cos(a) * R, Math.sin(a) * R, 0); gondolas[i].rotation.z = -a; }
+        // Gondolas are children of wheelGroup (which rotates by `angle`): keep each cabin on its fixed rim
+        // point (local angle i*STEP) and counter-rotate by -angle so its WORLD rotation stays 0 — upright
+        // at every wheel angle. (Subtracting i*STEP as well left each cabin tilted by a different fixed
+        // angle; and adding `angle` to the local rim angle made it orbit at 2x the wheel speed.)
+        for (let i = 0; i < N; i++) { const a0 = i * STEP; gondolas[i].position.set(Math.cos(a0) * R, Math.sin(a0) * R, 0); gondolas[i].rotation.z = -angle; }
         if (riderIdx >= 0) {
           rotAccum += da; orbit += dt * 0.16;
           if (rotAccum >= TAU * 0.985 && Math.sin(angle + riderIdx * STEP) < -0.95) { this.done = true; }
