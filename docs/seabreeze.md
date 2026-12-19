@@ -57,9 +57,9 @@
   - 推到底自动奔跑（`joy.mag > 0.97` → `inp.run = true`）保留，与 `跑` 开关叠加；摇杆向后 / 不动时不触发奔跑（后退仍是步行 3 m/s，静止 0）；键盘 `Shift` 逻辑不受影响。
   - 旧实现的两个问题（用户反馈「跑按钮点不点都没啥用」）：① `character.js` 的 `targetSpeed = Math.min(1, dl) * speed` 把奔跑速度也乘了摇杆幅度——`mag 0.5` 时开跑只有 3.3 m/s（开/关 3.3 vs 1.5），且 `runBlend` 以 `speed > 4.2` 判定，根本看不到奔跑动画；② 多数人推摇杆本来就会推到底，`mag > 0.97` 已经自动 6.6 m/s，再点「跑」完全没变化。现在步行/奔跑都用 `speedScale`：奔跑恒为 1（6.6 m/s），步行模拟量映射 `clamp((mag − 0.12) / 0.38, 0, 1)`（`mag 0.5 → 3.0`、`mag 0.3 → 1.42`），键盘仍是满速。
 - 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
-- 右上按钮：时段 / 巡航 / 声音 / 说明 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
 - 小地图：角落小地图**右侧边缘紧贴着一枚竖排 `+ / −` 胶囊**（两枚 44px 按钮，距地图面板外框 0.3`--s`，像地图自带的缩放控件）；点 `+ / −` 或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏列表的大地图）。触屏 1× **不显示「目的地」按钮**（`#mm-list-btn` 收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，仍留在 DOM 里供浏览器翻译；键盘 L 在触屏 1× 直接 no-op，`toggleDestList(true)` 也拒绝打开，#mm-list 弹窗只属于桌面）：目的地入口改为**轻点地图标记直接导航**，或点 `+ / 捏合 / F` 放大到大地图后用侧边栏列表。导航条 `#nav-hud`（宽 20`--s`）在触屏 1× 排在缩放胶囊右边、与小地图垂直居中；屏幕宽 ≤560px（窄竖屏）时改排到小地图下方。桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`）。
-- 右上按钮：时段 / 巡航 / 声音 / 说明 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
 - `body.touch` 由 `main.js` 判定：`(pointer: coarse)` 或 `(hover: none) && maxTouchPoints > 0`。
 - 开局引导：加载遮罩移除后自动弹出 `#help` 操作说明（触屏显示「触屏操作」段，桌面显示键位表），点「开始游玩」或按 `Esc` / `H` 关闭；之后点右上「? 说明」或按 `H` 可再打开。
@@ -69,10 +69,9 @@
 手机浏览器里顶部状态栏 + 地址栏占掉了大量空间（横屏 844×390 / 667×375 尤其明显）。现在用 Fullscreen API 让游戏进入真全屏（隐藏系统状态栏和浏览器地址栏，像 App 一样），并支持随时退出。
 
 - **入口**：右上按钮区（`.btns`）最后一个按钮 `#btn-fullscreen`，与「时段 / 巡航 / 声音 / 说明」同一行。未全屏显示 `⛶ 全屏`（`title`＝「进入全屏，隐藏手机状态栏与浏览器地址栏」，`aria-label="进入全屏"`，`aria-pressed="false"`）；全屏时按钮加 `.on`（金色描边）并切换到 `⤢ 退出`（`aria-label="退出全屏"`，`aria-pressed="true"`）。文案是 `.fs-i[data-f=off|on]` 两个静态节点（同 `#btn-mute` 的做法，只切 class，翻译不丢），按钮宽约 60px（844×390，高 44px），触屏下 `min-height: calc(var(--s)*3.9)` ≥ 44px。
-- **自动请求**（仅触屏 `body.touch`，且浏览器支持）：用户手势里请求一次（`fsAutoTried` 只试一次，失败/被拒静默 `catch`，不弹错、不阻塞游戏）：
-  1. 关闭开局说明的「开始游玩」按钮 `#help-close` 点击时；
-  2. 若用户用 `Esc` / `H` 关了说明，则之后**首次点击画面**（capture 阶段的 `window` click，跳过 `button / a / input / select / textarea`，避免和按钮自己的手势打架）再尝试一次。
-  桌面端不会自动请求，只走按钮。
+- **自动请求**（**所有端，含桌面**；浏览器支持 `requestFullscreen`/`webkitRequestFullscreen` 时）：用户手势里请求一次（`fsAutoTried` 只试一次，失败/被拒静默 `catch`，不弹错、不阻塞游戏）：
+  1. 关闭开局说明的「开始游玩」按钮 `#help-close` 点击时（桌面与触屏相同，`requestFullscreen({ navigationUI: 'hide' })`；桌面 `fullscreenchange` 同样驱动 `syncFullscreenUi()`，按钮变「⤢ 退出」、`Esc` / 按钮退出都照旧）；
+  2. 仅触屏：若用户用 `Esc` / `H` 关了说明，则之后**首次点击画面**（capture 阶段的 `window` click，跳过 `button / a / input / select / textarea`，避免和按钮自己的手势打架）再尝试一次（桌面不走这条，点了画面不会自动进全屏）。
 - **请求方式**：`document.documentElement.requestFullscreen({ navigationUI: 'hide' })`，没有标准 API 时退回 `webkitRequestFullscreen()`；退出用 `document.exitFullscreen()` / `webkitExitFullscreen()`。请求成功/被拒的回调与 `fullscreenchange` / `webkitfullscreenchange` 都汇到 `syncFullscreenUi()`。
 - **横屏锁定**：进入全屏的**状态跃迁**（`fsWasOn` false→true）时，触屏上尽力 `screen.orientation.lock('landscape')`（`catch` 忽略失败，不强制）；退出全屏（true→false）时 `screen.orientation.unlock()`（`catch`）。用 `fsWasOn` 去重，`fullscreenchange` 与 promise 回调各触发一次时不会重复 lock/unlock。桌面不做方向锁。
 - **布局重排**：`syncFullscreenUi()` 给 `<html>` 和 `<body>` 加/去 `.fullscreen`，并调用 `syncViewportSize()`：更新 `camera.aspect` + `updateProjectionMatrix()`、`renderer.setSize(innerWidth, innerHeight)`、按新视口把地图缩放重新吸附到 1× / `mapZoomMax()` 两档；`resize`、`orientationchange`、`screen.orientation.change` 也走同一个 `syncViewportSize()`（原来两处各自挂的 `resize` 监听合并为这一处）。HUD 仍全部 `position: fixed; inset: 0` + `env(safe-area-inset-*)`，全屏后自动跟随新视口。
@@ -80,11 +79,38 @@
 - **iOS Safari 降级**：iPhone Safari 没有 `Element.requestFullscreen`（`fsSupported === false`）。此时自动请求直接跳过；点「⛶ 全屏」按钮不报错，只弹 toast 文案池 `#toast .toast-i[data-k="fs-unsupported"]`：「当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开」，其余游戏照常可玩。按钮保持「全屏」文案与 `aria-pressed="false"`，不假装进入全屏。
 - **调试**：`__park.fullscreen` 返回 `{ active, supported, autoTried }`；`__park.enterFullscreen()`（静默）/ `__park.exitFullscreen()` / `__park.toggleFullscreen()`。`body` / `html` 上的 `.fullscreen` 为状态 class。
 
+## 清屏按钮（截图模式）+ 右上按钮高度统一
+
+### 1. 清屏（只留 3D 画面，方便截图）
+
+- **入口**：右上按钮组 `.btns` 新增 `#btn-hide-hud`（位于 `? 说明` 与 `⛶ 全屏` 之间）：`<span class="hide-lbl">▣ 清屏</span> <kbd>U</kbd>`（静态文案，JS 从不改 `textContent`，只切 `body.hud-hidden` 与 `aria-pressed`；`body.touch` 下 `kbd` 隐藏、按钮高 44px）。
+- **快捷键**：`U`（此前未占用）。`#help` 打开时同其它键一样被模态吞掉；地图打开时 `U` 仍可切换。`.keys` 底部键位面板补 `U 清屏`，`.help-keys` 与 `.help-touch` 各补一条「清屏」说明。
+- **隐藏范围**：`setHudHidden(true)` 只给 `<body>` 加 `hud-hidden`，CSS：`body.hud-hidden #hud, body.hud-hidden #hud *, body.hud-hidden #backlib, body.hud-hidden #vignette { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }` —— 品牌块、chips、右上按钮 + fps、设施名称胶囊、介绍卡、prompt、toast、lockhint、小地图 + 缩放胶囊 + 导航条 + 目的地弹窗、键位面板、触屏摇杆 / 动作键、`#backlib`、`#vignette` 全部隐藏，只留 `#scene` 3D 画面。**不用 `display:none`**（文字仍在渲染树里，浏览器翻译不受影响；实测隐藏前后 `display` 不变）。进入清屏时还会 `keys.clear()`、`jumpQueued=false`、摇杆归零（退出清屏瞬间不会残留移动）；不改相机 / 角色状态。
+- **清屏态下的镜头操作（T 组返工）**：画面拖动 / 滚轮照常可用 —— 桌面按住鼠标左键拖动转视角（`applyLook`，清屏态不请求指针锁）、滚轮拉近拉远（`cam.dist`）；触屏单指在画面上拖动转视角（`touchLook` ← `applyLook`）。但点 / 轻点画面**不拾取设施**（`pointerup` 的 `if (tap && !hudHidden) pickFacilityAt`），也不会恢复 HUD。角色动作键在清屏态被 `keydown` 最前面拦截：只留 `U`（恢复 / 切换），`WASD / 方向键 / Shift / Space / E / R / N / C / M / H / F / L / Esc` 均不生效（不移动、不跳、不互动、不切时段 / 巡航 / 静音 / 说明 / 地图），`Space` 与方向键照旧 `preventDefault()`。
+- **恢复（只有两个入口；点画面任意处不再恢复）**：
+  1. 右下角 **`#hud-restore`「显示界面」按钮**（在 `#hud` 之外所以不受隐藏影响）：常态 `opacity:0; visibility:hidden; pointer-events:none`；清屏时 `opacity:0.92`、`visibility:visible; pointer-events:auto`、mustard 文字/边框（hover/focus `opacity:1`），桌面 96.4×35.2px、触屏 `min-height: 3.9--s`（844×390 实测 68.6×44.1px）。它固定在右下角、pointerdown/pointerup/click 都在按钮自己身上，不会穿透到 canvas（实测点它不触发拾取 / 不跳 / 不移动 / 不锁指针）；
+  2. 再按 `U` 键（`toggleHudHidden`，外接键盘同样可用）。
+- **与现有模态互不干扰**：清屏只切 `body.hud-hidden`。`body.map-open`（放大地图）时清屏：`map-open` 保留，恢复后 `.brand/.chiprow/.topright/.keys` 回到 0.2 暗化；`#help` 在 `#hud` 外，清屏时 `openHelp()` 照常可见；`.fullscreen` 与清屏互不影响。
+- **调试**：`__park.hideHud`（只读布尔）、`__park.setHideHud(on)`、`__park.toggleHideHud()`；状态 class 为 `body.hud-hidden`。
+- **实测**（Playwright `channel:'chrome'` headless，脚本 `.agents/hud/verify_t.mjs`，**全部断言通过、pageerror 0**）：
+  - 桌面 1440×900：按 `U` 后 `__park.hideHud === true`；`#hud-restore` 可见 `opacity 0.92 / visibility visible / pointer-events auto`（矩形 1324.5, 845.6, 96.4×35.2）。鼠标在画布上按住拖动 10 步 → `cam.yaw` **0 → −0.504**（转视角），`hideHud` 仍为 true、`infoCard=null`、无指针锁（`document.pointerLockElement === null`）；滚轮 300 → `cam.dist` **9 → 11.97**；单击画布 → 仍隐藏、`infoCard=null`、`onGround=true`、位置不变、`locked=false`；按住 `W` 400ms + `Space` → `distanceWalked` 0、位置不变、仍 `onGround=true`、仍隐藏（角色动作被拦）。
+  - 恢复：鼠标点 `#hud-restore` → `hideHud=false`、`#hud` 可见、按钮自身回到 hidden；`infoCard=null`、位置不变、`onGround=true`、`locked=false`（未穿透到画布）。恢复后正常点击设施点（stall8 气球小铺）→ `infoCard='气球小铺'`、`infoPinned=true`、指针锁成功；再清屏后点同一设施点 → 仍隐藏、`infoCard=null`、`locked=false`；`U` 恢复。
+  - 触屏 844×390（`hasTouch`，CDP `Input.dispatchTouchEvent`）：轻点 `▣ 清屏` 后 `#hud-restore` 68.6×44.1px、opacity 0.92；单指拖动 8 步 → `cam.yaw` **0 → −0.645**（转视角）、仍隐藏、未拾取未跳；轻点画面 `(422,195)` → **仍隐藏**、`infoCard=null`、位置 / `distanceWalked` / `onGround` 不变；轻点 `#hud-restore` → 恢复（`#hud` 与 `#joy` 可见）、位置不变、无拾取无跳；外接键盘 `U` 可隐藏 / 恢复。
+  - 截图（保留在 `.agents/shots/`）：`seabreeze-hud-clear-desktop-1440x900.png`、`seabreeze-hud-clear-hidden-desktop-1440x900.png`、`seabreeze-hud-clear-touch-844x390.png`、`seabreeze-hud-clear-hidden-touch-844x390.png`、`seabreeze-hud-clear-touch-667x375.png`（旧版点画面恢复时为 0.3 透明度），T 组返工版：`seabreeze-hud-clear-t-hidden-desktop-1440x900.png`、`seabreeze-hud-clear-t-hidden-touch-844x390.png`（0.92 恢复按钮）。
+
+### 2. 电脑端「全屏」按钮比别的按钮小一圈（根因与修复）
+
+- **根因**：`.btns button` 原来没有统一高度，行高由内容撑开。带 `<kbd>` 的按钮（时段 / 巡航 / 声音 / 说明 / 清屏）内容高由 `kbd` 决定：`font: 700 1.1--s/1.5` → 行高 1.65`--s` + 上下 padding 0.16`--s` = **1.81`--s`**，加按钮 padding 0.96`--s` 与 2px 边框 → **2.77`--s` + 2px**（桌面 `--s=16` → 46.3px）。`#btn-fullscreen` 里只有 `.fs-lbl`（`line-height:1.2`，字号继承 1.05`--s` → 内容 1.26`--s`）没有 `kbd` → 只有 **2.22`--s` + 2px = 37.5px**，比其它按钮矮 **8.8px**；行内 `align-items:center` 又把它居中，顶边低 4.4px（用 Playwright 注入旧样式复测：全屏 37.50px / top 34.77 vs 其余 46.27px / top 30.39）。字号本来就是同一个 16.8px，问题只在高度。
+- **修复**：`.btns button` 加 `min-height: calc(var(--s) * 2.77 + 2px)` 与 `line-height: 1.2`（`align-items:center` 已保证文字与 kbd 同一中线）；触屏的 `body.touch #hud .btns button { min-height: 3.9--s }` 优先级更高，仍是 44px 触摸目标。宽度随内容自然（全屏按钮 82.2px）。
+- **实测 1440×900**：6 个按钮（时段 / 巡航 / 声音 / 说明 / **清屏** / 全屏）高度全部 **46.31px**、top 全部 **30.39px**（spread 0.00）、`font-size` 16.8px、`padding` 7.68px 13.6px、`line-height` 20.16px 一致；全屏按钮与其他按钮等高。1920×1080 同样 46.31px 一致。触屏 844×390 / 1024×768 全部同高（44.06 / 56.91px）、top spread 0.00。
+- **「开始游玩」自动全屏（T 组返工，所有端）**：`helpCloseBtn` 的 click 自动请求去掉了 `!isTouch` 限制；stub `requestFullscreen` 实测（桌面 1440×900 + 触屏 844×390）点 `#help-close` → `req=1`、参数 `{ navigationUI: 'hide' }`、目标是 `documentElement`、`body/html.fullscreen` + 按钮 `.on`/`aria-pressed=true` + `__park.fullscreen.active=true`/`autoTried=true`；之后 `exitFullscreen()` 状态复位且不再请求、点「全屏」按钮可再次进入（`req=2`）、点画布不再触发自动请求（`autoTried` 只一次）。
+- **新增按钮后的窄屏防重叠**：`@media (max-width: 1080px)` 下 `body.touch .topright .btns { gap: 0.35--s }` + `body.touch #hud .btns button { padding-left/right: 0.55--s }`（仅触屏窄屏）。实测 1024×768 触屏：`.topright` 左缘 583.9 vs `.chiprow` 右缘 552（不重叠）；667×375：323.7 vs 305.3（不重叠）；844×390 不收紧，439.2 vs 305.3。**已知老问题（非本次引入）**：568×320 与 390×844 竖屏下 `.topright` 会压到 `.chiprow`（去掉清屏按钮用 5 个按钮也重叠），本次未处理。
+
 ## 开局引导 / 操作说明弹窗（`#help`）
 
 - **自动弹出**：`main.js` 的 boot 在 `#loading` 淡出并移除（`done` 后 900ms）时调用 `openHelp()`；`#help` 加 `.show`、`#btn-help` 置 `aria-expanded="true"`、清空 `keys`/`jumpQueued` 并释放指针锁、焦点自动落到「开始游玩」（触屏可滚动查看后点它）。`openHelp / closeHelp / toggleHelp` 是唯一出入口（`H`、`? 说明` 按钮、`开始游玩`、`Esc`、打开时的 `Enter`/`Space`）；关闭时若焦点还在弹窗内会 `blur()`。
 - **模态**：`keydown` 第一段专门处理 `isHelpOpen()`，其余游戏键（移动/跳/E/R/F/L/N/C/M）在弹窗打开时不触发，`↑↓←→` / `Space` 不会滚动背后页面。
-- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍名称胶囊（首次接近在屏幕上方显示设施名、不可点击、自动收起；轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍名称胶囊（不可点）与点击场景设施查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
+- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍名称胶囊（首次接近在屏幕上方显示设施名、不可点击、自动收起；轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 清屏（点「▣ 清屏」隐藏全部界面，清屏时仍可拖动转视角；点右下角「显示界面」按钮或外接键盘 U 恢复，点画面本身不恢复）/ 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出；点「开始游玩」关闭说明时自动请求一次全屏，桌面端同样如此，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍名称胶囊（不可点）与点击场景设施查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
 - **布局**：`.help-card` 是纵向 flex 列（`max-height: 88dvh; overflow: hidden`），内容在 `.help-scroll` 里独立滚动（`overflow-y:auto; touch-action: pan-y; overscroll-behavior: contain`），底部 `.help-foot` 固定不滚，「开始游玩」`#help-close` 在所有视口都留在卡片内且在视口内（触屏 `min-height: 3.9--s` ≥ 44px）；卡片宽 `min(44--s, 94vw)`，各视口无横向溢出。
 
 ## 响应式刻度

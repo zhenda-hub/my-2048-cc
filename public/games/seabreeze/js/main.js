@@ -197,6 +197,11 @@ window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
     return;                                  // character & map shortcuts paused while the instructions are open
   }
+  if (hudHidden) {                           // 清屏态：只留镜头操作（拖拽 / 滚轮），角色动作键与其它快捷键全部不生效，仅 U 恢复界面
+    if (c === 'KeyU') { e.preventDefault(); toggleHudHidden(); }
+    else if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
+    return;
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
   // --- map shortcuts (F / L / Esc / list focus) come first so they never reach the movement keys ---
   if (c === 'KeyF') { e.preventDefault(); mapFocusShortcut(); return; }
@@ -214,6 +219,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyR') resetToSpawn();
   else if (c === 'KeyH') openHelp();
   else if (c === 'KeyM') toggleMute();
+  else if (c === 'KeyU') toggleHudHidden();
   else if (c === 'Space') queueJump();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -250,6 +256,7 @@ let locked = false;
 let touchLook = null;   // { id, x, y, moved, t }
 const TOUCH_LOOK_SENS = 1.6;
 canvas.addEventListener('pointerdown', (e) => {
+  // 清屏态：画面拖动 / 滚轮照常转视角（恢复只走右下角「显示界面」按钮或 U 键），但不请求指针锁、不拾取设施
   if (e.pointerType === 'touch') {
     if (touchLook) return;   // one finger looks; a second finger is ignored
     touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now() };
@@ -258,7 +265,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   dragging = true; dragMoved = 0; dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
-  if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
+  if (!hudHidden && !locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
 });
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') {
@@ -279,12 +286,12 @@ window.addEventListener('pointerup', (e) => {
     if (!touchLook || e.pointerId !== touchLook.id) return;
     const tap = touchLook.moved < 10 && performance.now() - touchLook.t < 400;
     touchLook = null;
-    if (tap) pickFacilityAt(e.clientX, e.clientY);
+    if (tap && !hudHidden) pickFacilityAt(e.clientX, e.clientY);   // 清屏态轻点不拾取设施
     return;
   }
   if (!dragging) return;
   dragging = false;
-  if (dragMoved < 6 && performance.now() - dragStart.t < 400) pickFacilityAt(e.clientX, e.clientY);
+  if (dragMoved < 6 && performance.now() - dragStart.t < 400 && !hudHidden) pickFacilityAt(e.clientX, e.clientY);
 });
 window.addEventListener('pointercancel', (e) => {
   if (e.pointerType === 'touch') { if (touchLook && e.pointerId === touchLook.id) touchLook = null; return; }
@@ -445,9 +452,10 @@ function toggleFullscreen() {
 }
 fsBtn.addEventListener('click', () => toggleFullscreen());
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
-// touch onboarding: closing the how-to-play card (「开始游玩」, a real click gesture) auto-enters fullscreen once
+// onboarding (ALL platforms — desktop included): closing the how-to-play card (「开始游玩」, a real click gesture)
+// auto-enters fullscreen once; failure is swallowed (quiet) and only ever tried once (fsAutoTried)
 helpCloseBtn.addEventListener('click', () => {
-  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen()) return;
+  if (!fsSupported || fsAutoTried || isFullscreen()) return;
   fsAutoTried = true;
   attemptFullscreen(true);
 });
@@ -464,6 +472,28 @@ const btnMute = $('btn-mute');
 function refreshMute() { btnMute.classList.toggle('off', audio.muted); }
 function toggleMute() { audio.unlock(); const m = audio.toggleMute(); refreshMute(); toast(m ? 'mute-on' : 'mute-off'); }
 btnMute.addEventListener('click', () => toggleMute());
+
+// 清屏（截图模式）：隐藏全部 2D HUD，只留 3D 画面；清屏时画面拖动 / 滚轮仍可转视角、缩放，但不拾取 / 不跳 / 不互动；
+// 恢复只有两个入口：右下角「显示界面」按钮（#hud-restore）或 U 键
+const btnHideHud = $('btn-hide-hud'), hudRestoreBtn = $('hud-restore');
+let hudHidden = false;
+function setHudHidden(on) {
+  on = !!on;
+  if (on === hudHidden) return hudHidden;
+  hudHidden = on;
+  document.body.classList.toggle('hud-hidden', on);
+  btnHideHud.setAttribute('aria-pressed', String(on));
+  if (on) {
+    // 进入清屏：清掉按住的移动键 / 排队跳跃 / 摇杆，避免角色在清屏态继续走或跳
+    keys.clear(); jumpQueued = false;
+    joy.id = null; joy.nx = 0; joy.ny = 0; joy.mag = 0; joyKnob.style.transform = ''; joyEl.classList.remove('active');
+    audio.click();
+  }
+  return hudHidden;
+}
+function toggleHudHidden() { return setHudHidden(!hudHidden); }
+btnHideHud.addEventListener('click', () => { audio.unlock(); toggleHudHidden(); });
+hudRestoreBtn.addEventListener('click', (e) => { e.preventDefault(); setHudHidden(false); });
 
 const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
 // #timeofday is a static pool of 3 spans: only the .on class flips, never textContent (translation survives)
@@ -1642,6 +1672,9 @@ window.__park = {
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,
+  get hideHud() { return hudHidden; },
+  setHideHud(on) { return setHudHidden(on); },
+  toggleHideHud: toggleHudHidden,
   get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
   enterFullscreen() { return attemptFullscreen(true); },
   exitFullscreen() { exitFullscreenSafe(); },
