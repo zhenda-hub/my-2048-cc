@@ -72,7 +72,7 @@ const RAW_NODES = [
   // mechanical attractions (spokes from the ring road to their entrance / interactable anchors)
   ['ferris_e', -41, 6], ['ferris_se', -45, 20.5], ['ferris_queue', -62, 23], ['ferris_pt', -62, 19.4],
   ['coaster_pt', -104, -28.4], ['drop_pt', -108, 56.6], ['pend_pt', -78, 58.2], ['carousel_pt', -48, 58.4],
-  ['bumper_pt', -104, -2],
+  ['bumper_pt', -102, 0],
 ];
 
 const RAW_EDGES = [
@@ -183,7 +183,7 @@ const NAV_OVERRIDES = {
   stage: { x: 73, z: -56.5, arrive: 5.0 },
   lighthouse: { x: 92, z: -86.8, arrive: 5.0 },
   pendulum: { x: -78, z: 58.2, arrive: 5.0 },
-  bumper: { x: -104, z: -2, arrive: 5.0 },
+  bumper: { x: -102, z: 9.6, arrive: 5.0 },
 };
 
 // Resolve a facility to its navigation endpoint + arrival radius.

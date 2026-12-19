@@ -911,7 +911,7 @@ export function buildPark(ctx) {
     B.boxB('paving', 4.6, 0.05, 6.4, -108, 0, 58.0);              // -> ring south leg
     B.boxB('plaza', 30, 0.045, 13.4, -78, 0, 52.4);               // pendulum pad
     disc('paving', 12.2, -48, 47, 0.04);                          // carousel pad
-    B.boxB('plaza', 20, 0.05, 14, -104, 0, -2);                   // bumper cars pad
+    B.boxB('plaza', 27.6, 0.05, 18.6, -102, 0, 0.2);              // bumper cars pad (25.2 × 16.4 m rink)
     B.boxB('paving', 5.2, 0.05, 11.4, -104, 0, -14.4);            // -> ring north leg
     B.boxB('plaza', 12.5, 0.05, 13.4, -104, 0, -25.7);            // coaster queue forecourt
     // lawn trees & seating inside the mechanical zone
@@ -981,7 +981,7 @@ export function drawParkMap(c, size, opts = {}) {
   // other rides
   // landmark dots only — no text labels on the map (the HUD sidebar carries the names)
   const dot = (wx, wz, r, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); };
-  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-104, -2, 9, '#2f6f8a');
+  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-102, 0, 11.5, '#2f6f8a');
   dot(92, -92, 6.5, '#c0392b'); dot(2, -45, 8.5, '#2f9ac4'); dot(73, -62, 5, '#7a2f4f'); dot(19, -98, 5, '#e88fb0');
   dot(2, -105, 5.5, '#1f8a86');
   // stalls

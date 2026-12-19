@@ -121,6 +121,7 @@ const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
 });
 
 const audio = createAudio();
+ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
 const dog = createDog(scene, col, player);
@@ -569,7 +570,7 @@ function tryInteract() {
       else if (it.id === 'ferry') toast('ferry', 2600);
       else if (it.id === 'carousel') toast('carousel', 2600);
       else if (it.id === 'pendulum') toast('pendulum', 2600);
-      else if (it.id === 'bumper') toast('bumper', 2600);
+      else if (it.id === 'bumper') toast(isTouch ? 'bumper-touch' : 'bumper', 3200);
     }
   }
 }
@@ -1297,7 +1298,7 @@ function frame() {
   }
   if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
   if (game.mode === 'riding' && game.activeRide) {
-    game.activeRide.update(dt, elapsed);
+    game.activeRide.update(dt, elapsed, inp);   // bumper reads the driving input from here
     if (game.activeRide.done) exitRide();
   }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
@@ -1335,13 +1336,17 @@ function frame() {
   } else if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
       const r = game.activeRide;
-      if (r.id === 'carousel') promptKey = 'carousel-touch'; else { promptKey = 'ride-touch'; promptName = r.name; }
+      if (r.id === 'carousel') promptKey = 'carousel-touch';
+      else if (r.id === 'bumper') promptKey = 'bumper-touch';
+      else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
       promptKey = interactPromptKey(game.nearest);
     } else if (game.mode === 'cruise') promptKey = 'cruise-touch';
   } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide;
-    if (r.id === 'carousel') promptKey = 'carousel-desk'; else { promptKey = 'ride-desk'; promptName = r.name; }
+    if (r.id === 'carousel') promptKey = 'carousel-desk';
+    else if (r.id === 'bumper') promptKey = 'bumper-desk';
+    else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
     promptKey = interactPromptKey(game.nearest);
   } else if (game.mode === 'cruise') promptKey = 'cruise-desk';
@@ -1370,7 +1375,9 @@ function frame() {
       _desiredPos.set(_desiredLook.x + Math.sin(az) * Math.cos(el) * r, _desiredLook.y + Math.sin(el) * r, _desiredLook.z + Math.cos(az) * Math.cos(el) * r);
       if (_desiredPos.y < 1.0) _desiredPos.y = 1.0;
     }
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 14 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 5 : 4.5;
+    // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
+    // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -1402,8 +1409,9 @@ function frame() {
   const a = 1 - Math.exp(-smooth * dt);
   cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
-  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58;
-  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive;
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
 
   // --- HUD (throttled to ~10 Hz) ---
   hudT += dt;
