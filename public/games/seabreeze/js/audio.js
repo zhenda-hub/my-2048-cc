@@ -146,6 +146,45 @@ export function createAudio() {
       f.type = 'lowpass'; f.frequency.value = strong ? 460 : 340; f.Q.value = 0.6; env(g, t, 0.012, strong ? 0.13 : 0.055, 0.2);
       n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.26);
     },
+    // --- pet dog one-shots (all on the sfx bus, short + rounded so they never get shrill) ---
+    // a soft two-syllable "woof": triangle through a lowpass, 400→250 Hz, gentle peak
+    dogBark() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (let i = 0; i < 2; i++) {
+        const tt = t + i * 0.17, o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+        o.type = 'triangle'; o.frequency.setValueAtTime(i ? 390 : 430, tt); o.frequency.exponentialRampToValueAtTime(i ? 235 : 255, tt + 0.085);
+        f.type = 'lowpass'; f.frequency.value = 1100; f.Q.value = 0.6;
+        env(g, tt, 0.008, i ? 0.11 : 0.14, 0.1);
+        o.connect(f); f.connect(g); g.connect(sfx); o.start(tt); o.stop(tt + 0.22);
+        const n = noiseSrc(false), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
+        nf.type = 'bandpass'; nf.frequency.value = 700; nf.Q.value = 0.8; env(ng, tt, 0.006, 0.035, 0.06);
+        n.connect(nf); nf.connect(ng); ng.connect(sfx); n.start(tt); n.stop(tt + 0.12);
+      }
+    },
+    // happy chirp + tail-wag swish when petted / when the dog brings the disc back
+    dogHappy() {
+      if (!ok()) return; const t = ctx.currentTime;
+      [660, 825, 990].forEach((f, i) => tone('sine', f, f * 1.04, t + i * 0.06, 0.11, 0.085, sfx, 0.012));
+      const n = noiseSrc(false), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
+      nf.type = 'bandpass'; nf.frequency.setValueAtTime(1500, t); nf.frequency.exponentialRampToValueAtTime(2600, t + 0.16); nf.Q.value = 1.2;
+      env(ng, t + 0.04, 0.03, 0.035, 0.16);
+      n.connect(nf); nf.connect(ng); ng.connect(sfx); n.start(t); n.stop(t + 0.3);
+    },
+    // frisbee leaving the hand: a quick airy whoosh (bandpass sweep, no harsh highs)
+    frisbeeThrow() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(520, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.22);
+      env(g, t, 0.03, 0.09, 0.22);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.34);
+      tone('sine', 300, 460, t, 0.14, 0.05, sfx, 0.02);
+    },
+    // the disc snapped up in the dog's mouth: a soft pop
+    frisbeeCatch() {
+      if (!ok()) return; const t = ctx.currentTime;
+      tone('sine', 520, 250, t, 0.07, 0.14, sfx, 0.004);
+      tone('triangle', 980, 780, t, 0.05, 0.05, sfx, 0.004);
+    },
     // engine loop state (debug / verification)
     get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, cutoff: state.jetskiFilter ? +state.jetskiFilter.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
     // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}

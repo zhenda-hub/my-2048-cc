@@ -88,6 +88,8 @@ export function createPlayer(scene, col) {
     radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
     sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
+    gesture: null,                              // one-shot gesture: { kind: 'pet' | 'pickup' | 'throw', t, dur }
+    faceT: 0, faceDur: 0, faceTurn: 0.2, faceFrom: 0, faceTarget: 0,   // smooth turn-to-point (see faceToward)
     walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
   };
   root.rotation.order = 'YXZ';   // heading (Y) first, then the lie-down recline about the local X axis
@@ -121,6 +123,19 @@ export function createPlayer(scene, col) {
   // everything else (walk / run / jump / sit / balloons) is untouched.
   P.setRidePose = (kind) => { P.ridePose = kind || null; if (!kind) P.driveBlend = 0; };
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
+  // One-shot gestures layered on top of the normal pose (walk / idle / sit): 'pet' crouches and pats the dog,
+  // 'pickup' bends down to grab the disc off the ground, 'throw' winds up and whips the right arm forward to fling
+  // the frisbee. The pose blends in and out by itself.
+  P.playGesture = (kind, dur = 0.8) => { P.gesture = { kind, t: 0, dur }; };
+  // Smoothly turn the character to face a world point (petting the dog / picking up the disc): the turn itself takes
+  // `turn` seconds, then the body keeps facing that heading for `hold` seconds (1.05 s ≈ the pet gesture length).
+  P.faceToward = (x, z, hold = 1.05, turn = 0.2) => {
+    const dx = x - P.pos.x, dz = z - P.pos.z;
+    if (Math.hypot(dx, dz) < 1e-3) return false;
+    P.faceFrom = P.heading; P.faceTarget = Math.atan2(dx, dz);
+    P.faceTurn = Math.min(turn, hold); P.faceDur = hold; P.faceT = hold;
+    return true;
+  };
 
   const _cand = { x: 0, z: 0 };
   function moveStep(h) {
@@ -188,6 +203,12 @@ export function createPlayer(scene, col) {
     }
     P.speed = Math.hypot(P.vel.x, P.vel.z);
     if (P.speed > 0.35) P.heading = lerpAngle(P.heading, Math.atan2(P.vel.x, P.vel.z), Math.min(1, dt * 11));
+    // tweened turn-to-point (petting the dog / picking up the disc) overrides the movement heading while active
+    if (P.faceT > 0) {
+      P.faceT = Math.max(0, P.faceT - dt);
+      const p = Math.min(1, (P.faceDur - P.faceT) / Math.max(0.05, P.faceTurn));
+      P.heading = lerpAngle(P.faceFrom, P.faceTarget, p * p * (3 - 2 * p));
+    }
     root.position.copy(P.pos); root.rotation.set(0, P.heading, 0);
     animate(dt, t);
   };
@@ -297,6 +318,57 @@ export function createPlayer(scene, col) {
       foreRx += (-0.42 - foreRx) * db;
       bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
     }
+    // --- one-shot gestures (pet the dog / throw the frisbee) ---
+    const g = P.gesture;
+    if (g) {
+      g.t += dt;
+      const p = Math.min(1, g.t / g.dur);
+      if (p >= 1) P.gesture = null;
+      if (g.kind === 'pet') {
+        // crouch down and reach the right hand forward to pat the dog's head, small patting bob
+        const w = Math.sin(Math.PI * p);
+        const m = (a, b) => a + (b - a) * w;
+        legLx = m(legLx, -0.98); legRx = m(legRx, -0.84);
+        kneeLx = m(kneeLx, 1.18); kneeRx = m(kneeRx, 1.04);
+        legLz = m(legLz, 0.1); legRz = m(legRz, -0.1);
+        footLx = m(footLx, 0.06); footRx = m(footRx, 0.06);
+        bodyY = m(bodyY, -0.3);
+        bodyRx = m(bodyRx, 0.52);
+        torsoY = m(torsoY, -0.12);
+        armRx = m(armRx, -0.95 + Math.sin(g.t * 15) * 0.12);
+        armRz = m(armRz, 0.24);
+        foreRx = m(foreRx, -0.42);
+        armLx = m(armLx, 0.18); armLz = m(armLz, 0.2); foreLx = m(foreLx, -0.3);
+        headX = m(headX, 0.34);
+      } else if (g.kind === 'pickup') {
+        // bend down and reach the right hand to the ground to pick the disc up
+        const w = Math.sin(Math.PI * p);
+        const m = (a, b) => a + (b - a) * w;
+        legLx = m(legLx, -0.9); legRx = m(legRx, -0.78);
+        kneeLx = m(kneeLx, 1.08); kneeRx = m(kneeRx, 0.96);
+        legLz = m(legLz, 0.1); legRz = m(legRz, -0.1);
+        footLx = m(footLx, 0.06); footRx = m(footRx, 0.06);
+        bodyY = m(bodyY, -0.24);
+        bodyRx = m(bodyRx, 0.8);
+        torsoY = m(torsoY, -0.1);
+        armRx = m(armRx, -1.12); armRz = m(armRz, 0.18); foreRx = m(foreRx, -0.12);
+        armLx = m(armLx, 0.3); foreLx = m(foreLx, -0.25);
+        headX = m(headX, 0.45);
+      } else if (g.kind === 'throw') {
+        // wind-up (right arm back + torso twist) → forward whip → settle back to the resting pose
+        let arm, twist;
+        if (p < 0.32) { const w = p / 0.32; arm = 0.95 * w; twist = 0.26 * w; }
+        else if (p < 0.58) { const w = (p - 0.32) / 0.26; const e = w * w * (3 - 2 * w); arm = 0.95 + (-1.75 - 0.95) * e; twist = 0.26 + (-0.34 - 0.26) * e; }
+        else { const w = (p - 0.58) / 0.42; const e = w * w * (3 - 2 * w); arm = -1.75 * (1 - e); twist = -0.34 * (1 - e); }
+        const env = p < 0.92 ? 1 : Math.max(0, (1 - p) / 0.08);
+        armRx = armRx * (1 - env) + arm * env;
+        armRz = armRz * (1 - env) + (-0.1) * env;
+        foreRx = foreRx * (1 - env) + (-0.18) * env;
+        torsoY += twist * env;
+        bodyRx += 0.12 * env;
+        bodyRz += -0.08 * env * (p < 0.6 ? 1 : -0.6);
+      }
+    }
     LL.leg.rotation.x = legLx; LR.leg.rotation.x = legRx;
     LL.knee.rotation.x = kneeLx; LR.knee.rotation.x = kneeRx;
     LL.leg.rotation.z = legLz; LR.leg.rotation.z = legRz;
@@ -329,6 +401,8 @@ export function createPlayer(scene, col) {
     torsoY: torso.rotation.y, torsoRx: torso.rotation.x, headX: head.rotation.x, rootPitch: root.rotation.x,
     runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend,
     restBlend: P.restBlend, lieBlend: P.lieBlend, driveBlend: P.driveBlend, ridePose: P.ridePose, speed: P.speed,
+    gesture: P.gesture ? P.gesture.kind : null, gestureP: P.gesture ? +(P.gesture.t / P.gesture.dur).toFixed(3) : 0,
+    faceT: +P.faceT.toFixed(3),
   });
   // world-space bounding box of the body rig (balloons excluded) — debug / verification of the lying pose
   P.bbox = () => {

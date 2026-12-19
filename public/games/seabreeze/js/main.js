@@ -138,6 +138,12 @@ for (const j of rides.jetskiFleet || []) {
 }
 function returnJetskisHome() { for (const j of rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
 const dog = createDog(scene, col, player);
+// pet-dog one-shots (all on the sfx bus): frisbee whoosh / happy bark at release, pop + chirp on catch, bark when it comes back
+dog.onEvent = (ev) => {
+  if (ev === 'throw') { audio.frisbeeThrow(); audio.dogBark(); }
+  else if (ev === 'catch') { audio.frisbeeCatch(); audio.dogHappy(); }
+  else if (ev === 'back') { audio.dogBark(); toast('dog-back', 2600); }
+};
 
 // ---------------------------------------------------------------- game state
 const game = {
@@ -521,6 +527,8 @@ const _v = new THREE.Vector3();
 // Jet skis: you can interact either at the dynamic beach anchor (it.x/z, which follows the boat's nearest dry sand)
 // OR whenever you are standing right next to the boat itself (measured to the hull), whichever is closer.
 const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
+// the pet dog is a dynamic interaction target (no fixed spot): offered when no facility / bench is in range
+const DOG_IT = { id: 'dog', kind: 'dog', r: 2.8, x: 0, y: 0, z: 0 };
 function findNearestInteractable() {
   let best = null, bd = 1e9;
   for (const it of ctx.interactables) {
@@ -538,6 +546,8 @@ function findNearestInteractable() {
     }
     if (ok && d < bd) { bd = d; best = it; }
   }
+  // facilities / benches win over the dog when both are in reach; otherwise offer the dog if it is close enough
+  if (!best && game.mode === 'walk' && !player.resting && dog.promptKey()) best = DOG_IT;
   return best;
 }
 function boardRide(ride) {
@@ -608,9 +618,37 @@ function addDrinkToTable(type) {
 // Interactable ids are 'benchN' / 'loungeN'; the prompt pool only carries one template each ('bench' / 'lounge').
 function interactPromptKey(it) {
   if (!it) return '';
+  if (it.id === 'dog') return dog.promptKey();   // 'dog' (pat) / 'dog-pickup' (take the disc off the ground) / 'dog-throw' (throw it)
   if (it.id.startsWith('bench')) return 'bench';
   if (it.id.startsWith('lounge')) return 'lounge';
   return it.id;
+}
+// the pet dog: three separate interactions, each with its own prompt template —
+//   'dog'        pat: the player turns to face the dog, crouches and pats its head (dog sits, squints, wags, hops)
+//   'dog-pickup' pick the resting disc off the ground → carried in the player's right hand
+//   'dog-throw'  throw the held disc in the direction the player is facing (5–8 m onto walkable land)
+function dogInteract() {
+  if (game.mode !== 'walk' || player.resting) return;
+  const key = dog.promptKey();
+  if (key === 'dog-pickup') {
+    if (!dog.pickup()) return;
+    // the facing direction is left untouched so the following throw goes the way the player was headed
+    player.playGesture('pickup', 0.85);
+    audio.click();
+    toast('dog-pickup', 2200);
+  } else if (key === 'dog-throw') {
+    const res = dog.throwFrisbee();
+    if (res === null) { toast('dog-no-room', 2400); return; }
+    if (!res) return;
+    player.playGesture('throw', 0.6);
+    toast('dog-fetch', 2000);
+  } else if (key === 'dog') {
+    if (!dog.pet()) return;
+    player.faceToward(dog.pos.x, dog.pos.z, 1.05, 0.2);   // smooth turn (0.2 s) so the pat faces the dog
+    audio.dogHappy(); audio.dogBark();
+    player.playGesture('pet', 1.05);
+    toast('dog-pet', 2400);
+  }
 }
 function startRest(it) {
   const kind = it.kind === 'lie' ? 'lie' : 'sit';
@@ -647,6 +685,9 @@ function tryInteract() {
   const it = game.nearest;
   if (!it) { return; }
   switch (it.id) {
+    case 'dog':
+      dogInteract();
+      break;
     case 'balloon':
       if (player.hasBalloons) { toast('balloon-have'); break; }
       player.setBalloons(true); audio.balloon();
