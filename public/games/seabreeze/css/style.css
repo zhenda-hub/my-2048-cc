@@ -36,10 +36,10 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 #hud button, #help button { pointer-events: auto; }
 
 /* 静态节点池的通用显隐：隐藏项留在渲染树（绝对定位 + opacity 0），翻译器才看得到；激活项回到文档流 */
-.zone-i, .time-i, .pr-i, .kind-i, .mute-i {
+.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i {
   position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
 }
-.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on {
+.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on, .fs-i.on {
   position: static; opacity: 1; visibility: visible;
 }
 
@@ -79,6 +79,12 @@ kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: cente
 .mute-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
 #btn-mute:not(.off) .mute-i[data-m="off"], #btn-mute.off .mute-i[data-m="on"] { position: static; opacity: 1; visibility: visible; }
 #btn-mute .mute-i { white-space: nowrap; }
+/* fullscreen button: same static-label trick as mute — JS only toggles .on on the two labels + .on on the button */
+.fs-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
+.fs-lbl .fs-i { white-space: nowrap; }
+#btn-fullscreen.on { color: var(--mustard); border-color: var(--mustard); }
+#btn-fullscreen:not(.on) .fs-i[data-f="off"], #btn-fullscreen.on .fs-i[data-f="on"] { position: static; opacity: 1; visibility: visible; }
+html.fullscreen, html.fullscreen body { height: 100%; }
 
 /* ---------- facility info: 首次进入范围的小胶囊 + 展开的介绍卡 ---------- */
 #fac-tip { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 40), 82vw); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }

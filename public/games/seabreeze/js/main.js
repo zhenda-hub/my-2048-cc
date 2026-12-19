@@ -234,7 +234,17 @@ window.addEventListener('pointercancel', (e) => {
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+// single viewport-size sync for resize / orientationchange / fullscreenchange (camera aspect + renderer + map zoom)
+function syncViewportSize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
+  applyMapZoom();
+}
+window.addEventListener('resize', syncViewportSize);
+window.addEventListener('orientationchange', syncViewportSize);
+try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', syncViewportSize); } catch (_) { /* ignore */ }
 
 // touch controls: virtual joystick (bottom-left), action buttons (bottom-right), tappable prompt
 const joyEl = $('joy'), joyKnob = $('joy-knob');
@@ -304,6 +314,88 @@ function toggleHelp() { if (isHelpOpen()) closeHelp(); else openHelp(); }
 helpBtn.setAttribute('aria-expanded', 'false');
 helpBtn.addEventListener('click', () => toggleHelp());
 helpCloseBtn.addEventListener('click', () => closeHelp());
+
+// ---------------------------------------------------------------- fullscreen (mobile app-like)
+// Fullscreen API with webkit fallback; the browser hides the status bar / URL bar, HUD re-flows via syncViewportSize().
+// iPhone Safari has no element fullscreen → the button shows a graceful hint (toast) instead of throwing.
+const fsBtn = $('btn-fullscreen');
+const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
+let fsAutoTried = false;   // touch: auto-request fullscreen at most once inside a user gesture
+let fsWasOn = false;       // last synced fullscreen state (lock/unlock only on transitions)
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function isFullscreen() { return !!fsElement(); }
+function syncFullscreenUi() {
+  const on = isFullscreen();
+  const changed = on !== fsWasOn;
+  fsWasOn = on;
+  document.documentElement.classList.toggle('fullscreen', on);
+  document.body.classList.toggle('fullscreen', on);
+  fsBtn.classList.toggle('on', on);
+  fsBtn.setAttribute('aria-pressed', String(on));
+  const label = on ? '退出全屏' : '进入全屏';
+  if (fsBtn.getAttribute('aria-label') !== label) fsBtn.setAttribute('aria-label', label);
+  const tip = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
+  if (fsBtn.title !== tip) fsBtn.title = tip;
+  if (changed && on) {
+    // best effort: lock landscape in fullscreen on touch devices (rejects on desktop / unsupported browsers)
+    if (isTouch) {
+      try {
+        const o = screen.orientation;
+        const p = o && o.lock && o.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) { /* ignore */ }
+    }
+  } else if (changed && !on) {
+    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) { /* ignore */ }
+  }
+  syncViewportSize();
+}
+// `quiet` = auto-request from a gesture: a rejection is swallowed (no toast, never blocks the game)
+function attemptFullscreen(quiet) {
+  if (isFullscreen()) return true;
+  const el = document.documentElement;
+  try {
+    let p = null;
+    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
+    else { if (!quiet) toast('fs-unsupported', 5200); return false; }
+    if (p && typeof p.then === 'function') p.then(syncFullscreenUi, () => { if (!quiet && !isFullscreen()) toast('fs-unsupported', 5200); });
+    return true;
+  } catch (_) {
+    if (!quiet) toast('fs-unsupported', 5200);
+    return false;
+  }
+}
+function exitFullscreenSafe() {
+  if (!isFullscreen()) return;
+  try {
+    const fn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (fn) {
+      const p = fn.call(document);
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (_) { /* ignore */ }
+}
+function toggleFullscreen() {
+  audio.unlock();
+  if (isFullscreen()) exitFullscreenSafe();
+  else attemptFullscreen(false);
+}
+fsBtn.addEventListener('click', () => toggleFullscreen());
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
+// touch onboarding: closing the how-to-play card (「开始游玩」, a real click gesture) auto-enters fullscreen once
+helpCloseBtn.addEventListener('click', () => {
+  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen()) return;
+  fsAutoTried = true;
+  attemptFullscreen(true);
+});
+// first tap anywhere else after onboarding also tries once (skips buttons/links — they handle their own gesture)
+window.addEventListener('click', (e) => {
+  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen() || isHelpOpen()) return;
+  if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+  fsAutoTried = true;
+  attemptFullscreen(true);
+}, true);
 
 const btnMute = $('btn-mute');
 // mute button: two static labels, only the button class flips (no textContent rebuild → translation survives)
@@ -613,10 +705,6 @@ function setMapZoom(z) {
 }
 mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
 mapZoomOut.addEventListener('click', () => setMapZoom(MAP_ZOOM_MIN));
-window.addEventListener('resize', () => {
-  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
-  applyMapZoom();
-});
 mini.addEventListener('wheel', (e) => {
   e.preventDefault(); e.stopPropagation();
   setMapZoom(e.deltaY < 0 ? mapZoomMax() : MAP_ZOOM_MIN);
@@ -1265,6 +1353,7 @@ setTimeout(() => {
 toast('welcome', 5200);
 refreshNavUi();
 drawMinimap(0);
+syncFullscreenUi();
 frame();
 
 // ---------------------------------------------------------------- debug / self-test API
@@ -1313,6 +1402,10 @@ window.__park = {
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,
+  get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
+  enterFullscreen() { return attemptFullscreen(true); },
+  exitFullscreen() { exitFullscreenSafe(); },
+  toggleFullscreen,
   get mapZoom() { return mapZoom; },
   get mapZoomMax() { return mapZoomMax(); },
   get mapOpen() { return isMapZoomed(); },
