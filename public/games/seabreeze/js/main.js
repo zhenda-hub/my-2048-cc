@@ -271,6 +271,8 @@ function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(fals
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
+// Rides whose "get off" prompt names the vehicle instead of just the ride.
+const RIDE_GET_OFF = { carousel: '下木马', pendulum: '下摆锤', bumper: '下碰碰车' };
 function findNearestInteractable() {
   let best = null, bd = 1e9;
   for (const it of ctx.interactables) {
@@ -334,6 +336,8 @@ function tryInteract() {
       else if (it.id === 'drop') toast('跳楼机启动：升至 33m 后自由落体', 2600);
       else if (it.id === 'ferry') toast('海风号启航 · 环灯塔航线', 2600);
       else if (it.id === 'carousel') toast('旋转木马开始转动 · 按 E 可随时下来', 2600);
+      else if (it.id === 'pendulum') toast('大摆锤启动 · 摆幅加大，按 E 可随时下来', 2600);
+      else if (it.id === 'bumper') toast('碰碰车出发 · 场内自动巡游碰撞，按 E 可随时下车', 2600);
     }
   }
 }
@@ -804,7 +808,8 @@ function frame() {
     if (game.activeRide.done) exitRide();
   }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
-  for (const r of rides.list) r.update(dt, elapsed, night);
+  // the active ride was already stepped above — don't double-step it here
+  for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
   if (game.mode === 'walk') {
@@ -831,14 +836,14 @@ function frame() {
   let prompt = '';
   if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
-      const r = game.activeRide;
-      prompt = r.id === 'carousel' ? '下木马 · 点「互动」' : `「${r.name}」 · 点「互动」下车`;
+      const r = game.activeRide, off = RIDE_GET_OFF[r.id];
+      prompt = off ? `${off} · 点「互动」` : `「${r.name}」 · 点「互动」下车`;
     } else if (game.mode === 'walk' && game.nearest) {
       prompt = game.nearest.prompt;
     } else if (game.mode === 'cruise') prompt = '点「互动」退出巡航';
   } else if (game.mode === 'riding' && game.activeRide) {
-    const r = game.activeRide;
-    if (r.id === 'carousel') prompt = `[E] 下木马 · 拖动鼠标环视`;
+    const r = game.activeRide, off = RIDE_GET_OFF[r.id];
+    if (off) prompt = `[E] ${off} · 拖动鼠标环视`;
     else prompt = `乘坐中 · 「${r.name}」 · [E] 下车 · 拖动鼠标环视`;
   } else if (game.mode === 'walk' && game.nearest) {
     prompt = `[E] ${game.nearest.prompt}`;
@@ -860,7 +865,7 @@ function frame() {
       _desiredPos.set(_desiredLook.x + Math.sin(az) * Math.cos(el) * r, _desiredLook.y + Math.sin(el) * r, _desiredLook.z + Math.cos(az) * Math.cos(el) * r);
       if (_desiredPos.y < 1.0) _desiredPos.y = 1.0;
     }
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 12 : 4.5;
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 14 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 5 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
