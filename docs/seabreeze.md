@@ -14,7 +14,9 @@
 | `js/sea.js` | L1 海面元素：浮标 / 帆船 / 小渔船 / 巡航快艇 / 远岛 / 海鸥 / 岸边泡沫圈 / 码头救生圈与护舷；`waveY()` 与海面着色器同公式；`__park.sea` 调试字段 |
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
-| `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night)` 驱动，`__park.fountain` 暴露） |
+| `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night, show.visual)` 驱动，`__park.fountain` 暴露；灯光秀期间 `uShow/uTint` 染色提亮，level 0 精确还原） |
+| `js/show.js` | 夜间灯光秀（`createLightShow({scene, fx, rides, onChange})`）：72 s / 120 BPM 循环，摩天轮轮缘灯（挂在 `rides.ferris.wheel` 上的 1 个 additive Points）、主街串灯追逐（`fx.bulbs` 上 1 个 Points）、海滨舞台 4 束追光 + 2 盏 SpotLight + 灯带 Points、灯塔光束加速/变色；`__park.show` 暴露 |
+| `js/parade.js` | 巡游队伍（`createParade({scene, onStart, onStop})`）：10 个行走角色（7 个 InstancedMesh 身体部件 + 旗/气球/鼓/帽子/球/指挥棒道具）+ 1 辆合并顶点色花车（+旋转星徽与灯点），闭合 Catmull-Rom 路线 357 m；`__park.parade` 暴露 |
 
 ## 操作
 
@@ -40,6 +42,7 @@
 | `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、巡航时退出；骑摩托艇时再按 `E` 下艇回沙滩 |
 | 骑摩托艇时 `W` `S` `A` `D` | `W` 油门（最高约 14 m/s）、`S` 刹车 / 倒车（约 −4.2 m/s）、`A` `D` 转向（带侧倾与少量侧滑惯性），松手滑行减速；鼠标拖动环视 |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
+| `V` / `P` | 夜间灯光秀 开 / 关 / 重看 / 巡游 立即开始 / 停止（见「夜晚灯光秀 + 巡游」） |
 | `H` / 右上 `? 说明` / `Esc` | 打开 / 关闭操作说明弹窗（`#help`，`aria-expanded` 同步在 `#btn-help` 上）；`H` 或 `Esc` 都能关，焦点在「开始游玩」按钮上时 `Enter` 也可关 |
 
 **操作说明是模态的**：`#help.show` 期间 `W A S D` / 方向键 / `Shift` / `Space` / `E` / `R` / `F` / `L` / `N` / `C` / `M` 全部不生效（打开瞬间清空 `keys`、待执行跳跃并释放指针锁），只有 `H` / `Esc` / `Tab` 与聚焦按钮的原生 `Enter`·`Space` 可用；关闭后恢复。
@@ -59,7 +62,7 @@
 - 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
 - 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
 - 小地图：角落小地图**右侧边缘紧贴着一枚竖排 `+ / −` 胶囊**（两枚 44px 按钮，距地图面板外框 0.3`--s`，像地图自带的缩放控件）；点 `+ / −` 或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏列表的大地图）。触屏 1× **不显示「目的地」按钮**（`#mm-list-btn` 收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，仍留在 DOM 里供浏览器翻译；键盘 L 在触屏 1× 直接 no-op，`toggleDestList(true)` 也拒绝打开，#mm-list 弹窗只属于桌面）：目的地入口改为**轻点地图标记直接导航**，或点 `+ / 捏合 / F` 放大到大地图后用侧边栏列表。导航条 `#nav-hud`（宽 20`--s`）在触屏 1× 排在缩放胶囊右边、与小地图垂直居中；屏幕宽 ≤560px（窄竖屏）时改排到小地图下方。桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`）。
-- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏，第二行是 `✦ 灯光秀`（`#btn-show`，V）与 `♪ 巡游`（`#btn-parade`，P）；两行都按 `.btns` 同一套样式与高度（触屏 44px）。触屏下隐藏 `kbd` 键位与 fps。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
 - `body.touch` 由 `main.js` 判定：`(pointer: coarse)` 或 `(hover: none) && maxTouchPoints > 0`。
 - 开局引导：加载遮罩移除后自动弹出 `#help` 操作说明（触屏显示「触屏操作」段，桌面显示键位表），点「开始游玩」或按 `Esc` / `H` 关闭；之后点右上「? 说明」或按 `H` 可再打开。
@@ -688,6 +691,67 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 岸线与边界：从 (0,−135) 朝北岸开停在 `z=−124.67`（北岸 −121.47 + 3.2），`edges=1, edge='shore'`、toast「前面水太浅了，往回开吧」、`bumps` 不变；南岸停在 `z=143.61`（南岸 ≈140.4 + 3.2）同理；北边界 `z=−188` 时 `edge='border'`、toast「已到海域边界，往回开吧」；东 x=208 同理。撞浮标/帆船/栈桥 →「撞到「浮标」/「帆船」/「栈桥」了，慢一点」。
   - 北岸下艇：落点 `(1.6, 0.09, −120.43)` 区域「北岸沙滩」；南岸下艇：`(0.2, 0.09, 139.04)` 区域「南岸沙滩」；`R` 回入口后艇回 `(110.71,44)`、锚点回 `(106,44)`。
   - 回归：摆渡船/摩天轮/巡航/地图 F/夜间/小狗/导航全正常；`npm run check:games`（19 文件 / 20 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
+
+## 夜晚灯光秀 + 巡游（`js/show.js` + `js/parade.js`）
+
+### 1. 夜间灯光秀
+
+- **自动触发**：把时段切到「夜晚」（`N` / 右上「☼ 时段」/ `__park.setTime(1)` / `setNight(1)`）后，`show.js` 在夜晚累计 **2.0 s**（`SHOW.autoDelay`）自动开演；每次进入夜晚只自动开一次（`autoArmed`）。切回黄昏 / 正午（`timeIdx !== 1`）立刻把 `want` 置 false，强度 `level` 以 `dt × 2.0` 指数淡出，低于 **0.012 直接吸到 0**（`!want && level < 0.012 → level = 0`），材质 / 灯 / 着色器 uniform 全部回到基线值。
+- **手动入口**：右上第二行按钮 `#btn-show`（静态文案池 `.show-i[data-s="off|on"]`：`✦ 灯光秀` ↔ `✧ 灯光秀中`，只切 `.on` 与 `aria-pressed`，翻译不丢）或快捷键 **`V`**（此前未占用）：
+  - 白天按 `V` / 点按钮：先 `setTime(1)` 切到夜晚，再立刻 `show.start(true)`（`t = 0` 从头开始）；
+  - 演出中再按 / 再点：`show.stop(true)` → `manualHold = true`，**停留在夜晚也不会自动重开**（toast `show-stop`「灯光秀已停止 · 按 V 或点「灯光秀」可重新开始」）；再按一次重新开演（重看）；
+  - 切到白天 / 正午再切回夜晚：`manualHold / delayAcc / autoArmed` 在非夜晚分支重置，回夜晚 2 s 后自动重新开演。
+- **节拍与循环**：`SHOW.period = 72 s`、`bpm = 120`（`beat = 0.5 s`）；`beat` 脉冲 = `(1 - phase)^2.2`（每 4 拍重音 ×1，其余 ×0.78）；最后 10 s 为「终章」：舞台后两束灯附加四拍频闪（`sin(t·2π·4) > 0.72`）。色相 `hue = t × 0.045` 缓慢漂移，`tint = HSL(hue)`、`tint2 = HSL(hue + 0.34)`。
+- **联动对象**（全部用 `level`（0..1）与 `beat`（0..1）驱动，`level = 0` 时精确还原）：
+  1. **喷泉**（`fountain.update(dt, elapsed, night, show.visual)`）：水材质新增 uniform `uShow`（0..1）与 `uTint`（`uShow=0` 完全不染色），主水柱不透明度 +0.14·level·beat；`glow`（辉光 Points）颜色向 `tint` 混合、`opacity = night·(0.55 + level·(0.28+0.32·beat))`；两盏点光颜色分别向 `tint / tint2` 混合，强度 `34·night·(1 + level·(0.55+0.75·beat))` / `16·night·(1 + level·(0.45+0.65·beat))`。`level=0` 时颜色还原为 `#a9e8ff`（glow）、`#7fd4ff` / `#ffd0a0`（灯），强度回 `34·night / 16·night`。
+  2. **摩天轮轮缘灯**：1 个 additive `Points`（`show-ferris-rim`，72 个点：外缘 R+0.1 两圈各 24、内环 0.52R 两圈各 12）作为 `rides.ferris.wheel` 的子节点跟随轮盘旋转（`rides.js` 新暴露 `ride.wheel` 与 `ride.rim`）；每帧按角度 + 时间算 HSL 彩虹追逐色，`opacity = level·(0.25 + 0.75·beat)`。
+  3. **海滨舞台**（`(73, -62)`，`ry 0.15`）：4 束 additive 圆锥追光（2 束慢速扫、2 束快速交叉扫 + 终章频闪）、2 盏 `SpotLight`（只在 `intensity > 0.5` 时 `visible`，强度 `level·(110+120·beat)`、距离 30）、1 个 14 点灯带 `Points`（后桁 5 + 前檐 9，颜色追逐，`opacity = level·(0.4+0.6·beat)`）。
+  4. **主街串灯 / 全园灯泡**：在 `fx.bulbs` 全部灯泡位置上叠 1 个 additive `Points`（`show-street-bulbs`，每点按 `x·0.028 + z·0.036 − t·0.42` 的色相做沿街追逐，`opacity = level·(0.45+0.45·beat)`）；原有 `bulb-glow` 与 9 盏 `nightLights` 也按 `1 + 0.3·level·beat` / `1 + 0.12·level·beat` 轻微呼吸（`level = 0` 时系数恒 1）。
+  5. **灯塔光束**（`rides.lighthouseBeam`）：`show.js` 每帧写入 `showLevel / beat / showColor`；`rides.js` 改为按 `dt` 累积旋转（`0.55 + 0.6·showLevel` rad/s），`beamMat.opacity = (0.14 + showLevel·(0.16 + 0.26·beat))·night`，颜色 `base(#fff0c0) → showColor`；`showLevel = 0` 时与旧实现一致（0.55 rad/s、0.14·night、#fff0c0）。
+- **音乐**（`audio.js`，全部走 `music` 总线，不直连 destination）：`main.js` 把 `showLevel / showT / showActive` 放进 `audio.update` 的 `pos`；`music` 总线增益取 `max(原有木马/摩天轮音量, 0.62·showLevel)`。`showT` 每 0.25 s 一步（120 BPM 八分音符）：三角波旋律（`SHOW_MEL` 32 步）+ 低音（`SHOW_BASS`）+ 每 4 s 换一次的双音铺底（`SHOW_CHORD`）+ 每拍软底鼓（sine 118→46 Hz）+ 反拍高通 hi-hat（噪声 gain 0.022·level）；每步增益都乘 `showLevel`，随淡出平滑消失。开演瞬间 `audio.showStart()` 在 `sfx` 总线播一串四音上行提示（C-E-G-C）。
+- **不打断玩法**：灯光秀不碰玩家 / 相机 / 交互状态机，乘坐、开摩托艇、导航、地图、清屏全部照常；清屏（`body.hud-hidden`）下 `V / P` 与其它键一样被拦截（只剩 `U` 恢复）。帮助弹窗打开时同样被模态吞掉；地图打开时 `V / P` 仍可用（和 `N` 同级）。
+- **toast（静态池，翻译兼容）**：`#toast .toast-i[data-k="show-start"]`「夜间灯光秀开始了！喷泉、摩天轮轮缘灯、舞台光束与主街串灯随音乐律动」（3.4 s）、`show-stop`「灯光秀已停止 · 按 V 或点「灯光秀」可重新开始」（2.2 s）。`body.show-on` 与 `#btn-show.on` 同步。
+- **性能**：灯光秀新增 draw call = 1（轮缘 Points）+ 1（串灯 Points）+ 4（舞台光束）+ 1（舞台灯带）= **7**，外加演出期间最多 2 盏 `SpotLight`（`visible=false` 时不计入前向灯循环）；每帧只写 uniform / 颜色数组（72 + ~灯泡数 + 14 个颜色），几何与材质只建一次。无头 Chrome 1440×900 实测 fps **142**（开 / 关一致）。
+
+### 2. 巡游（Parade）
+
+- **队伍**：11 个成员 —— 领队（高礼帽 + 旋转指挥棒）、2 名旗手（珊瑚 / 青绿旗）、气球小贩（3 只飘动气球）、鼓手（胸前鼓 + 交替鼓槌）、小丑（尖帽 + 头顶 3 颗杂耍球）、4 名舞者（挥臂 + 蹦跳）、末尾 1 辆花车（珊瑚车身 + 奶油饰条 + 青绿侧板 + 4 轮 + 条纹顶棚 + 金色前后拱 + 音箱 + 5 颗气球 + 2 名乘员 + 旋转金色星徽 + 12 点 additive 灯）。全部程序化低多边形，配色沿用游乐园色板。
+- **路线**（闭合 `CatmullRomCurve3`，`closed = true`，`centripetal`；`parade.routePoints` 可读）：入口广场掉头（`(0,107)`）→ 主街西侧车道 `x=-1.8`（z 98 → -4）→ 弯向东侧绕开 `(-3.2,-24)` 路灯 → 绕中央花园喷泉环（圆心 `(2,-45)`，半径在 **10.6–12.6 m** 之间摆动：依次避开 60°/120° 的 `r 10.4` 路灯、145° `r 12.4` 的树、8° `r 13.1` 的导览牌、173° `r 12.6` 的牌、`r 14.2` 的 10 个垃圾桶与喷泉 `r 8.55` 碰撞圆）→ 主街东侧车道 `x=+1.8` 返回 → 广场掉头。**路线长度 357.1 m**。
+- **节奏**：`PARADE.lapSeconds = 80` → 速度 `speed = 357.1 / 80 = 4.46 m/s`（按路程推进，帧率无关）；跑完一圈休息 `gapSeconds = 10 s` 后自动再出发（约每 90 s 一趟）；页面加载后 `firstDelay = 8 s` 自动第一趟。**手动**：右上第二行 `#btn-parade`（`.parade-i[data-p="off|on"]`：`♪ 巡游` ↔ `♫ 巡游中`，`.on` + `aria-pressed`）或快捷键 **`P`**：未行进时立刻出发，行进中按 = 停止（若用 `__park.paradeStart()` 则在行进中重开、`s = 0`）。开始 toast `parade-start`「巡游开始啦！队伍正从入口广场沿主街走向喷泉环」（3.4 s）+ `audio.paradeFanfare()`（`sfx` 总线四音 + 长音号角）。
+- **动画**：10 个行走角色复刻 `npc.js` 的 1.9 m 比例骨架（腿 / 臂 / 躯干 / 头 / 帽 7 个 `InstancedMesh`，共 10 实例）；步态相位按路程推进（每 1.85 m 一个完整两步周期，腿摆 ±0.5 rad、弹跳 0.05 m），各角色用局部姿态覆盖：领队高抬腿 + 右臂持棒、旗手右臂上举、气球小贩举手、鼓手双臂交替（`sin(elapsed·9.5)`）、小丑蹦跳 + 摇头、舞者双臂交替挥动；
+- **角色附件挂接（Y 组返工，帽子 / 指挥棒 / 杂耍球）**：
+  - 骨架新增三个挂点：`hatTopN` / `hatClownN` 是 `headN`（头部节点）的子节点，本地 `y = HAT_LIFT = 0.115`（头球半径 0.125 → 帽底压进头顶 1 cm，不留缝不漂浮）；`batonN` 是 `armR`（右臂节点）的子节点，位于手部 `(0.05, -0.56, 0.10)`。每帧 `root.updateMatrixWorld(true)` 后直接 `node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale)` 把帽 / 棒摆到世界位置 → 自动继承行走弹跳、躯干前倾、头部左右摆动与整体缩放（旧版是**手写世界坐标** `gy + 2.08·scale`，比头顶高 0.4–0.5 m 且不跟 bob / 头部旋转）。
+  - **领队指挥棒**：`batonN.rotation.set(0.3 + 0.22·sin(elapsed·3.1), 0, elapsed·6.5)` —— 绕垂直于抬起手臂的 Z 轴匀速自转 6.5 rad/s（约 1.04 圈/秒），叠加 X 轴慢摆 0.22 rad（轻微 8 字晃动）；枢轴就是手（`batonPivotToHand = 0`），随 `armRx = -1.15 + 0.45·sin(2·ph)` 的摆臂一起动，半长 0.42×scale（≈0.45 m），不飞出、不穿手。
+  - **小丑杂耍**：3 球标准 cascade —— 每 `JUG_SLOT = 0.3 s` 抛一次（3.33 次/秒），球 `j` 在抛掷槽 `n ≡ j (mod 3)` 出手；偶数槽右→左、奇数槽左→右；飞行 `JUG_FLIGHT = 0.6 s`（`x/z` 在手之间线性插值 + 轻前拱 0.18·scale，`y` 叠加抛物线 `4s(1-s)·0.5·scale`），之后 `0.3 s` 被另一只手接住（静止 + 小下沉 0.06·scale）；起抛点 / 落点直接取 `armL/armR` 的世界手位（随蹦跳与抖臂移动），所以接→抛连续、不瞬移。小丑双臂改为前伸外张（`armLx/Rx = -1.55 ± 0.12·sin(10.5t)`、`armLz = -0.32`、`armRz = +0.32`，手心间距 ≈0.886 m）。
+- **动画其余**：地面高度始终取 `walkH(x,z)`；花车随路线切线转向（`floatGroup.rotation.y = atan2(tan.x, tan.z)`）并带轻微上下浮动 / 侧倾，星徽自转且 `emissiveIntensity` 随 `level` 与灯光秀 `showLevel` 提亮，花车灯点 `opacity = level·(0.55 + 0.25·sin² + 0.35·showLevel)`。
+- **与玩家**：巡游成员**不写入碰撞、也不进入 `crowd.npcs`**，玩家可从队伍中间直接穿过、不会卡住；反之巡游也不会被玩家挡住。
+- **音乐**（`music` 总线）：`pos.paradeLevel / paradeT / paradeRunning` 驱动，`music` 增益 `max(…, 0.58·paradeLevel)`；`paradeT` 每 **0.2 s** 一步（150 BPM）：每拍软底鼓（sine 112→48 Hz）、反拍带通噪声军鼓（1900 Hz）、每两步三角波号角旋律（`PARADE_MEL` 16 步）+ 轻微 sawtooth 边音、每 1.6 s 低音；所有增益乘 `paradeLevel`，停止时随淡出消失。开走瞬间的 `paradeFanfare()` 在 `sfx` 总线。
+- **性能**：行走角色 7 个 InstancedMesh + 道具 7 个 draw call（旗 ×2 实例、气球 ×3 实例、杂耍球 ×3 实例、鼓 / 礼帽 / 小丑帽 / 指挥棒各 1 个网格）+ 花车 1 个合并顶点色网格 + 星徽 1 + 灯点 1 = **17** 个；停止且淡出后整组 `visible = false`（0 draw call）。
+- **帮助 / 发现性**：右上第二行按钮始终可见；`.keys` 键位面板补 `V 灯光秀 · P 巡游`；`#help` 的 `.help-touch` 与 `.help-keys` 各补「灯光秀」「巡游」条目；开始 toast 提示。帮助弹窗 1440×900 桌面 / 844×390 触屏实测：内容变长后 `.help-card` 仍无横向溢出（`scrollWidth == clientWidth`）、「开始游玩」按钮仍在视口内（内容在 `.help-scroll` 内滚动）。
+- **调试接口**（`window.__park`）：
+  - `__park.paradeRig()` → 当前帧的附件世界坐标（Y 组验证用）：`leader { headCenter, headTop, headUp, hatBase, hatUp, hatTop, hatOffset, hatGap, hand, batonAxis, batonEndA, batonEndB, batonSpin, batonPivotToHand }`、`clown { headCenter, headTop, headUp, hatBase, hatUp, hatOffset, hatGap, handL, handR, balls[{x,y,z,phase,dir,airborne}] }`；巡游隐藏时返回 `null`。
+  - `__park.show` → `{ active, level, t, beat, period, manualHold, bodyClass, sample }`；`sample` = `{ level, t, beat, tint, rimOpacity, rimColor0, bulbOpacity, beamOpacity[4], stripOpacity, spotIntensity[2], spotVisible[2], lighthouseOpacity, lighthouseColor, lighthouseSpeed }`；`__park.showStart() / showStop() / showToggle()`。
+  - `__park.parade` → `{ running, s, t, level, wait, nextIn, laps, routeLength, speed, lapSeconds, gapSeconds, count, members[{role,x,z,heading}], float } `（隐藏 / 停止时 `count = 0`）；`__park.paradeStart() / paradeStop() / paradeToggle()`；`__park.paradeRoute`（航点）、`__park.paradePath(n)`（曲线上 n 个采样点，用于碰撞净空检查）。
+  - `__park.audio.showSeq` → `{ step, paradeStep }`（两个音乐调度器当前步号）；`__park.fountain.sample()` 新增 `glowColor / lightColors / showLevel / showTint`（原字段不变）。
+- **实测**（Playwright `channel:'chrome'` headless，1440×900 桌面 + 844×390 触屏 `hasTouch`，脚本 `.agents/task-show/verify.mjs`；**全部断言通过、`pageerror` 0、console error 0**）：
+  - **灯光秀**：`N` 切夜晚 → `timeIdx 1`；约 2.0 s 后自动开演，轮询到 `level = 0.803` 时：`rimOpacity 0.261`、`bulbOpacity 0.397`、`beamOpacity [0.114,0.114,0.064,0.064]`、`spotVisible [true,true]`、`lighthouseOpacity 0.286`、`fountain.showLevel 0.803`、喷泉 glow / 灯已染色（`glowColor ≠ #a9e8ff`）、`lightIntensity[0] > 34`、toast 含「灯光秀开始了」、`body.show-on` + `#btn-show.on` + `aria-pressed=true`。
+  - **随时间变化**（间隔 0.7 s 两次采样，桌面）：`show.t` 前进、喷泉 `glowOpacity 0.601 → 0.766`、`lightIntensity[0] 37.86 → 48.69`、轮缘灯色 `(0.984,0.443,0.361) → (0.906,0.978,0.153)`、舞台光束 `[0.113,0.113,0.064,0.064] → [0.264,0.264,0.201,0.201]`；满强度时 `SpotLight` 强度实测 **188.5**、`lighthouseSpeed 1.12 rad/s`（基线 0.55）。
+  - **切回黄昏恢复**：`setTime(0)` → `show.active=false`、`level=0`（<0.012 吸附，约 1.5–2 s）、喷泉 `showLevel 0 / glowColor #a9e8ff / lightColors #7fd4ff,#ffd0a0 / glowOpacity 0 / lightIntensity [0,0]`、`rimOpacity 0 / bulbOpacity 0 / stripOpacity 0 / spotVisible [false,false]`、`lighthouseBeam.showLevel 0` 且 `beamMat.opacity 0`、`body.show-on` 移除。
+  - **手动**：黄昏按 `V` → `timeIdx 1` + `show.active` + `level 0.957`；点 `#btn-show` → 演出停、`level 0`、继续等 1.2 s 仍保持关闭（`manualHold`）；再按 `V` → 重开（`t < 3`）。音乐：点击画面解锁 AudioContext 后 `audio.showSeq.step = 5`（120 BPM 调度器在走）。
+  - **巡游**：`paradeStart()` → `running`、`count 11`、`routeLength 357.1`、`speed 4.46`、`lapSeconds 80`；1.5 s 内 `s 8.03 → 14.72`、领队位移 **6.70 m**、花车位移 **5.11 m**、toast「巡游开始啦…」、`#btn-parade.on`；`paradeStep` 步进到 23；6 s 后花车 / 领队仍持续前进；截屏后 `paradeStop()` → 淡出后 `running=false, count=0`（约 1.5 s）。
+  - **自动节奏**（844×390 触屏）：加载后 1 s `wait 7.02` → 10.5 s 已自动开走（`s 10.76, laps 1`，toast 出现）；手动停止后 `nextIn 9.49` → 10.5 s 后 `running, laps 2, s 4.59`。
+  - **路线净空**：`paradePath(360)` 逐点 `col.resolve`：行人半径 0.35 与花车半宽 1.15 的**最大推出量均为 0**（全部 360 个采样点无碰撞）；`paradePath(160)` 同样 0。
+  - **draw call**：黄昏主街视角同时开灯光秀 + 巡游 `158 → 174`（+16，桌面）/ `196 → 215`（+19，触屏）；关闭后回落；`fps` 142 → 142（桌面）/ 142 → 142（触屏，无头 GPU）。
+  - **布局**：1440×900 桌面 8 个右上按钮高度全部 **46.31px**、第二行 `#btn-show` (1145.2,86.3,134.3×46.3) / `#btn-parade` (1289,86.3,120.6×46.3)，`.topright` (602.7,30.4–1409.6,132.6) 与 `.chiprow` / `.brand` 不重叠，按钮中心 `elementFromPoint().closest()` 命中自身；844×390 触屏第二行按钮 **44.06px** 高、`#btn-show` (709.8,59.9,63.2×44.1) / `#btn-parade` (776.9,59.9,53.5×44.1)，`.topright` (500.7,10.2–830.5,103.9) 与 `.chiprow`（右缘 305.3）不重叠、无横向溢出；1024×768 / 732×412 / 667×375 触屏同样不重叠（568×320 为既有老问题）。长设施名「海风摩托艇 · 珊瑚号」胶囊在 844×390 触屏被 `--tip-drop 49.5px` 顶到 y 110.5–154.6（中心 34%），不与两行右上按钮重叠。
+  - **Y 组返工复测**（Playwright 1440×900 桌面，巡游中连续 150 帧 rAF 采样 `__park.paradeRig()`）：
+    - 领队礼帽相对头顶（帽底到头顶球面顶点沿头 up 轴）`hatOffset = -0.0107 m` 恒定（150 帧 min=max=-0.0107，`hatGap 0.0107`）；帽 up · 头 up 点积 **1.0009**（翻转 0°，随头部摆动）—— 旧版 2.08·scale 时浮空约 0.4–0.5 m。
+    - 小丑尖帽 `hatOffset = -0.0108 m` 恒定（150 帧 min=max），up 点积 **0.9996**。
+    - 指挥棒：`batonPivotToHand = 0`（枢轴=手），两端到枢轴距离 0.448–0.451 m（= 0.42×1.07 恒定），逐帧轴转角 0.89°–7.97°（均值 3.62°/帧，随帧间隔缩放，无跳变），手–头最小距离下棒身离头心 **0.259 m**（> 头半径 0.134 + 棒端球 0.06，不穿头），棒端最低 y **0.777 m**（不穿地），手部逐帧最大位移 0.117 m（正常步行+摆臂）。
+    - 杂耍球：150 帧 3 球 y ∈ [2.040, 2.794]（主街地面 y≈0，离地 ≥ **1.99 m**），相邻两球始终 2 个在空中 / 1 个在手（`airborne = 2` 恒定），球相对头心最小距离 **0.519 m**、相对头轴最小水平前距 **0.332 m**（始终在脸前、不穿头），x 相对双手中点 ±0.441 m（正好在两手之间）；逐帧最大位移 0.099 m（dt 仅 1.9 ms 的连续帧，无瞬移；全程无 NaN）。
+    - draw call 不变：黄昏主街视角 158 → 175（+17，桌面）/ 196 → 215（+19，触屏）；fps 141.3 → 142 / 142 → 142。
+    - 截图（保留在 `.agents/shots/`）：`parade-y-desktop-1440x900-{leader,clown}-{1,2,3}.png`、`parade-y-touch-844x390-{leader,clown}-{1,2,3}.png`（各角色 3 帧特写，约 0.38 s 间隔）。
+  - **截图**（保留在 `.agents/shots/`）：`show-desktop-1440x900-{fountain,ferris,stage,help}.png`、`show-touch-844x390-{fountain,ferris,stage,help}.png`、`parade-desktop-1440x900-{float,leader}.png`、`parade-touch-844x390-{float,leader}.png`。
+  - **回归**：`npm run check:games`（22 文件 / 23 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
 
 ## 已知取舍
 

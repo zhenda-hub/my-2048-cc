@@ -11,6 +11,8 @@ import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
 import { createDog } from './dog.js';
 import { createFountain } from './fountain.js';
+import { createLightShow } from './show.js';
+import { createParade } from './parade.js';
 import { createAudio } from './audio.js';
 import { BUMP_NAME } from './jetski.js';
 
@@ -95,6 +97,25 @@ const rides = buildRides(ctx);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
+// night light show (72 s loop, auto when the time of day is night) + the parade procession (one lap every ~90 s)
+const show = createLightShow({
+  scene, fx, rides,
+  onChange: (on, manual) => {
+    document.body.classList.toggle('show-on', on);
+    if (on) { audio.showStart(); toast('show-start', 3400); }
+    else if (manual) toast('show-stop', 2200);
+    refreshShowUi();
+  },
+});
+const parade = createParade({
+  scene,
+  onStart: (manual) => {
+    audio.paradeFanfare();
+    toast('parade-start', 3400);
+    refreshShowUi();
+  },
+  onStop: () => { refreshShowUi(); },
+});
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
@@ -220,6 +241,8 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyH') openHelp();
   else if (c === 'KeyM') toggleMute();
   else if (c === 'KeyU') toggleHudHidden();
+  else if (c === 'KeyV') toggleShow();
+  else if (c === 'KeyP') toggleParade();
   else if (c === 'Space') queueJump();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -516,6 +539,31 @@ function setHudHidden(on) {
 function toggleHudHidden() { return setHudHidden(!hudHidden); }
 btnHideHud.addEventListener('click', () => { audio.unlock(); toggleHudHidden(); });
 hudRestoreBtn.addEventListener('click', (e) => { e.preventDefault(); setHudHidden(false); });
+
+// 灯光秀 / 巡游：手动开关入口（右上第二行按钮 + V / P）。night 时灯光秀自动开始（show.js 延迟 2 s）；
+// 白天按「灯光秀」会先切到夜晚再开演；切回黄昏 / 正午时灯光秀自动平滑淡出。
+const btnShow = $('btn-show'), btnParade = $('btn-parade');
+function triggerShow() {
+  audio.unlock();
+  if (game.timeIdx !== 1) setTime(1);
+  show.start(true);
+}
+function toggleShow() {
+  audio.unlock();
+  if (show.want) show.stop(true);
+  else triggerShow();
+}
+function toggleParade() {
+  audio.unlock();
+  if (parade.running) parade.stop(true);
+  else parade.start(true);
+}
+function refreshShowUi() {
+  if (btnShow) { btnShow.classList.toggle('on', show.want); btnShow.setAttribute('aria-pressed', String(show.want)); }
+  if (btnParade) { btnParade.classList.toggle('on', parade.running); btnParade.setAttribute('aria-pressed', String(parade.running)); }
+}
+btnShow.addEventListener('click', () => toggleShow());
+btnParade.addEventListener('click', () => toggleParade());
 
 const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
 // #timeofday is a static pool of 3 spans: only the .on class flips, never textContent (translation survives)
@@ -1453,8 +1501,11 @@ function frame() {
   if (Math.abs(game.noon - game.noonTarget) < 0.002) game.noon = game.noonTarget;
   const night = game.night, noon = game.noon, dayK = 1 - noon;
   for (const [k, d, n] of NIGHT_EMISSIVE) { const m = M[k]; if (m) m.emissiveIntensity = (d + (n - d) * night) * Math.max(0, dayK); }
-  glow.material.opacity = night * 0.85 * dayK;
-  for (const o of nightLights) { const I = o.base * night * dayK; o.l.intensity = I; o.l.visible = I > 0.2; }
+  // light show runs before the rides loop so the lighthouse beam picks up the current show level / colour
+  show.update(dt, elapsed, night, game.timeIdx === 1);
+  const sw = show.level, sbeat = show.beat;
+  glow.material.opacity = night * 0.85 * dayK * (1 + 0.3 * sw * sbeat);
+  for (const o of nightLights) { const I = o.base * night * dayK * (1 + 0.12 * sw * sbeat); o.l.intensity = I; o.l.visible = I > 0.2; }
   scene.environmentIntensity = (0.55 - 0.35 * night) + 0.3 * noon;
 
   // --- gameplay ---
@@ -1479,6 +1530,7 @@ function frame() {
   // the active ride was already stepped above — don't double-step it here
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
+  parade.update(dt, elapsed, night, sw);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
   if (game.mode === 'walk' && !player.resting) {
     const npcs = crowd.npcs;
@@ -1497,11 +1549,11 @@ function frame() {
   // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind)
   dog.update(dt, elapsed, game.mode);
   env.update(dt, player.pos, night, noon);
-  fountain.update(dt, elapsed, night);
+  fountain.update(dt, elapsed, night, show.visual);
   sea.update(dt, elapsed, night, noon);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
-  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
@@ -1604,6 +1656,7 @@ function frame() {
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
     hudPrompt.classList.toggle('show', !!game.promptKey);
     btnInteract.classList.toggle('ready', !!game.promptKey);
+    refreshShowUi();
     if (now >= game.toastUntil && toastCur) hideToast();
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
@@ -1690,6 +1743,21 @@ window.__park = {
   get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
   teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
+  // night light show + parade debug / verification API
+  get show() {
+    const smp = show.sample();
+    return { active: show.want, level: +show.level.toFixed(3), t: +show.t.toFixed(2), beat: +show.beat.toFixed(3), period: show.period, manualHold: show.manualHold, bodyClass: document.body.classList.contains('show-on'), sample: smp };
+  },
+  showStart() { triggerShow(); return show.want; },
+  showStop() { show.stop(true); return show.want; },
+  showToggle() { toggleShow(); return show.want; },
+  get parade() { return parade.state(); },
+  paradeStart() { parade.start(true); return parade.running; },
+  paradeStop() { parade.stop(true); return parade.running; },
+  paradeToggle() { toggleParade(); return parade.running; },
+  paradeRoute: parade.routePoints,
+  paradeRig() { return parade.rigSample(); },
+  paradePath(n = 64) { const out = []; for (let i = 0; i < n; i++) { const p = parade.curve.getPointAt(i / n); out.push([+p.x.toFixed(2), +p.z.toFixed(2)]); } return out; },
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },

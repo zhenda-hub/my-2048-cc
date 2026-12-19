@@ -36,7 +36,7 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 #hud button, #help button { pointer-events: auto; }
 
 /* 静态节点池的通用显隐：隐藏项留在渲染树（绝对定位 + opacity 0），翻译器才看得到；激活项回到文档流 */
-.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i {
+.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i, .show-i, .parade-i {
   position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
 }
 .zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on, .fs-i.on {
@@ -87,6 +87,12 @@ kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: cente
 #btn-fullscreen.on { color: var(--mustard); border-color: var(--mustard); }
 #btn-fullscreen:not(.on) .fs-i[data-f="off"], #btn-fullscreen.on .fs-i[data-f="on"] { position: static; opacity: 1; visibility: visible; }
 html.fullscreen, html.fullscreen body { height: 100%; }
+/* 灯光秀 / 巡游 buttons (second row under the main button row): same static-label trick as mute / fullscreen */
+.show-lbl, .parade-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
+.show-lbl .show-i, .parade-lbl .parade-i { white-space: nowrap; }
+#btn-show:not(.on) .show-i[data-s="off"], #btn-show.on .show-i[data-s="on"],
+#btn-parade:not(.on) .parade-i[data-p="off"], #btn-parade.on .parade-i[data-p="on"] { position: static; opacity: 1; visibility: visible; }
+#btn-show.on, #btn-parade.on { color: var(--mustard); border-color: var(--mustard); }
 
 /* ---------- facility info: 首次进入范围的小胶囊 + 展开的介绍卡 ---------- */
 /* passive facility-name capsule: top-centre just under the top-right buttons row (5.4--s = buttons top 0.9/1.9 + height + 0.6 gap),

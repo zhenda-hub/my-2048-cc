@@ -148,7 +148,8 @@ export function buildRides(ctx) {
     B.cylB('concrete', 2.2, 2.6, 0.5, CX, 0, CZ, { seg: 16 });
     col.addCircle(CX, CZ, 2.9, 'ferris-base');
     const ride = {
-      id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null, 
+      id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null,
+      wheel: wheelGroup, rim: { CX, CZ, HUB, R, N },   // exposed for the night light show (rim lamp chase rides on wheel)
       stat: '轮盘半径 26m · 轮心高 31m · 最高点 57m · 24 个轿厢',
       board() {
         const target = -Math.PI / 2;
@@ -970,7 +971,19 @@ export function buildRides(ctx) {
     const bgGeo = new THREE.CylinderGeometry(0.35, 4.2, 70, 14, 1, true);
     bgGeo.translate(0, 35, 0); bgGeo.rotateX(Math.PI / 2); // now along +z from 0..70
     for (const a of [0, Math.PI]) { const m = new THREE.Mesh(bgGeo, beamMat); m.rotation.y = a; m.rotation.x = 0.035; m.frustumCulled = false; bg.add(m); }
-    rides.lighthouseBeam = { id: 'lhbeam', update(dt, t, night) { bg.rotation.y = t * 0.55; beamMat.opacity = 0.14 * night; } };
+    // `showLevel / beat / showColor` are written by show.js: 0 / default colour = the original 0.14 * night beam
+    const baseBeamColor = new THREE.Color(0xfff0c0);
+    rides.lighthouseBeam = {
+      id: 'lhbeam', beamMat, group: bg,
+      showLevel: 0, beat: 0, showColor: baseBeamColor.clone(), beamSpeed: 0.55,
+      update(dt, t, night) {
+        const sw = this.showLevel || 0;
+        this.beamSpeed = 0.55 + 0.6 * sw;
+        bg.rotation.y += dt * this.beamSpeed;
+        beamMat.color.copy(baseBeamColor).lerp(this.showColor, sw);
+        beamMat.opacity = (0.14 + sw * (0.16 + 0.26 * (this.beat || 0))) * night;
+      },
+    };
   }
 
   // Always-updated rides (main.js skips the active ride here — it is stepped once by the riding branch instead).
