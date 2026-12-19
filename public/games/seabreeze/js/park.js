@@ -971,11 +971,11 @@ export function buildPark(ctx) {
       for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; B.cylB('steelDark', 0.035, 0.035, 1.0, lx + Math.cos(a) * 3.5, y + 22.55, lz + Math.sin(a) * 3.5, { seg: 5 }); }
       B.torus('steelDark', 3.5, 0.05, lx, y + 23.55, lz, { rx: Math.PI / 2, ts: 28, rs: 5 });
       B.torus('steelDark', 3.5, 0.035, lx, y + 23.05, lz, { rx: Math.PI / 2, ts: 28, rs: 5 });
-      // lantern room 22.55..26.6: glazed cylinder + mullions
-      B.cylB('glassLamp', 2.3, 2.3, 3.6, lx, y + 22.55, lz, { seg: 16, open: true });
+      // lantern room 22.55..26.6: clear glazing (see-through so the lamp core / lens is visible) + mullions
+      B.cylB('lanternGlass', 2.3, 2.3, 3.6, lx, y + 22.55, lz, { seg: 16, open: true });
       for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; B.cylB('steelDark', 0.07, 0.07, 3.6, lx + Math.cos(a) * 2.32, y + 22.55, lz + Math.sin(a) * 2.32, { seg: 5 }); }
       B.cyl('steelDark', 2.5, 2.6, 0.25, lx, y + 26.3, lz, { seg: 16 });
-      B.sphere('bulbWarm', 0.75, lx, y + 24.4, lz, { seg: 12 });
+      // lamp core / lens is built in rides.js (rides.lighthouseBeam) so it can be animated with the night blend
       // roof cone + finial -> total height ≈ 30.6 m
       B.cyl('roofRed', 0.12, 2.85, 2.6, lx, y + 27.7, lz, { seg: 16 });
       B.sphere('brass', 0.34, lx, y + 29.15, lz, { seg: 10 });

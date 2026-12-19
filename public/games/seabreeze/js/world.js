@@ -254,7 +254,7 @@ export class GeoBuilder {
       const mesh = new THREE.Mesh(merged, mat);
       mesh.name = 'static:' + key;
       mesh.castShadow = mat.userData.cast !== false && !/fabric|bulb|neon|glassLamp|flag|paint/.test(key);
-      mesh.receiveShadow = !/bulb|neon|flag/.test(key);
+      mesh.receiveShadow = !/bulb|neon|flag|lanternGlass/.test(key);
       mesh.matrixAutoUpdate = false;
       scene.add(mesh);
       meshes.push(mesh);

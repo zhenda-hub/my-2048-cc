@@ -961,16 +961,168 @@ export function buildRides(ctx) {
   }
 
   // =====================================================================
-  // 8. Lighthouse rotating beam (night only)
+  // 8. Lighthouse lamp room + rotating volumetric beams (night only)
   // =====================================================================
+  // The old version was two flat MeshBasicMaterial cones (hard grey sheet, opacity 0.14) + a glowing
+  // opaque glassLamp cylinder: it read as a plastic wedge stuck on a white drum. Now:
+  //  - lantern room glazing is clear ('lanternGlass', see textures.js) so the core / lens inside is visible
+  //  - animated warm-white core + hot filament sphere + glass lens sleeve + 2 additive halo sprites
+  //  - 2 opposing beams, each an outer + inner additive cone with a custom shader: soft silhouette
+  //    (fresnel-style facing falloff), axial fade, drifting dust streaks — no hard edges
+  //  - a radial-gradient light path plane that rides the beam azimuth on the sea surface
+  //  - one shared night uniform drives everything; all night-only meshes hide when night ≈ 0 (day = 0 draw calls)
   {
-    const lh = fx.lighthouse;
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    const bg = new THREE.Group(); bg.position.set(lh.x, lh.y, lh.z); scene.add(bg);
-    const bgGeo = new THREE.CylinderGeometry(0.35, 4.2, 70, 14, 1, true);
-    bgGeo.translate(0, 35, 0); bgGeo.rotateX(Math.PI / 2); // now along +z from 0..70
-    for (const a of [0, Math.PI]) { const m = new THREE.Mesh(bgGeo, beamMat); m.rotation.y = a; m.rotation.x = 0.035; m.frustumCulled = false; bg.add(m); }
-    rides.lighthouseBeam = { id: 'lhbeam', update(dt, t, night) { bg.rotation.y = t * 0.55; beamMat.opacity = 0.14 * night; } };
+    const lh = fx.lighthouse;                          // lamp centre (≈ y 24.47)
+    const radialTex = (inner, mid, outer) => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, inner); g.addColorStop(0.3, mid); g.addColorStop(1, outer);
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    const haloTex = radialTex('rgba(255,248,228,1)', 'rgba(255,224,166,0.40)', 'rgba(255,205,130,0)');
+    const seaTex = radialTex('rgba(255,232,190,0.85)', 'rgba(255,212,148,0.26)', 'rgba(255,198,118,0)');
+
+    const uBeamTime = { value: 0 };
+    const uBeamNight = { value: 0 };
+    const BEAM_LEN = 140, TILT = 0.07, BEAM_OMEGA = 0.32;   // 0.32 rad/s → one sweep every ~19.6 s
+    const bg = new THREE.Group(); bg.position.set(lh.x, lh.y, lh.z); bg.name = 'lighthouse-rig'; scene.add(bg);
+
+    // --- lamp core / lens inside the clear lantern room ---
+    const coreMat = new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: 0xffd48c, emissiveIntensity: 0.25, roughness: 0.12 });
+    const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 20, 14), coreMat); core.name = 'lighthouse-core'; bg.add(core);
+    const hotMat = new THREE.MeshBasicMaterial({ color: 0x7a7468, fog: false });
+    const hot = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), hotMat); hot.name = 'lighthouse-hot'; bg.add(hot);
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffe2ac, emissiveIntensity: 0.1, roughness: 0.04, metalness: 0.25, transparent: true, opacity: 0.34, envMapIntensity: 2.0, depthWrite: false });
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 1.62, 2.5, 20, 1, true), lensMat); lens.name = 'lighthouse-lens'; lens.renderOrder = 6; bg.add(lens);
+
+    // --- two additive halo sprites (soft bloom, no hard disc) ---
+    const makeHalo = (scale, opacity, order) => {
+      const sm = new THREE.SpriteMaterial({ map: haloTex, color: 0xffedc4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const s = new THREE.Sprite(sm); s.scale.setScalar(scale); s.renderOrder = order; s.name = 'lighthouse-halo'; bg.add(s);
+      return { s, sm, scale, opacity };
+    };
+    const halos = [makeHalo(7.5, 0.9, 9), makeHalo(19, 0.42, 8)];
+
+    // --- beam cones: apex at the lamp, opening along local +z ---
+    const coneGeo = (r0, r1) => {
+      const g = new THREE.CylinderGeometry(r1, r0, BEAM_LEN, 22, 10, true);
+      g.translate(0, BEAM_LEN / 2, 0);
+      g.rotateX(Math.PI / 2);   // +y → +z: cone runs 0..BEAM_LEN along local +z
+      return g;
+    };
+    const beamMat = (opacity, sharp) => new THREE.ShaderMaterial({
+      uniforms: { uTime: uBeamTime, uNight: uBeamNight, uColor: { value: new THREE.Color(1.0, 0.82, 0.54) }, uOpacity: { value: opacity }, uSharp: { value: sharp }, uLen: { value: BEAM_LEN } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      vertexShader: /* glsl */`
+        uniform float uLen;
+        varying vec3 vNv; varying vec3 vPv; varying float vT; varying float vAng;
+        void main() {
+          vT = clamp(position.z / uLen, 0.0, 1.0);
+          vAng = atan(position.y, position.x);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vPv = mv.xyz;
+          vNv = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        uniform float uTime, uNight, uOpacity, uSharp;
+        uniform vec3 uColor;
+        varying vec3 vNv; varying vec3 vPv; varying float vT; varying float vAng;
+        void main() {
+          vec3 V = normalize(-vPv);
+          float facing = abs(dot(normalize(vNv), V));            // 1 on the beam axis, 0 at the silhouette
+          float edge = pow(smoothstep(0.0, 0.85, facing), uSharp);
+          float axial = pow(1.0 - vT, 1.7) * (1.0 - smoothstep(0.86, 1.0, vT)) * smoothstep(0.0, 0.02, vT);
+          float streak = 0.86 + 0.14 * sin(vT * 26.0 - uTime * 0.8 + vAng * 3.0 + sin(vAng * 5.0 + uTime * 0.3) * 1.5);
+          float a = uOpacity * uNight * edge * axial * streak;
+          if (a < 0.001) discard;
+          gl_FragColor = vec4(uColor * a, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const beamMats = { outer: beamMat(0.13, 1.4), inner: beamMat(0.18, 2.0) };
+    const geoOuter = coneGeo(0.45, 8.5), geoInner = coneGeo(0.3, 2.6);
+    const beams = [];
+    for (const a of [0, Math.PI]) {
+      const pivot = new THREE.Group(); pivot.rotation.y = a; bg.add(pivot);
+      for (const [geo, mat, nm] of [[geoOuter, beamMats.outer, 'outer'], [geoInner, beamMats.inner, 'inner']]) {
+        const m = new THREE.Mesh(geo, mat);
+        m.rotation.x = TILT; m.frustumCulled = false; m.renderOrder = 7; m.name = 'lighthouse-beam-' + nm;
+        pivot.add(m); beams.push(m);
+      }
+    }
+
+    // --- light path on the sea: radial-gradient plane stretched along the beam azimuth ---
+    // Shader-masked to the three-sided sea (same coast formula as environment.js ocean) so it never floats over sand.
+    const seaGeo = new THREE.PlaneGeometry(26, 125); seaGeo.rotateX(-Math.PI / 2);
+    const seaMat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: seaTex }, uColor: { value: new THREE.Color(1.0, 0.86, 0.62) }, uOpacity: { value: 0 } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      vertexShader: /* glsl */`
+        varying vec2 vUv; varying vec2 vWorldXZ;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldXZ = wp.xz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        uniform sampler2D uMap; uniform vec3 uColor; uniform float uOpacity;
+        varying vec2 vUv; varying vec2 vWorldXZ;
+        float shoreX(float z){ return 104.0 + 3.0*sin(z*0.06) + 1.5*sin(z*0.17+0.8); }
+        float northShore(float x){ return -121.0 - 2.5*sin(x*0.045) - 1.2*sin(x*0.11+0.4); }
+        float southShore(float x){ return 138.0 + 2.5*sin(x*0.04+1.3) + 1.2*sin(x*0.1); }
+        void main() {
+          float radial = texture2D(uMap, vUv).a;
+          float x = vWorldXZ.x, z = vWorldXZ.y;
+          float push = 6.0 * max(0.0, -142.0 - x);
+          float i = min(shoreX(z) - x, min(z - northShore(x) + push, southShore(x) - z + push));
+          float seaMask = smoothstep(0.0, 8.0, -i);
+          float a = radial * uOpacity * seaMask;
+          if (a < 0.002) discard;
+          gl_FragColor = vec4(uColor * a, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const seaPath = new THREE.Mesh(seaGeo, seaMat);
+    seaPath.position.set(0, 0.7 - lh.y, 62);   // world y ≈ 0.7 (just over the wave crests), rotating with bg
+    seaPath.renderOrder = 6; seaPath.name = 'lighthouse-seapath'; bg.add(seaPath);
+
+    const nightOnly = [...beams, seaPath, ...halos.map((h) => h.s)];
+    rides.lighthouseBeam = {
+      id: 'lhbeam', group: bg, materials: beamMats, seapath: seaPath, halos,
+      get snapshot() {
+        return {
+          night: +uBeamNight.value.toFixed(3), visible: bg.visible && beams[0].visible,
+          beamOpacity: +beamMats.outer.uniforms.uOpacity.value.toFixed(3),
+          beamNight: +uBeamNight.value.toFixed(3),
+          rotationY: +bg.rotation.y.toFixed(4), omega: BEAM_OMEGA,
+          haloOpacity: +halos[0].sm.opacity.toFixed(3), seaOpacity: +seaMat.uniforms.uOpacity.value.toFixed(3),
+          coreEmissive: +coreMat.emissiveIntensity.toFixed(3),
+        };
+      },
+      update(dt, t, night) {
+        const n = clamp(night, 0, 1), on = n > 0.015;
+        uBeamTime.value = t;
+        uBeamNight.value = n;
+        bg.rotation.y = t * BEAM_OMEGA;
+        if (nightOnly[0].visible !== on) for (const o of nightOnly) o.visible = on;
+        // lamp core / lens / halo follow the night blend smoothly (day = dull glass, night = warm white glare)
+        coreMat.emissiveIntensity = 0.25 + 5.0 * n;
+        hotMat.color.setRGB(0.5 + 3.1 * n, 0.46 + 2.75 * n, 0.4 + 1.85 * n);
+        lensMat.emissiveIntensity = 0.1 + 1.1 * n;
+        lensMat.opacity = 0.34 + 0.2 * n;
+        const breathe = 0.93 + 0.07 * Math.sin(t * 0.9);
+        for (const h of halos) h.sm.opacity = h.opacity * n * breathe;
+        seaMat.uniforms.uOpacity.value = n * (0.46 + 0.05 * Math.sin(t * 0.8));
+      },
+    };
   }
 
   // Always-updated rides (main.js skips the active ride here — it is stepped once by the riding branch instead).

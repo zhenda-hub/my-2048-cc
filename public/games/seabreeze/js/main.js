@@ -98,7 +98,7 @@ const fountain = createFountain(scene);
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
-  ['glassLamp', 0.25, 3.6], ['bulbWarm', 0.9, 3.4], ['neonPink', 1.2, 3.2], ['neonCyan', 1.2, 3.2], ['_sign', 0.36, 1.55],
+  ['glassLamp', 0.25, 3.6], ['bulbWarm', 0.9, 3.4], ['lanternGlass', 0.04, 0.42], ['neonPink', 1.2, 3.2], ['neonCyan', 1.2, 3.2], ['_sign', 0.36, 1.55],
   ['facadeCream', 0, 1.15], ['facadeCoral', 0, 1.15], ['facadeTeal', 0, 1.15], ['facadeNavy', 0, 1.15], ['facadeMint', 0, 1.15], ['mapBoard', 0.25, 1.2],
 ];
 
@@ -119,7 +119,7 @@ const glow = (() => {
 const NIGHT_LIGHTS = [
   // [x, y, z, color, intensity, distance] — main street ×3, plaza, ferris wheel, lighthouse, pier, garden fountain, beach
   [0, 5.2, 74, 0xffc27a, 55, 30], [0, 5.2, 46, 0xffc27a, 55, 30], [0, 5.2, 16, 0xffb46a, 55, 30],
-  [0, 6.5, 103, 0xffd08a, 80, 38], [-62, 11, 10, 0xff9ec0, 110, 52], [92, 25, -92, 0xbfe6ff, 90, 55],
+  [0, 6.5, 103, 0xffd08a, 80, 38], [-62, 11, 10, 0xff9ec0, 110, 52], [92, 25, -92, 0xffe0ad, 90, 55],
   [126, 5.0, 20, 0xffc27a, 55, 30], [2, 4.5, -34, 0x9fe0ff, 55, 28], [68, 4.5, 46, 0xffb46a, 50, 30],
 ];
 const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
