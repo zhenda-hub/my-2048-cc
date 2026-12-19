@@ -98,25 +98,33 @@ export function createEnvironment(scene, renderer, T) {
     vertexShader: /* glsl */`
       uniform float uTime, uNight;
       varying vec3 vWorld; varying vec3 vNormalW; varying float vShore; varying float vDepth;
+      // Three-sided sea (east + north + south; west stays mainland) — must match world.js shoreX / northShore / southShore / coastI.
       float shoreX(float z){ return 104.0 + 3.0*sin(z*0.06) + 1.5*sin(z*0.17+0.8); }
+      float northShore(float x){ return -121.0 - 2.5*sin(x*0.045) - 1.2*sin(x*0.11+0.4); }
+      float southShore(float x){ return 138.0 + 2.5*sin(x*0.04+1.3) + 1.2*sin(x*0.1); }
+      float coastI(float x, float z){
+        float push = 6.0 * max(0.0, -142.0 - x);
+        return min(shoreX(z) - x, min(z - northShore(x) + push, southShore(x) - z + push));
+      }
       void main() {
         vec3 p = position; // plane is XY, rotated to XZ in geometry
         vec4 wp = modelMatrix * vec4(p, 1.0);
-        float sh = shoreX(wp.z);
-        float off = smoothstep(0.0, 26.0, wp.x - sh);
+        float i = coastI(wp.x, wp.z);          // + inland, − out at sea
+        float off = smoothstep(0.0, 26.0, -i);
         float t = uTime;
         float w1 = sin(wp.x*0.11 + wp.z*0.05 + t*1.1) * 0.34;
         float w2 = sin(wp.x*0.23 - wp.z*0.19 + t*1.7) * 0.16;
         float w3 = sin(wp.z*0.41 + wp.x*0.07 + t*2.3) * 0.07;
         float wy = (w1 + w2 + w3) * (0.18 + 0.82*off);
-        wp.y += wy;
+        // sink the sheet under the land (smooth 24 m inland ramp) so it never pokes through park ground / sand
+        wp.y += wy - 6.0 * smoothstep(0.0, 24.0, i);
         // analytic-ish normal from wave derivatives
         float dx = (cos(wp.x*0.11 + wp.z*0.05 + t*1.1)*0.34*0.11 + cos(wp.x*0.23 - wp.z*0.19 + t*1.7)*0.16*0.23 + cos(wp.z*0.41 + wp.x*0.07 + t*2.3)*0.07*0.07) * (0.18 + 0.82*off);
         float dz = (cos(wp.x*0.11 + wp.z*0.05 + t*1.1)*0.34*0.05 - cos(wp.x*0.23 - wp.z*0.19 + t*1.7)*0.16*0.19 + cos(wp.z*0.41 + wp.x*0.07 + t*2.3)*0.07*0.41) * (0.18 + 0.82*off);
         vNormalW = normalize(vec3(-dx, 1.0, -dz));
         vWorld = wp.xyz;
-        vShore = sh;
-        vDepth = max(0.0, wp.x - sh);
+        vShore = shoreX(wp.z);
+        vDepth = max(0.0, -i);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: /* glsl */`
@@ -168,22 +176,56 @@ export function createEnvironment(scene, renderer, T) {
         #include <colorspace_fragment>
       }`,
   });
-  const oceanGeo = new THREE.PlaneGeometry(366, 640, 128, 150);
+  // covers x in [-170, 450], z in [-435, 435]: the east, north and south seas around the peninsula
+  const oceanGeo = new THREE.PlaneGeometry(620, 870, 170, 220);
   oceanGeo.rotateX(-Math.PI / 2);
-  oceanGeo.translate(74 + 183, 0, 0); // covers x in [74, 440] (shoreline is never west of x=99)
+  oceanGeo.translate(-170 + 310, 0, 0);
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.frustumCulled = false; ocean.name = 'ocean';
   ocean.receiveShadow = false;
   scene.add(ocean);
 
-  // ---------------- Terrain: flat grass land + sculpted beach / seabed ----------------
+  // ---------------- Terrain: grass inland + sand coast / sea floor on three sides ----------------
   {
-    const g = new THREE.PlaneGeometry(620, 680, 24, 26);
-    g.rotateX(-Math.PI / 2); g.translate(-520 + 310, 0, 0); // x in [-520, 100], z in [-340, 340] (beach mesh covers x>=50)
+    // sand colour ramp shared by all beach / seabed meshes: dry sand on land → wet sand at the waterline → teal depth
+    const dry = new THREE.Color('#f0dcb0'), wet = new THREE.Color('#b99c74'), under = new THREE.Color('#7d8f84'), deep = new THREE.Color('#2c4a55');
+    const tc = new THREE.Color();
+    const sandColor = (h, x, z, cb, i) => {
+      if (h >= 0) tc.copy(wet).lerp(dry, Math.min(1, h / 0.16));
+      else tc.copy(under).lerp(deep, Math.min(1, -h / 4.5));
+      const v = 0.9 + 0.1 * Math.sin(x * 0.31 + z * 0.17);
+      cb[i * 3] = tc.r * v; cb[i * 3 + 1] = tc.g * v; cb[i * 3 + 2] = tc.b * v;
+    };
+    const sandMat = new THREE.MeshStandardMaterial({ map: T.sand, vertexColors: true, roughness: 0.93 });
+    const addSand = (x0, x1, z0, z1, nx, nz, name) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz);
+      g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+      const p = g.attributes.position, uv = g.attributes.uv, cb = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i), h = natH(x, z);
+        p.setY(i, h); uv.setXY(i, x / 6, z / 6);
+        sandColor(h, x, z, cb, i);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cb, 3));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, sandMat);
+      mesh.receiveShadow = true; mesh.name = name;
+      scene.add(mesh);
+    };
+    // 1) east beach + east seabed (x 50..340, z -180..180) — the original wide Jinwan beach
+    addSand(50, 340, -180, 180, 150, 130, 'terrain-beach');
+    // 2) north shore strip (z -172..-108) and 3) south shore strip (z 124..176), x -160..50
+    addSand(-160, 50, -172, -108, 70, 22, 'terrain-beach-north');
+    addSand(-160, 50, 124, 176, 70, 18, 'terrain-beach-south');
+
+    // inland grass: flat park plateau (y -0.02) where the park lives, natH-based (sunken under the sand strips) elsewhere
+    const g = new THREE.PlaneGeometry(620, 680, 48, 54);
+    g.rotateX(-Math.PI / 2); g.translate(-520 + 310, 0, 0); // x in [-520, 100], z in [-340, 340]
     const p = g.attributes.position, uv = g.attributes.uv, col = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      p.setY(i, x > 52 ? natH(x, z) - 0.02 : -0.02);
+      const inPark = x <= 50 && z > -108 && z < 124 && x > -160;
+      p.setY(i, inPark ? -0.02 : natH(x, z) - 0.25);
       uv.setXY(i, x / 9.5, z / 9.5);
       const v = 0.95 + 0.07 * Math.sin(x * 0.13 + z * 0.07) * Math.sin(z * 0.11);
       col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 0.92;
@@ -193,28 +235,6 @@ export function createEnvironment(scene, renderer, T) {
     const grass = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: T.grass, vertexColors: true, roughness: 0.96 }));
     grass.receiveShadow = true; grass.name = 'terrain-land';
     scene.add(grass);
-
-    // beach + seabed: x from 50 to 340, z from -180 to 180
-    const gx = 150, gz = 130;
-    const gb = new THREE.PlaneGeometry(290, 360, gx, gz);
-    gb.rotateX(-Math.PI / 2); gb.translate(50 + 145, 0, 0);
-    const pb = gb.attributes.position, uvb = gb.attributes.uv, cb = new Float32Array(pb.count * 3);
-    const dry = new THREE.Color('#f0dcb0'), wet = new THREE.Color('#b99c74'), under = new THREE.Color('#7d8f84'), deep = new THREE.Color('#2c4a55');
-    const tc = new THREE.Color();
-    for (let i = 0; i < pb.count; i++) {
-      const x = pb.getX(i), z = pb.getZ(i), h = natH(x, z);
-      pb.setY(i, h); uvb.setXY(i, x / 6, z / 6);
-      if (h >= 0) tc.copy(wet).lerp(dry, Math.min(1, h / 0.16));
-      else tc.copy(under).lerp(deep, Math.min(1, -h / 4.5));
-      const v = 0.9 + 0.1 * Math.sin(x * 0.31 + z * 0.17);
-      cb[i * 3] = tc.r * v; cb[i * 3 + 1] = tc.g * v; cb[i * 3 + 2] = tc.b * v;
-    }
-    gb.setAttribute('color', new THREE.BufferAttribute(cb, 3));
-    gb.computeVertexNormals();
-    const sandMat = new THREE.MeshStandardMaterial({ map: T.sand, vertexColors: true, roughness: 0.93 });
-    const beach = new THREE.Mesh(gb, sandMat);
-    beach.receiveShadow = true; beach.name = 'terrain-beach';
-    scene.add(beach);
   }
 
   // ---------------- Lights ----------------

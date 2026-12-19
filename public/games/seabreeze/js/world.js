@@ -3,23 +3,76 @@ import * as THREE from './vendor/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 export const WORLD = {
-  minX: -131, maxX: 161, minZ: -116, maxZ: 126,   // playable bounds (x=161 = pier end)
+  minX: -131, maxX: 212, minZ: -134, maxZ: 148,   // playable bounds (x up to the offshore islands; north/south beaches to the waterline)
   waterY: 0,
 };
+
+// Reachable offshore islands (L2 rework): elliptical sand domes sitting in the sea east of the beach.
+// Height profile: islandH(x,z) = -0.12 + (h + 0.12) * sqrt(1 - d^2), d = normalized elliptical radius.
+// The dome mesh in sea.js uses the exact same numbers (rx, rz, h) — keep them in sync with walkH().
+export const ISLANDS = [
+  { id: 'coconut', name: '椰风岛', en: 'Coconut Isle', x: 188, z: 84, rx: 12, rz: 9.5, h: 2.8 },      // east sea (south)
+  { id: 'gull', name: '海鸥岛', en: 'Gull Rock', x: 190, z: -82, rx: 9, rz: 8, h: 2.2 },              // east sea (north)
+  { id: 'tide', name: '听潮岛', en: 'Tide Song Isle', x: -40, z: -164, rx: 14, rz: 10, h: 2.6 },      // north sea
+  { id: 'coral', name: '珊瑚岛', en: 'Coral Cay', x: -10, z: 172, rx: 13, rz: 10, h: 2.5 },           // south sea
+];
+export function islandNorm(x, z, isl) {
+  const dx = (x - isl.x) / isl.rx, dz = (z - isl.z) / isl.rz;
+  return Math.sqrt(dx * dx + dz * dz);
+}
+export function islandH(x, z) {
+  let best = -Infinity;
+  for (let i = 0; i < ISLANDS.length; i++) {
+    const isl = ISLANDS[i];
+    // cheap bounding reject
+    if (Math.abs(x - isl.x) > isl.rx * 1.2 || Math.abs(z - isl.z) > isl.rz * 1.2) continue;
+    const d = islandNorm(x, z, isl);
+    if (d >= 1) continue;
+    const hh = -0.12 + (isl.h + 0.12) * Math.sqrt(1 - d * d);
+    if (hh > best) best = hh;
+  }
+  return best;
+}
 
 // Shoreline x position as a function of z (smooth curve so the beach is not a straight line).
 export function shoreX(z) {
   return 104 + 3 * Math.sin(z * 0.06) + 1.5 * Math.sin(z * 0.17 + 0.8);
 }
+// Three-sided sea (east + north + south; the west stays mainland). Coast lines are functions like shoreX(z):
+//   east coast: x = shoreX(z);  north coast: z = northShore(x);  south coast: z = southShore(x).
+// West of COAST.xWest the north/south coasts bend away (westPush) so the sea wraps around the peninsula.
+export const COAST = { xWest: -142 };
+export function northShore(x) { return -121 - 2.5 * Math.sin(x * 0.045) - 1.2 * Math.sin(x * 0.11 + 0.4); }
+export function southShore(x) { return 138 + 2.5 * Math.sin(x * 0.04 + 1.3) + 1.2 * Math.sin(x * 0.1); }
+export function westPush(x) { return 6 * Math.max(0, COAST.xWest - x); }
+// Signed inland distance (metres, + = inland, − = out at sea) from the nearest of the three coasts.
+export function coastI(x, z) {
+  const push = westPush(x);
+  return Math.min(shoreX(z) - x, z - northShore(x) + push, southShore(x) - z + push);
+}
+const smooth01 = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function isOnPier(x, z) { return z >= 17 && z <= 23 && x >= 102 && x <= 160; }
 export function isOnBoardwalk(x, z) { return z >= -111 && z <= 111 && x >= 44 && x <= 52; }
 
-// Natural terrain (ground mesh + beach + sea floor)
-export function natH(x, z) {
+// Natural terrain (ground mesh + beach + sea floor).
+// Base = the original east-only profile (0 on the park plateau, east beach slope 52→shoreX, sea floor east of shoreX).
+// North / south coasts then carve a 4 m sand berm (0 at the waterline → 0.3 m) that eases back into the base profile over 3 m;
+// out at sea the north / south depth takes over (same 0.085 slope). The park interior (> 7 m from the north/south coasts) is unchanged.
+function natEast(x, z) {
   if (x <= 52) return 0;
   const sx = shoreX(z);
   if (x <= sx) return 0.3 * (1 - (x - 52) / (sx - 52));
   return -(x - sx) * 0.085;
+}
+export function natH(x, z) {
+  const h0 = natEast(x, z);
+  const push = westPush(x);
+  const iNS = Math.min(z - northShore(x) + push, southShore(x) - z + push);
+  if (iNS <= 0) return Math.min(h0, iNS * 0.085);
+  const Wn = 4, ramp = 3;
+  const hNS = 0.3 * (iNS < Wn ? iNS / Wn : Math.max(0, 1 - (iNS - Wn) / ramp));
+  const b = 1 - smooth01(0, Wn + ramp, iNS);
+  return h0 * (1 - b) + hNS * b;
 }
 // Height the character walks on (includes raised plaza, exact stair steps matching the visible geometry, boardwalk and pier)
 export const STAIR = { nDepth: 0.33333, sDepth: 0.41667 };
@@ -38,6 +91,9 @@ export function walkH(x, z) {
     if (x >= 107 && x <= 160) return 1.33;
     if (x >= 102 && x < 107) return 0.02 + (1.33 - 0.02) * (x - 102) / 5;
   }
+  // offshore islands: walkable sand dome (rim dips to -0.12 m at the waterline)
+  const ih = islandH(x, z);
+  if (ih > -0.35) return ih;
   return natH(x, z);
 }
 export function isDeepWater(x, z) { return !isOnPier(x, z) && walkH(x, z) < -0.35; }

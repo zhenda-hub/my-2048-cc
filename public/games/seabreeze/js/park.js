@@ -1,7 +1,7 @@
 // Static park content: grounds, entrance, main street stalls, central garden, beach, pier, lighthouse,
 // shared street furniture builders (also used by rides.js / npc.js).
 import * as THREE from './vendor/three.module.js';
-import { GeoBuilder, walkH, natH, shoreX } from './world.js';
+import { GeoBuilder, walkH, natH, shoreX, northShore, southShore, ISLANDS } from './world.js';
 import { rng, drawSignText } from './textures.js';
 
 // ============================ shared furniture ============================
@@ -877,20 +877,30 @@ function flowersAt(B, x, y, z, n, seed) {
 }
 
 // Schematic park map drawn with 2D canvas; reused for the map board and the HUD minimap.
-export const MAP_BOUNDS = { x0: -140, x1: 200, z0: -125, z1: 128 };
+export const MAP_BOUNDS = { x0: -150, x1: 230, z0: -178, z1: 190 };   // three-sided sea + the four offshore islands
 export function drawParkMap(c, size, opts = {}) {
   const x = c.getContext('2d');
   const sc = size / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0);
   const ox = -MAP_BOUNDS.x0 * sc, oz = -MAP_BOUNDS.z0 * sc, zoff = (size - (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) * sc) / 2;
   const X = (wx) => ox + wx * sc, Z = (wz) => zoff + oz + wz * sc;
   const rect = (x0, z0, x1, z1, fill, stroke) => { x.fillStyle = fill; x.fillRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); if (stroke) { x.strokeStyle = stroke; x.lineWidth = Math.max(1, sc * 0.5); x.strokeRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); } };
-  x.fillStyle = opts.bg || '#dfe8cf'; x.fillRect(0, 0, size, size);
-  // sea
-  const g = x.createLinearGradient(X(100), 0, size, 0);
-  g.addColorStop(0, '#7fd0d6'); g.addColorStop(1, '#2f7fa8');
-  x.fillStyle = g; x.beginPath(); x.moveTo(X(100), 0);
-  for (let z = -125; z <= 128; z += 6) x.lineTo(X(shoreX(z)), Z(z));
-  x.lineTo(size, Z(128)); x.lineTo(size, 0); x.closePath(); x.fill();
+  // three-sided sea: fill the whole canvas with the sea gradient, then stamp the peninsula land mass + islands on top
+  const g = x.createLinearGradient(0, Z(-178), size, Z(190));
+  g.addColorStop(0, '#7fd0d6'); g.addColorStop(0.55, '#5fb7c8'); g.addColorStop(1, '#2f7fa8');
+  x.fillStyle = g; x.fillRect(0, 0, size, size);
+  // land polygon: west mainland + peninsula (north coast → east coast → south coast), coast functions from world.js
+  x.fillStyle = opts.bg || '#dfe8cf';
+  x.beginPath();
+  x.moveTo(X(MAP_BOUNDS.x0), Z(MAP_BOUNDS.z0)); x.lineTo(X(-142), Z(MAP_BOUNDS.z0));
+  for (let wx = -142; wx <= 108; wx += 3) x.lineTo(X(wx), Z(northShore(wx)));
+  for (let wz = northShore(108); wz <= southShore(108); wz += 3) x.lineTo(X(shoreX(wz)), Z(wz));
+  for (let wx = 108; wx >= -142; wx -= 3) x.lineTo(X(wx), Z(southShore(wx)));
+  x.lineTo(X(-142), Z(MAP_BOUNDS.z1)); x.lineTo(X(MAP_BOUNDS.x0), Z(MAP_BOUNDS.z1)); x.closePath(); x.fill();
+  // reachable offshore sand islands (same ellipses as world.js ISLANDS)
+  for (const isl of ISLANDS) {
+    x.fillStyle = '#f0dba8'; x.beginPath(); x.ellipse(X(isl.x), Z(isl.z), isl.rx * sc, isl.rz * sc, 0, 0, 7); x.fill();
+    x.fillStyle = '#9ccf7a'; x.beginPath(); x.ellipse(X(isl.x), Z(isl.z), isl.rx * 0.55 * sc, isl.rz * 0.55 * sc, 0, 0, 7); x.fill();
+  }
   // zones
   rect(-30, -15, 30, 94, '#e9dcc3');                    // main street
   rect(-42, 114, 42, 127, '#efe6d2');                   // forecourt

@@ -40,8 +40,8 @@ export function createPlayer(scene, col) {
     add(arm, B(0.1, 0.3, 0.11), mShirt, 0, -0.15, 0);
     const fore = new THREE.Group(); fore.position.set(0, -0.3, 0); arm.add(fore);
     add(fore, B(0.09, 0.26, 0.1), mSkin, 0, -0.13, 0);
-    add(fore, new THREE.SphereGeometry(0.055, 8, 6), mSkin, 0, -0.29, 0);
-    return { arm, fore };
+    const hand = add(fore, new THREE.SphereGeometry(0.055, 8, 6), mSkin, 0, -0.29, 0);
+    return { arm, fore, hand };
   };
   const mkLeg = (sx) => {
     const leg = new THREE.Group(); leg.position.set(sx * 0.105, 0.88, 0); body.add(leg);
@@ -74,8 +74,8 @@ export function createPlayer(scene, col) {
 
   const P = {
     root, pos: new THREE.Vector3(0, 0, 123.2), vel: new THREE.Vector3(), vy: 0, heading: Math.PI,
-    radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0,
-    sitting: false, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
+    radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
+    sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
   };
   // Walkable height at (x,z): terrain function + tops of low furniture / platforms within step-up reach.
@@ -87,8 +87,11 @@ export function createPlayer(scene, col) {
   };
   P.setSitting = (on) => {
     P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0;
-    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; }
+    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; P.ridePose = null; P.driveBlend = 0; }
   };
+  // Driving pose (jet ski): while seated with ridePose === 'jetski' both arms reach forward and grip the handlebar;
+  // everything else (walk / run / jump / sit / balloons) is untouched.
+  P.setRidePose = (kind) => { P.ridePose = kind || null; if (!kind) P.driveBlend = 0; };
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
 
   const _cand = { x: 0, z: 0 };
@@ -155,6 +158,7 @@ export function createPlayer(scene, col) {
     P.moveBlend += ((sp > 0.25 ? 1 : 0) - P.moveBlend) * Math.min(1, dt * 9);
     P.airBlend += ((P.onGround ? 0 : 1) - P.airBlend) * Math.min(1, dt * 10);
     P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
+    P.driveBlend += (((P.ridePose === 'jetski' && P.sitting) ? 1 : 0) - P.driveBlend) * Math.min(1, dt * 12);
     P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
     const sw = Math.sin(P.phase), cw = Math.cos(P.phase);
     const mb = P.moveBlend, rb = P.runBlend, ab = P.airBlend, sb = P.sitBlend;
@@ -194,14 +198,24 @@ export function createPlayer(scene, col) {
     AR.fore.rotation.x = -bendR - 0.14 * ab - 0.9 * sb;
     // right arm holds the balloon strings slightly raised when carrying them (also stays down in the air)
     if (P.hasBalloons) { AR.arm.rotation.x = -0.55 + sw * 0.08 * mb * (1 - ab) + 0.07 * ab; AR.fore.rotation.x = -1.15; }
+    // jet ski driving: both arms reach forward, elbows slightly bent, hands on the handlebar grips (blended in/out)
+    const db = P.driveBlend;
+    if (db > 0.001) {
+      AL.arm.rotation.x += (-1.0 - AL.arm.rotation.x) * db;
+      AL.arm.rotation.z += (-0.12 - AL.arm.rotation.z) * db;
+      AL.fore.rotation.x += (-0.42 - AL.fore.rotation.x) * db;
+      AR.arm.rotation.x += (-1.0 - AR.arm.rotation.x) * db;
+      AR.arm.rotation.z += (0.12 - AR.arm.rotation.z) * db;
+      AR.fore.rotation.x += (-0.42 - AR.fore.rotation.x) * db;
+    }
     // --- body ---
     const bob = Math.abs(sw) * 0.045 * mb * (0.6 + 0.8 * rb) * (1 - ab) + Math.sin(t * 1.9) * 0.007 * (1 - mb);
     body.position.y = bob - 0.36 * sb;
-    body.rotation.x = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb;
+    body.rotation.x = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb + 0.14 * db;
     body.rotation.z = cw * 0.02 * mb * (1 - ab);
     torso.rotation.y = -sw * 0.1 * mb * (0.5 + rb);
     head.rotation.x = -0.04 - 0.08 * rb * mb + 0.1 * ab + 0.08 * sb;
-    root.rotation.set(0, P.heading, 0);
+    if (!P.sitting) root.rotation.set(0, P.heading, 0);   // while seated the ride's seat owns the facing (no sideways twist)
     if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
   }
   // debug / verification: the rig groups + a cheap snapshot of the current limb angles
@@ -210,9 +224,11 @@ export function createPlayer(scene, col) {
     armLx: AL.arm.rotation.x, armRx: AR.arm.rotation.x, armLz: AL.arm.rotation.z, armRz: AR.arm.rotation.z,
     foreLx: AL.fore.rotation.x, foreRx: AR.fore.rotation.x,
     legLx: LL.leg.rotation.x, legRx: LR.leg.rotation.x,
-    runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend, speed: P.speed,
+    runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend, driveBlend: P.driveBlend, ridePose: P.ridePose, speed: P.speed,
   });
   P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
+  // world positions of the two hand centres (used to verify the handlebar grip pose)
+  P.hands = () => [AL.hand.getWorldPosition(new THREE.Vector3()), AR.hand.getWorldPosition(new THREE.Vector3())];
   P.teleport(0, 123.2, Math.PI);
   return P;
 }
