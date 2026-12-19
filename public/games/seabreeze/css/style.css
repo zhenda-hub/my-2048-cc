@@ -72,7 +72,7 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .btns { display: flex; gap: var(--s2); align-items: center; }
 .btns button { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 0.48) calc(var(--s) * 0.85); font: inherit; font-size: calc(var(--s) * 1.05); font-weight: 700; color: var(--cream); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; box-shadow: var(--shadow); transition: background 150ms ease-out, border-color 150ms ease-out; }
 .btns button:hover { background: var(--navy-2); border-color: var(--mustard); }
-.btns button:focus-visible, #help button:focus-visible, .tbtn:focus-visible, #fac-tip:focus-visible, #info-close:focus-visible { outline: 2px solid var(--mustard); outline-offset: 2px; }
+.btns button:focus-visible, #help button:focus-visible, .tbtn:focus-visible, #info-close:focus-visible { outline: 2px solid var(--mustard); outline-offset: 2px; }
 kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: center; padding: calc(var(--s) * 0.08) calc(var(--s) * 0.48); font: 700 calc(var(--s) * 1.1)/1.5 var(--font-cn); color: var(--ink); background: var(--cream); border-radius: calc(var(--s) * 0.4); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
 .fps { font-size: calc(var(--s) * 1); font-variant-numeric: tabular-nums; color: rgba(255,246,224,0.75); padding: 0 calc(var(--s) * 0.3); white-space: nowrap; }
 /* mute 按钮：两个静态文案节点切 class，不再整段重建 textContent */
@@ -87,11 +87,12 @@ kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: cente
 html.fullscreen, html.fullscreen body { height: 100%; }
 
 /* ---------- facility info: 首次进入范围的小胶囊 + 展开的介绍卡 ---------- */
-#fac-tip { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 40), 82vw); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }
-#fac-tip.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+/* passive facility-name capsule: top-centre just under the top-right buttons row (5.4--s = buttons top 0.9/1.9 + height + 0.6 gap),
+   never over the viewport centre and never clickable (pointer-events: none; tapping a facility in the scene opens the card) */
+#fac-tip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); left: 50%; transform: translate(-50%, calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 24), calc(100vw - var(--s) * 34)); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }
+#fac-tip.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 #fac-tip .tip-ico { flex: none; color: var(--mustard); font-size: calc(var(--s) * 1.35); }
 #fac-tip-name { min-width: 0; overflow-wrap: anywhere; }
-#fac-tip .tip-hint { flex: none; padding-left: calc(var(--s) * 0.55); border-left: 1px solid var(--line); font-size: calc(var(--s) * 0.95); color: var(--mustard); }
 
 #infocard { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.9)); width: min(calc(var(--s) * 32), 46vw); max-height: min(56dvh, calc(var(--s) * 30)); overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) calc(var(--s) * 4.4) var(--s3) var(--s4); background: var(--panel); border-radius: var(--r-lg); border: 1px solid var(--line); border-left: 4px solid var(--coral); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 200ms ease-out, transform 200ms ease-out; }
 #infocard.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
@@ -283,9 +284,11 @@ body.touch #hud .btns button { min-height: calc(var(--s) * 3.9); padding: calc(v
 body.touch .minimap-wrap { --map-k: 9.8; top: calc(env(safe-area-inset-top, 0px) + var(--s) * 4.4); bottom: auto; left: calc(env(safe-area-inset-left, 0px) + var(--s) * 1.2); padding: calc(var(--s) * 0.55); }
 body.touch .minimap-wrap.zoomed { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: calc(var(--s) * 0.7); }
 body.touch .minimap-cap { display: none; }
+/* portrait (after「继续竖屏」): chips wrap below the buttons and the minimap column runs to ~15.5--s tall, so drop the capsule just under it */
+@media (orientation: portrait) {
+  body.touch #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 16.2 + var(--tip-drop, 0px)); max-width: min(calc(var(--s) * 34), 80vw); }
+}
 /* touch: info card becomes a bottom drawer, close to the safe area, scrollable inside, ≤38dvh */
-body.touch #fac-tip { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 16.5); transform: translate(-50%, calc(var(--s) * 0.6)); max-width: min(calc(var(--s) * 34), 80vw); }
-body.touch #fac-tip.show { transform: translate(-50%, 0); }
 body.touch #infocard { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 38dvh; transform: translateY(100%); border-radius: var(--r-lg) var(--r-lg) 0 0; border-left: 1px solid var(--line); border-top: 4px solid var(--coral); padding: var(--s3) calc(var(--s) * 4.6) calc(var(--s3) + env(safe-area-inset-bottom, 0px)) var(--s4); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 body.touch #infocard.show { transform: translateY(0); }
 body.touch #info-close { top: calc(var(--s) * 0.35); right: calc(var(--s) * 0.35); }

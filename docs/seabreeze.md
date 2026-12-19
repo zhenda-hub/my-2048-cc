@@ -50,7 +50,7 @@
 
 - 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。骑摩托艇时摇杆 `ny` 向上推 = 油门（模拟量）、向下拉 = 刹车 / 倒车、`nx` 左右 = 转向；左推左转、右推右转。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
-- 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「展开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
+- 设施介绍不再自动常驻：首次走进设施半径只在屏幕上方弹出单行名称胶囊（ⓘ + 设施名，高 ≥ 44px，**被动提示不可点击**，几秒后自动收起）；要打开介绍卡片，轻点场景里的设施（触屏从底部出抽屉，见下）。
 - 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
 - 长椅 / 躺椅：靠近长椅或沙滩躺椅点「互动」坐下 / 躺下休息（全部沙滩躺椅都可躺），再点「互动」、按跳或推摇杆起身；休息时仍可拖动画面转视角看天。
   - **「跑」= 常跑开关**：开启后**只要摇杆有前进输入**（`fwd > 0.1`，轻推即可，不必推到底）就以 6.6 m/s 奔跑，不再乘摇杆幅度；再点回到步行。开启态按钮加 `.on`（芥末黄高亮 + 外圈光晕）且 `aria-pressed="true"`，首次开启 toast「已开启奔跑：摇杆向前推一点就全速跑，再点一次取消」（取消 toast「已取消奔跑」）。
@@ -84,7 +84,7 @@
 
 - **自动弹出**：`main.js` 的 boot 在 `#loading` 淡出并移除（`done` 后 900ms）时调用 `openHelp()`；`#help` 加 `.show`、`#btn-help` 置 `aria-expanded="true"`、清空 `keys`/`jumpQueued` 并释放指针锁、焦点自动落到「开始游玩」（触屏可滚动查看后点它）。`openHelp / closeHelp / toggleHelp` 是唯一出入口（`H`、`? 说明` 按钮、`开始游玩`、`Esc`、打开时的 `Enter`/`Space`）；关闭时若焦点还在弹窗内会 `blur()`。
 - **模态**：`keydown` 第一段专门处理 `isHelpOpen()`，其余游戏键（移动/跳/E/R/F/L/N/C/M）在弹窗打开时不触发，`↑↓←→` / `Space` 不会滚动背后页面。
-- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍小胶囊（首次接近出现、点它展开、× 或 8 秒收起、轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍胶囊与点击查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
+- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍名称胶囊（首次接近在屏幕上方显示设施名、不可点击、自动收起；轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍名称胶囊（不可点）与点击场景设施查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
 - **布局**：`.help-card` 是纵向 flex 列（`max-height: 88dvh; overflow: hidden`），内容在 `.help-scroll` 里独立滚动（`overflow-y:auto; touch-action: pan-y; overscroll-behavior: contain`），底部 `.help-foot` 固定不滚，「开始游玩」`#help-close` 在所有视口都留在卡片内且在视口内（触屏 `min-height: 3.9--s` ≥ 44px）；卡片宽 `min(44--s, 94vw)`，各视口无横向溢出。
 
 ## 响应式刻度
@@ -169,13 +169,26 @@ npm run build
 ## 设施介绍：小胶囊 + 展开卡（不再常驻挡视线）
 
 - **旧行为**：每 0.1s 取最近设施直接常驻显示 `#infocard`（触屏在 844×390 下压住视野）；点画面设施强制显示 7s。
-- **新流程**（`main.js` 的 `updateInfoTick` / `showInfo` / `hideInfo` / `syncInfoUi`）：
-  1. **胶囊 `#fac-tip`**：仅 `game.mode === 'walk'` 且首次进入某设施 `f.r` 半径时出现一次（ⓘ + 设施名 +「展开」，`min-height: calc(var(--s)*3.9)` → 手机 44px）。同一设施在当前进入期间只提示一次；离开到 **1.25× 半径**外后重新武装。乘坐 / 巡航、导航中、放大地图打开、目的地列表打开时都不自动弹胶囊（条件在 `infoAllowed()`；离开这些状态时若仍在半径内会补弹一次）。
-  2. **点击胶囊** → 展开全文 `#infocard`（`showInfo(fac, false)`）：桌面为顶部居中卡片（`top: 12--s`，避开品牌 / chips / 右上按钮），触屏为底部抽屉（`left/right/bottom: 0`、`max-height: 38dvh`、`overflow-y: auto`、贴 `safe-area-inset-bottom`、关闭按钮 `3.9--s` = 44px）。8 秒无操作自动收起；在卡片内 `pointerdown / pointermove / wheel / touchstart / scroll` 会重置 8s 计时（`infoNote.until`）。
-  3. **点画面里的设施**（`pickFacilityAt`，鼠标点击或触屏轻点）→ 直接展开并 **pinned**（`infoNote.pinned = true`，不自动收起，只能点 × 关闭）。
-  4. 关闭：`#info-close`（×）或自动收起。进入乘坐 / 巡航时自动收起。胶囊展开过一次后本设施本次进入不再弹（`tipDone`）。
-- **触屏避让**：抽屉展开时 `body.info-open`，CSS 把 `#joy`、`.touch-actions`、`#prompt`、`#toast` 设成 `opacity:0; visibility:hidden; pointer-events:none`（不是 `display:none`，保留翻译可达）；桌面卡片与 chips、右上按钮、小地图、导航条、prompt、toast、keys 也不相交。胶囊在触屏放在底部 `16.5--s`（高于 prompt + toast 堆叠，低于摇杆顶），桌面在 `top: 12--s` 居中。
-- 几何验证（Playwright 量 rect）：844×390 / 667×375 / 1024×768（触屏 + 桌面）/ 1440×900 / 1920×1080 下，胶囊与卡片均不与 chips、右上按钮、小地图、导航条、prompt、actions、toast、keys 重叠。
+- **新流程**（`main.js` 的 `updateInfoTick` / `showInfo` / `hideInfo` / `syncInfoUi` / `placeInfoTip`）：
+  1. **名称胶囊 `#fac-tip`**：仅 `game.mode === 'walk'` 且首次进入某设施 `f.r` 半径时出现一次（ⓘ + 设施名，`min-height: calc(var(--s)*3.9)` → 手机 44px）。同一设施在当前进入期间只提示一次；离开到 **1.25× 半径**外后重新武装。乘坐 / 巡航、导航中、放大地图打开、目的地列表打开时都不自动弹胶囊（条件在 `infoAllowed()`；离开这些状态时若仍在半径内会补弹一次）。
+  2. **胶囊是被动名称提示，不可点击、不可聚焦**（S 组返工：「展开按钮不要了，这个功能不要了」）：节点从 `<button>` 改成 `<div id="fac-tip" role="status" aria-live="polite">`，删掉 `.tip-hint`「展开」文案与 `aria-label`，删掉 `infoTip` 的 `click` 监听（不再调 `showInfo` / `audio.click`），CSS 去掉 `cursor:pointer`、`#fac-tip:focus-visible` 与 `.show` 的 `pointer-events:auto` —— 胶囊恒为 `pointer-events:none`，点/划到它身后的画面照常转视角。`#fac-tip-name` 仍是「只在设施切换时写一次」的值节点，其余为静态节点，未改成逐帧写 `textContent`。
+  3. **点画面里的设施**（`pickFacilityAt`，鼠标点击或触屏轻点）→ 直接展开并 **pinned**（`infoNote.pinned = true`，不自动收起，只能点 × 关闭）。这是现在唯一从胶囊视图进入 `#infocard` 的路径（仍是桌面顶部居中卡片 / 触屏底部抽屉，未改）。
+  4. 关闭：`#info-close`（×）或自动收起。进入乘坐 / 巡航时自动收起。
+- **胶囊位置（全端顶部居中，不压屏幕中心）**：
+  - 根因：旧版触屏把胶囊放在底部 `16.5--s`（844×390 下 `y=159.5..203.6`、中心 47% 高度；667×375 44%、732×412 49%、1024×768 65%、390×844 75%），正好盖住画面中心/角色视野；桌面放在 `top: 12--s`（25% 高度）。
+  - 现在基础规则统一：`top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px))`（= 右上按钮行 top 0.9/1.9`--s` + 行高 + 0.6`--s` 间隙；手机上 61px、平板 78.8px、桌面 86.4px），入场动画从上方滑入（`translate(-50%, -0.6--s)` → `translate(-50%, 0)`），`max-width: min(24--s, 100vw - 34--s)` 保证居中时左右不碰左侧小地图 + 缩放胶囊（小地图列宽 ≈17`--s`）。
+  - 竖屏（`@media (orientation: portrait)` 内）：chiprow 换行到 87.5px、小地图列到 174.9px，胶囊改排到 `top: 16.2--s + --tip-drop`（183px，紧贴小地图列下方）、`max-width: min(34--s, 80vw)`。
+  - `--tip-drop`（`placeInfoTip()`，胶囊显示/换设施/`resize` 时跑一次，不是逐帧）：以胶囊水平范围为限，取 `.topright / .chiprow / .brand` 的底边最大值 + 间隙（0.15×min-height）− 基础 top，若为正则把胶囊往下顶到它们下面。默认中文单行 chip 时 drop=0（胶囊就在 5.4`--s`）；英译后 chip 换行（如 1440 桌面 chip 底 201.3、844 触屏 chip 底 69.7）时自动下移，避免与顶部其它 HUD 相交。
+- **触屏避让**：抽屉展开时 `body.info-open`，CSS 把 `#joy`、`.touch-actions`、`#prompt`、`#toast` 设成 `opacity:0; visibility:hidden; pointer-events:none`（不是 `display:none`，保留翻译可达）；桌面卡片与 chips、右上按钮、小地图、导航条、prompt、toast、keys 也不相交。
+- 几何验证（Playwright 量 rect，S 组返工后；`--s` 手机 11.3px / 平板 14.59px / 桌面 16px）：胶囊只剩「ⓘ 名称」，宽变窄（ferris 海风之眼 · 摩天轮：手机 160.7px、平板 206.9px、桌面 226.7px，高 44.1 / 56.9 / 62.4px）。
+  - 844×390 / 667×375 / 732×412 触屏：`y=61..105.1`，中心高度 21% / 22% / 20%。
+  - 1024×768 触屏与 1024×768 桌面：`y=78.8..135.7`，中心 14%。
+  - 390×844 竖屏触屏：`y=183..227.1`，中心 24%。
+  - 1440×900 桌面：`y=86.4..148.8`，中心 13%；1920×1080 桌面：`y=86.4..148.8`，中心 11%。
+  - 全部在视口内、位于上半部且不进屏幕中间 1/3 区域；与 chips、brand、右上按钮、小地图、缩放胶囊、导航条、prompt、toast、动作键、摇杆、keys、返回入口零重叠（两两判交），`scrollWidth - clientWidth === 0`，触摸高度 ≥44px。
+  - 行为：点/触胶囊中心命中的是 `#scene`（`elementFromPoint`），之后 `infoCard=null`、`body.info-open` 无、胶囊仍在；真实点选场景设施（`stall8` 气球小铺）在 1024×768 / 1440×900 / 1920×1080 桌面与 844×390 / 667×375 触屏均打开 `#infocard`（`infoPinned=true`、`cardShow=true`）。
+  - 模拟长英译（zone「Mechanical Ride Area · Eye of the Sea Breeze」+ time「Golden Hour · Dusk Lights」+ 胶囊名「Eye of the Sea Breeze · Ferris Wheel」）后：1440 桌面胶囊被 `--tip-drop` 顶到 `y=210.7..273.5`（中心 27%）、844 触屏到 `y=76.2..121.2`（中心 25%），与 chip/brand/按钮零重叠、仍在上半部。
+  - 截图：`.agents/shots/factip-sgroup2-*-{ferris,pendulum,sceneclick}.png`（各视口胶囊 / 点场景设施后卡片）、`.agents/shots/factip-sgroup-*-card-open.png`（点场景设施打开卡片）；更早的 `infotip-after-*` / `infotip-card-*` 为带「展开」旧版对照。
 
 ## 浏览器翻译兼容（英译 / 多语言）
 

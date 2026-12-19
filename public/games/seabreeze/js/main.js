@@ -299,6 +299,7 @@ function syncViewportSize() {
   resizeRenderer();
   mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
   applyMapZoom();
+  if (infoNote.tipVisible) placeInfoTip();
 }
 window.addEventListener('resize', syncViewportSize);
 window.addEventListener('orientationchange', syncViewportSize);
@@ -728,9 +729,29 @@ const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info
 
 // ---- facility info: capsule on first entering a facility radius → click to expand; scene click → pinned card
 const INFO_AUTO_MS = 8000;
-const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipNameFor: null };
+const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipNameFor: null, tipPlaced: false, tipPlacedFor: null };
 function infoAllowed() {
   return game.mode === 'walk' && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
+}
+// the capsule is a passive, non-clickable name hint at the top centre; --tip-drop pushes it just below the top HUD rows
+// when a chip wraps into extra lines (e.g. translated zone names) so it never overlaps chips / brand / top-right buttons
+function placeInfoTip() {
+  infoTip.style.removeProperty('--tip-drop');
+  if (!infoNote.tipVisible) return;
+  const cs = getComputedStyle(infoTip);
+  const gap = (parseFloat(cs.minHeight) || 44) * 0.15;
+  const top0 = parseFloat(cs.top) || 0;
+  const tr = infoTip.getBoundingClientRect();
+  let bottom = 0;
+  for (const el of document.querySelectorAll('.topright, .chiprow, .brand')) {
+    const st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.right <= tr.left || r.left >= tr.right) continue;
+    bottom = Math.max(bottom, r.bottom);
+  }
+  const drop = bottom + gap - top0;
+  if (drop > 0.5) infoTip.style.setProperty('--tip-drop', drop.toFixed(1) + 'px');
 }
 function syncInfoUi() {
   const open = !!game.infoFac;
@@ -738,7 +759,10 @@ function syncInfoUi() {
   if (infoNote.tipVisible && infoNote.tipFac) {
     if (infoNote.tipNameFor !== infoNote.tipFac) { infoNote.tipNameFor = infoNote.tipFac; infoTipName.textContent = infoNote.tipFac.name; }
   }
+  const wasShown = infoTip.classList.contains('show');
   infoTip.classList.toggle('show', infoNote.tipVisible);
+  if (!infoNote.tipVisible) { if (infoNote.tipPlaced) { infoNote.tipPlaced = false; placeInfoTip(); } }
+  else if (!wasShown || !infoNote.tipPlaced || infoNote.tipPlacedFor !== infoNote.tipFac) { infoNote.tipPlaced = true; infoNote.tipPlacedFor = infoNote.tipFac; placeInfoTip(); }
   hudInfo.classList.toggle('show', open);
   document.body.classList.toggle('info-open', open && isTouch);
 }
@@ -791,14 +815,6 @@ function updateInfoTick(now) {
   }
   syncInfoUi();
 }
-infoTip.addEventListener('click', (e) => {
-  e.preventDefault(); e.stopPropagation();
-  if (!infoNote.tipFac) return;
-  audio.click();
-  showInfo(infoNote.tipFac, false);
-  infoNote.tipVisible = false;
-  syncInfoUi();
-});
 infoClose.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hideInfo(); });
 // any interaction inside the card keeps the 8s auto-collapse timer alive
 for (const ev of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) {
