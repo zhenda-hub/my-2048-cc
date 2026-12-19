@@ -93,6 +93,15 @@ export function createAudio() {
         o.connect(lp); lp.connect(gg); gg.connect(sfx); o.start(t); o.stop(t + 1.4);
       }
     },
+    // bumper-car collision: low thump + short rubber squeal on the sfx bus
+    bumperHit() {
+      if (!ok()) return; const t = ctx.currentTime;
+      tone('sine', 150, 62, t, 0.14, 0.3, sfx, 0.004);
+      tone('square', 320, 210, t + 0.01, 0.09, 0.05, sfx, 0.004);
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'lowpass'; f.frequency.value = 700; env(g, t, 0.004, 0.16, 0.08);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.16);
+    },
     rideStart(id) {
       if (!ok()) return; state.rideId = id; state.lastDropT = 0; const t = ctx.currentTime; nextBeep = 0; step = 0;
       if (id === 'coaster') { tone('triangle', 392, 392, t, 0.12, 0.14); tone('triangle', 523.3, 523.3, t + 0.14, 0.12, 0.14); tone('triangle', 784, 784, t + 0.28, 0.3, 0.16); }

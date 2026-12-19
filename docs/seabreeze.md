@@ -9,8 +9,10 @@
 | `index.html` | HUD 结构（品牌 / 时段 / 设施胶囊与介绍卡 / 提示条 / toast 文案池 / 小地图 / 键盘提示 / 触屏控件 / 旋转引导 / 帮助 / 加载） |
 | `css/style.css` | 单刻度响应式 HUD（全部尺寸走 `--s`） |
 | `js/main.js` | 渲染器、输入（键盘 + 鼠标 + 触屏）、交互状态机、第三人称相机、HUD、`window.__park` 调试 API |
-| `js/character.js` | 程序化人物、移动/跳跃/坐姿；`inp.mf/ms` 支持摇杆模拟量 |
+| `js/character.js` | 程序化人物、移动/跳跃/坐姿、长椅坐姿与躺椅躺姿（`setResting / endResting`，`restBlend / lieBlend`）；`inp.mf/ms` 支持摇杆模拟量 |
+| `js/dog.js` | 程序化宠物犬：造型、跟随 / 待命 / 坐下 / 瞬移、腿 / 尾巴 / 耳朵动画；`__park.dog` 调试字段 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
+| `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night)` 驱动，`__park.fountain` 暴露） |
 
 ## 操作
 
@@ -32,7 +34,7 @@
 | `Esc` | 依次关闭：1× 目的地弹窗（焦点回 `#mm-list-btn`）→ 侧栏列表焦点（第一次 Esc 退出列表，地图仍开）→ 大地图（焦点回 `地图` 入口按钮）；不退出游戏、也不触发浏览器/游戏外的退出 |
 | 小地图标记（鼠标悬停） | 桌面鼠标悬停标记：canvas 画奶油色高亮圈、`#map-tip` 显示设施名、光标变 `pointer`；移出 / 拖动时清除；触屏不依赖悬停（点按仍是导航） |
 | 小地图标记 / 目的地图 / 侧边栏列表 | 开始步行导航：地图画沿步道的路线折线，导航条显示指向箭头 + 距离；到达自动结束。选中行同时加 `.on` 与 `aria-current="true"` |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃 / 饮料站买咖啡或果汁（免费，饮品摆到沙滩休憩区小桌）、巡航时退出 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、沙滩饮料站买咖啡或果汁（免费，饮品摆到沙滩休憩区小桌）、巡航时退出；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
 | `H` / 右上 `? 说明` / `Esc` | 打开 / 关闭操作说明弹窗（`#help`，`aria-expanded` 同步在 `#btn-help` 上）；`H` 或 `Esc` 都能关，焦点在「开始游玩」按钮上时 `Enter` 也可关 |
 
@@ -42,21 +44,43 @@
 
 **手机 / 平板（横屏，`body.touch`）**
 
-- 左下虚拟摇杆：移动（模拟量，推到底自动奔跑）；松手即停。
+- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
-- 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「点开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
-- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁 → 摆到沙滩休憩区小桌/退出巡航）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+- 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「展开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
+- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+- 长椅 / 躺椅：靠近长椅或沙滩躺椅点「互动」坐下 / 躺下休息（全部沙滩躺椅都可躺），再点「互动」、按跳或推摇杆起身；休息时仍可拖动画面转视角看天。
+  - **「跑」= 常跑开关**：开启后**只要摇杆有前进输入**（`fwd > 0.1`，轻推即可，不必推到底）就以 6.6 m/s 奔跑，不再乘摇杆幅度；再点回到步行。开启态按钮加 `.on`（芥末黄高亮 + 外圈光晕）且 `aria-pressed="true"`，首次开启 toast「已开启奔跑：摇杆向前推一点就全速跑，再点一次取消」（取消 toast「已取消奔跑」）。
+  - 推到底自动奔跑（`joy.mag > 0.97` → `inp.run = true`）保留，与 `跑` 开关叠加；摇杆向后 / 不动时不触发奔跑（后退仍是步行 3 m/s，静止 0）；键盘 `Shift` 逻辑不受影响。
+  - 旧实现的两个问题（用户反馈「跑按钮点不点都没啥用」）：① `character.js` 的 `targetSpeed = Math.min(1, dl) * speed` 把奔跑速度也乘了摇杆幅度——`mag 0.5` 时开跑只有 3.3 m/s（开/关 3.3 vs 1.5），且 `runBlend` 以 `speed > 4.2` 判定，根本看不到奔跑动画；② 多数人推摇杆本来就会推到底，`mag > 0.97` 已经自动 6.6 m/s，再点「跑」完全没变化。现在步行/奔跑都用 `speedScale`：奔跑恒为 1（6.6 m/s），步行模拟量映射 `clamp((mag − 0.12) / 0.38, 0, 1)`（`mag 0.5 → 3.0`、`mag 0.3 → 1.42`），键盘仍是满速。
 - 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
-- 右上按钮：时段 / 巡航 / 声音 / 说明（触屏下隐藏 `kbd` 键位与 fps）。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」。
+- 小地图：角落小地图**右侧边缘紧贴着一枚竖排 `+ / −` 胶囊**（两枚 44px 按钮，距地图面板外框 0.3`--s`，像地图自带的缩放控件）；点 `+ / −` 或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏列表的大地图）。触屏 1× **不显示「目的地」按钮**（`#mm-list-btn` 收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，仍留在 DOM 里供浏览器翻译；键盘 L 在触屏 1× 直接 no-op，`toggleDestList(true)` 也拒绝打开，#mm-list 弹窗只属于桌面）：目的地入口改为**轻点地图标记直接导航**，或点 `+ / 捏合 / F` 放大到大地图后用侧边栏列表。导航条 `#nav-hud`（宽 20`--s`）在触屏 1× 排在缩放胶囊右边、与小地图垂直居中；屏幕宽 ≤560px（窄竖屏）时改排到小地图下方。桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`）。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
 - `body.touch` 由 `main.js` 判定：`(pointer: coarse)` 或 `(hover: none) && maxTouchPoints > 0`。
 - 开局引导：加载遮罩移除后自动弹出 `#help` 操作说明（触屏显示「触屏操作」段，桌面显示键位表），点「开始游玩」或按 `Esc` / `H` 关闭；之后点右上「? 说明」或按 `H` 可再打开。
+
+## 手机浏览器全屏（Fullscreen API）
+
+手机浏览器里顶部状态栏 + 地址栏占掉了大量空间（横屏 844×390 / 667×375 尤其明显）。现在用 Fullscreen API 让游戏进入真全屏（隐藏系统状态栏和浏览器地址栏，像 App 一样），并支持随时退出。
+
+- **入口**：右上按钮区（`.btns`）最后一个按钮 `#btn-fullscreen`，与「时段 / 巡航 / 声音 / 说明」同一行。未全屏显示 `⛶ 全屏`（`title`＝「进入全屏，隐藏手机状态栏与浏览器地址栏」，`aria-label="进入全屏"`，`aria-pressed="false"`）；全屏时按钮加 `.on`（金色描边）并切换到 `⤢ 退出`（`aria-label="退出全屏"`，`aria-pressed="true"`）。文案是 `.fs-i[data-f=off|on]` 两个静态节点（同 `#btn-mute` 的做法，只切 class，翻译不丢），按钮宽约 60px（844×390，高 44px），触屏下 `min-height: calc(var(--s)*3.9)` ≥ 44px。
+- **自动请求**（仅触屏 `body.touch`，且浏览器支持）：用户手势里请求一次（`fsAutoTried` 只试一次，失败/被拒静默 `catch`，不弹错、不阻塞游戏）：
+  1. 关闭开局说明的「开始游玩」按钮 `#help-close` 点击时；
+  2. 若用户用 `Esc` / `H` 关了说明，则之后**首次点击画面**（capture 阶段的 `window` click，跳过 `button / a / input / select / textarea`，避免和按钮自己的手势打架）再尝试一次。
+  桌面端不会自动请求，只走按钮。
+- **请求方式**：`document.documentElement.requestFullscreen({ navigationUI: 'hide' })`，没有标准 API 时退回 `webkitRequestFullscreen()`；退出用 `document.exitFullscreen()` / `webkitExitFullscreen()`。请求成功/被拒的回调与 `fullscreenchange` / `webkitfullscreenchange` 都汇到 `syncFullscreenUi()`。
+- **横屏锁定**：进入全屏的**状态跃迁**（`fsWasOn` false→true）时，触屏上尽力 `screen.orientation.lock('landscape')`（`catch` 忽略失败，不强制）；退出全屏（true→false）时 `screen.orientation.unlock()`（`catch`）。用 `fsWasOn` 去重，`fullscreenchange` 与 promise 回调各触发一次时不会重复 lock/unlock。桌面不做方向锁。
+- **布局重排**：`syncFullscreenUi()` 给 `<html>` 和 `<body>` 加/去 `.fullscreen`，并调用 `syncViewportSize()`：更新 `camera.aspect` + `updateProjectionMatrix()`、`renderer.setSize(innerWidth, innerHeight)`、按新视口把地图缩放重新吸附到 1× / `mapZoomMax()` 两档；`resize`、`orientationchange`、`screen.orientation.change` 也走同一个 `syncViewportSize()`（原来两处各自挂的 `resize` 监听合并为这一处）。HUD 仍全部 `position: fixed; inset: 0` + `env(safe-area-inset-*)`，全屏后自动跟随新视口。
+- **退出方式**：① 点右上「⤢ 退出」按钮；② 按 `Esc` / 手机返回键（浏览器自己退出全屏，`fullscreenchange` 把 class、文案、`aria-pressed` 同步回来）；③ 帮助弹窗 `.help-touch` / `.help-keys` 里各加了一行「全屏」说明。
+- **iOS Safari 降级**：iPhone Safari 没有 `Element.requestFullscreen`（`fsSupported === false`）。此时自动请求直接跳过；点「⛶ 全屏」按钮不报错，只弹 toast 文案池 `#toast .toast-i[data-k="fs-unsupported"]`：「当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开」，其余游戏照常可玩。按钮保持「全屏」文案与 `aria-pressed="false"`，不假装进入全屏。
+- **调试**：`__park.fullscreen` 返回 `{ active, supported, autoTried }`；`__park.enterFullscreen()`（静默）/ `__park.exitFullscreen()` / `__park.toggleFullscreen()`。`body` / `html` 上的 `.fullscreen` 为状态 class。
 
 ## 开局引导 / 操作说明弹窗（`#help`）
 
 - **自动弹出**：`main.js` 的 boot 在 `#loading` 淡出并移除（`done` 后 900ms）时调用 `openHelp()`；`#help` 加 `.show`、`#btn-help` 置 `aria-expanded="true"`、清空 `keys`/`jumpQueued` 并释放指针锁、焦点自动落到「开始游玩」（触屏可滚动查看后点它）。`openHelp / closeHelp / toggleHelp` 是唯一出入口（`H`、`? 说明` 按钮、`开始游玩`、`Esc`、打开时的 `Enter`/`Space`）；关闭时若焦点还在弹窗内会 `blur()`。
 - **模态**：`keydown` 第一段专门处理 `isHelpOpen()`，其余游戏键（移动/跳/E/R/F/L/N/C/M）在弹窗打开时不触发，`↑↓←→` / `Space` 不会滚动背后页面。
-- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 提示条可点 / 设施介绍小胶囊（首次接近出现、点开展开、× 或 8 秒收起、轻点场景设施打开介绍卡）/ 小地图（目的地 | + − | 导航条、弹窗列表、两档放大、双指捏合）/ 右上按钮 / 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡与果汁免费，饮品会摆到旁边沙滩休憩区的小桌）/ 设施介绍胶囊与点击查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
+- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍小胶囊（首次接近出现、点它展开、× 或 8 秒收起、轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍胶囊与点击查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
 - **布局**：`.help-card` 是纵向 flex 列（`max-height: 88dvh; overflow: hidden`），内容在 `.help-scroll` 里独立滚动（`overflow-y:auto; touch-action: pan-y; overscroll-behavior: contain`），底部 `.help-foot` 固定不滚，「开始游玩」`#help-close` 在所有视口都留在卡片内且在视口内（触屏 `min-height: 3.9--s` ≥ 44px）；卡片宽 `min(44--s, 94vw)`，各视口无横向溢出。
 
 ## 响应式刻度
@@ -74,7 +98,7 @@
 | 区域 | 桌面 | 触屏横屏 |
 |---|---|---|
 | 品牌 block | 左上 | 隐藏（让给返回入口 + 小地图） |
-| 小地图 | 左下 | **左上**（返回入口下方；legend 隐藏） |
+| 小地图 | 左下（下方按钮栏 `目的地 L / 地图 F / + −`） | **左上**（返回入口下方；legend 隐藏；**右侧紧贴竖排 `+ / −` 胶囊，无「目的地」按钮**，导航条排在胶囊右边） |
 | 移动 | 键盘 | **左下** 虚拟摇杆 |
 | 视角 | 鼠标 | 画面拖动（灵敏度 ×1.6） |
 | 动作 | `Shift / Space / E` | **右下** 跑 / 跳 / 互动 |
@@ -95,7 +119,8 @@ npm run build
 1. 视口覆盖：手机横屏 844×390 / 667×375 / 732×412、平板 1024×768 / 1180×820、桌面 1440×900 / 1920×1080 / 2560×1440、竖屏 390×844。
 2. 量 `documentElement.scrollWidth - clientWidth === 0`；HUD 各块 `getBoundingClientRect()` 都在视口内且互不重叠（joystick × minimap、joystick × actions、chiprow × topright、minimap × backlib、prompt × actions、胶囊 / 抽屉 × 其余 HUD 等）。
 3. 量字号：`.chip` 手机 12.4px → 平板 16.05 / 17.14px → 1080p 17.6px（单调）；触屏控件均 ≥ 44px；`#keys`、`#lockhint`、`#fps` 在触屏隐藏，桌面显示。
-4. 触控事件（CDP `Input.dispatchTouchEvent`）：推摇杆 → `player.distanceWalked` 增加、松手停止；拖动画面 → `state.camYaw` 变化；`跳` → `onGround=false`；`跑` → `__park.touch.sprint`；传送到摩天轮互动点 → 提示条出现、点提示条或 `互动` 键 → `state.mode === 'riding'`。
+4. 触控事件（CDP `Input.dispatchTouchEvent`）：推摇杆 → `player.distanceWalked` 增加、松手停止；拖动画面 → `state.camYaw` 变化；`跳` → `onGround=false`；`跑` → `__park.touch.sprint`、`.on`、`aria-pressed`、toast；传送到摩天轮互动点 → 提示条出现、点提示条或 `互动` 键 → `state.mode === 'riding'`。
+   跑按钮实测（844×390 触屏，推摇杆后读 `player.speed`）：off `mag 0.5` → 3.00、`mag 0.8` → 3.00、`mag 0.3` → 1.42、`mag 1.0`（推到底）→ 6.60；点「跑」开启后 `mag 0.5 / 0.3 / 1.0` 均 6.60；开启态静止 0、向后 `mag 0.8` → 3.00（不误跑）；再点关闭 `mag 0.5` → 3.00。桌面 `W` 3.00、`Shift+W` 6.60 不变。按钮 47.5×47.5px（≥44）、`elementFromPoint` 命中自身不被遮挡。
 5. 竖屏触屏：`#rotate-hint` 覆盖视口；点「继续竖屏」后 `display:none`。
 6. 桌面回归：`body.touch` 不出现，键盘 W 移动、Shift+W ≈ 6.6 m/s、鼠标拖动转视角、触屏控件不可见。
 7. 地图快捷键与桌面体验（1366×768 / 1920×1080 / 2560×1440，Playwright `chromium.launch({ channel: 'chrome' })`）：
@@ -103,13 +128,19 @@ npm run build
    - 阻塞：地图打开时按住 `W`/`Shift+D`/`Space` 并点按 `E`、`R`，`__park.state.pos`、`distanceWalked`、`onGround`、`mode` 不变，`N` 仍能切时段；关闭后 `W` 与 `ArrowUp` 都能重新移动、`Space` 能跳。1× 弹窗打开时同样阻塞。
    - 悬停：`page.mouse.move` 到 `__park.map.facilityScreen(id)`，断言 `__park.mapHover === id`、`#map-tip` 文本 = 设施名且在视口内、`getComputedStyle(#minimap).cursor === 'pointer'`、canvas `toDataURL()` 前后不同（画了高亮圈）；移开后三者清零，点击标记仍走 `hitTestMapTarget` 开始导航。触屏轻点标记不产生 hover / tip。
    - 布局：1× 按钮栏（目的地 / 地图 / + / −）同一行贴在地图下方；放大态 rect 断言 `.minimap-wrap`、`#minimap`、`.map-side`、`#map-close`（在 `.map-side-head` 内）、`#map-zoom-in/out`（在画布内左下）、`#nav-hud`（在地图顶部、不压侧栏和缩放键）、`.keys`、`.topright` 都在视口内且互不重叠；`documentElement.scrollWidth === clientWidth`；`body.map-open` 时 `.brand/.chiprow/.topright/.keys` 的 opacity ≤ 0.3。
-   - 触屏回归（`hasTouch: true`，844×390 / 667×375 / 1024×768）：`body.touch`、无横向溢出、`#map-open-btn` 隐藏、`目的地 | + − | 导航条` 一行不重叠、触控目标 ≥44px、CDP 触摸推摇杆角色移动、点目的地开弹窗（行 ≥44px）、点行导航、点 `+` 放大后 `body.map-open` 且 `#map-close` ≥44px、摇杆/动作键仍可见、点 `#map-close` 收起。
+   - 触屏回归（`hasTouch: true`，844×390 / 667×375 / 1024×768 / 568×320）：`body.touch`、无横向溢出、`#map-open-btn` 隐藏、`#mm-list-btn` 0×0 + `visibility:hidden` + `pointer-events:none` 且 `elementFromPoint` 不命中、触屏按 L / 点隐藏按钮不会打开 `#mm-list`（`body.mm-list-open` 不出现）；`+ / −` 是贴在小地图面板右侧边缘的一枚竖排胶囊（按钮 rect 距 `.minimap-wrap` 外框 0.3`--s`，尺寸 ≥44px）；导航激活时 `#nav-hud`（在胶囊右侧，与小地图垂直居中）不与胶囊 / chips / 右上按钮 / 返回入口 / 摇杆 / 动作键 / toast 重叠；触控目标 ≥44px；CDP 触摸推摇杆角色移动、轻点地图标记开始导航、点 `+` 放大后 `body.map-open` + 侧边栏可点行导航 + `#map-close` ≥44px、点 `−` 回 1×、摇杆/动作键仍可见、双指捏合放大 / 捏合回 1×；`#mm-list` 即使被强行加 `.open` 在触屏 1× 仍不可见。桌面 1440×900 仍显示 `目的地 L / 地图 F / + −` 按钮栏，L/F 快捷键、按钮点击、弹窗列表（30 行）与行点击导航正常。
    - 其它回归：`N` 时段、`C` 巡航、`M` 静音、`H` 说明、场景滚轮改 `camDist`、小地图滚轮两档切换（放大后地图移到居中，要先移到新位置再滚）、鼠标拖动改 `camYaw`（拖完记得 `exitPointerLock()` 再继续测指针命中）、`R` 回入口、`E` 登上摩天轮。
 8. 开局引导（844×390 / 667×375 / 1024×768 触屏 + 390×844 竖屏触屏 + 1366×768 / 1440×900 / 1920×1080 桌面，脚本 `.agents/taskc/sb-help.mjs` 的思路）：
    - 首次加载后等 `#help.show`（约 1.3s，loading 移除之后），断言 `__park.helpOpen === true`、`#btn-help[aria-expanded=true]`、焦点在 `#help-close`、loading 已移除、无横向溢出；竖屏触屏要先点 `#rotate-dismiss`（`#rotate-hint` z-index 60 在说明之上）。
    - 布局：`.help-card` 与 `#help-close` 的 rect 都在视口内且在卡片内（按钮固定在 `.help-foot` 不随内容滚动），触屏按钮高 ≥44px；`.help-scroll` `overflow-y:auto` 且 `scrollTop` 能滚到底、`#help-close` 的 y 不动；卡片 `scrollWidth <= clientWidth`。
    - 内容：桌面 `.help-keys` 可见 / `.help-touch` 隐藏，触屏相反；文本包含全部要点（桌面 35 词、触屏 29 词 / 含 F·L·Enter·Esc、8 类设施名、气球小吃与饮料站、胶囊、摇杆、双指捏合、横屏、外接键盘）。
    - 模态：弹窗打开时按 W / F / C / E 不移动、不开地图、不进巡航；关掉后 W 能走。关闭途径：点「开始游玩」、`H` 开/关、`Esc` 关、点 `? 说明` 再开、焦点在按钮上按 `Enter` 关。
+9. 手机全屏（Playwright `addInitScript` 桩 `Element.prototype.requestFullscreen` / `Document.prototype.exitFullscreen` / `Document.prototype.fullscreenElement` / `screen.orientation`，同时另跑一次不桩的真全屏；844×390、667×375、1024×768 触屏 + 1440×900 桌面 + 844×390 无 API 环境，脚本在临时目录，不进仓库）：
+   - 初始：按钮「⛶ 全屏」、`aria-pressed=false`、无 `.fullscreen`、`req=0`；触屏点「开始游玩」→ `requestFullscreen` 调用 1 次且参数 `{ navigationUI: 'hide' }`、`screen.orientation.lock('landscape')` 1 次，`html/body.fullscreen`、按钮 `.on` + 「⤢ 退出」+ `aria-label=退出全屏`；桌面关闭说明不自动请求、不做方向锁。
+   - 按钮来回切换：退出调用 `exitFullscreen` 1 次、状态复位、`unlock` 1 次；再点重新进入；外部退出（直接调 `document.exitFullscreen()`，等同 Esc/返回）后 class/文案/`aria-pressed` 同步；自动请求只发生一次（退出后再点画面不再请求）。
+   - 无 API（删掉 `requestFullscreen`/`webkitRequestFullscreen`）：关闭说明不报错；点「全屏」只弹 `fs-unsupported` 提示、不进入假全屏、`pageerror` 0；之后键盘 W 仍能移动。
+   - 布局（全屏态）：各视口 `scrollWidth <= clientWidth`；`#btn-fullscreen` 高 ≥44px（触屏）、在视口内；右上 5 个按钮互不重叠；`.topright` × `.chiprow`、`.minimap-wrap` × `#backlib`、`#joy` × `.touch-actions`、`.minimap-wrap` × `#joy` 均不重叠（667×375 下 topright x=330 vs chiprow 右缘 305）。帮助弹窗加入全屏说明后 `.help-card` / `#help-close` 仍在视口内、无横溢（844×390 / 667×375 / 1024×768）。
+   - 实测：**123/123 断言通过**，`pageerror` 0；真全屏（不桩）下 `__park.fullscreen.active === true`、`#scene` 画布 = 视口尺寸、`aria-label=退出全屏`；`npm run check:games`（17 文件 / 18 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
 
 `window.__park.touch` 暴露 `{ isTouch, joy: { active, nx, ny, mag }, sprint }`，`__park.state` 原有字段不变。
 
@@ -121,21 +152,21 @@ npm run build
   `setMapZoom(z)` 以 `(1+max)/2` 为界吸附到两档；`+` 直接到最大、`−` 直接回最小，到档后按钮 `disabled`；滚轮上/下、双指张开/捏合也只是在两档间切换（捏合按相邻两次距离比 ±12% 触发）；`resize` 重新吸附。
 - **放大时的侧边栏** `.map-side`（默认 `display:none`，`.zoomed` 时显示，左侧有 1px 分隔线）：宽度 17`--s`，高度 = 地图画布高度（`height: calc(var(--s) * var(--map-k) * var(--mz))`，否则列表会把面板撑成长条并跑到屏幕外——踩过）。结构：标题 + 图例 → **设施信息卡**（未选时提示，选中后显示名称/英文名/描述/实时距离/「关闭」按钮）→ **设施列表**（按 游乐设施 / 地标 / 服务 / 摊位 分组，由 `ctx.facilities` 动态生成共 33 项（含海风饮料站、沙滩休憩区），`overflow-y:auto` 内部滚动，右侧显示距离）。
 - **步行导航（`js/mapnav.js`）**：
-  - `mapnav.js` 是纯函数模块（不依赖 DOM/Three，可 Node 直接 import）：`mapXY / mapToClient / clientToBacking / clientToMapWorld` 投影；`buildRoute(px,pz,tx,tz)` 在人工步道图（主街 / 喷泉环 / 步道 / 栈道 / 沙滩 / 码头 / 机械区环路 + 各设施入口）上 Dijkstra 寻路；`buildNavTargets(facilities, interactables)` 生成 32 个导航目标（去掉 `zone` 远景地标；有互动锚点的设施用锚点作终点，其余用手工入口 `NAV_OVERRIDES`，饮料站 `drinks → (56.8, 16)`、休憩区 `rest → (63.8, 5)` 为手工入口）。
-  - 选中方式：点大地图/小地图上的设施标记（`hitTestMapTarget`，22 CSS px 内取最近）、点 1× 小地图下方「目的地」按钮弹出 `#mm-list` 列表、或放大后点侧边栏列表项（两套列表共用 `navTargets`，都调 `selectDestination(id)` / `toggleDestination(id)`）。再点已选中的侧边栏项、`#nav-cancel ×`、`#map-nav-clear`（结束导航）都会取消。
-  - 导航条 `#nav-hud`（箭头 + 名称 + 距离 + ×）：1× 时在桌面浮在小地图上方、触屏排在角落小地图右侧一行（`目的地 | + − | 导航条`）；放大后浮在大地图顶部居中。**箭头指向**：不用最近的图节点（它在玩家走过节点后还在身后，会导致箭头来回指——踩过），而是 `lookaheadPoint()` 沿「玩家 → 路点」折线取前方 6m 处作为目标（`nav.nextX/nextZ`）；`trimRouteFrom()` 先把在玩家身后、绕路才经过的前导节点剪掉；方位相对**真实相机视线**（`camera.getWorldDirection` 的水平分量，不是 `cam.yaw`），右向量 = `(-fz, fx)`，`atan2(R·V, F·V)` 得 0° 正前、+90° 向右（顺时针，匹配 CSS `rotate()`）。`updateNav()` 在 10Hz HUD tick 里跑：每 0.9s 或离开上次起点 2.5m 重算 `buildRoute`，剪掉 2.2m 内已走过的路点，步行模式下进入 `arriveR` 自动 `completeNav()`（toast「已到达」）。
+  - `mapnav.js` 是纯函数模块（不依赖 DOM/Three，可 Node 直接 import）：`mapXY / mapToClient / clientToBacking / clientToMapWorld` 投影；`buildRoute(px,pz,tx,tz)` 在人工步道图（主街 / 喷泉环 / 步道 / 栈道 / 沙滩 / 码头 / 机械区环路 + 各设施入口）上 Dijkstra 寻路；`buildNavTargets(facilities, interactables)` 生成 30 个导航目标（去掉 `zone` 远景地标；有互动锚点的设施用锚点作终点，其余用手工入口 `NAV_OVERRIDES`；饮料站 `drinks → (56.8, 16)`、休憩区 `rest → (63.8, 5)` 为 G 组新增手工入口，共 32 个导航目标）。
+  - 选中方式：点大地图/小地图上的设施标记（`hitTestMapTarget`，22 CSS px 内取最近）、桌面 1× 点小地图下方「目的地」按钮（或 `L`）弹出 `#mm-list` 列表、或放大后点侧边栏列表项（两套列表共用 `navTargets`，都调 `selectDestination(id)` / `toggleDestination(id)`）。**触屏 1× 不提供 `#mm-list` 弹窗**（没有「目的地」按钮；目的地从放大后的侧边栏列表或直接点地图标记进入，外接键盘 `L` 在触屏 1× 为 no-op，放大态仍聚焦侧栏第一行）。再点已选中的侧边栏项、`#nav-cancel ×`、`#map-nav-clear`（结束导航）都会取消。
+  - 导航条 `#nav-hud`（箭头 + 名称 + 距离 + ×）：1× 时在桌面浮在小地图上方、触屏排在缩放胶囊右侧并与小地图垂直居中（`left: calc(100% + 5.25--s)` 相对 `.minimap-stage`）；放大后浮在大地图顶部居中。**箭头指向**：不用最近的图节点（它在玩家走过节点后还在身后，会导致箭头来回指——踩过），而是 `lookaheadPoint()` 沿「玩家 → 路点」折线取前方 6m 处作为目标（`nav.nextX/nextZ`）；`trimRouteFrom()` 先把在玩家身后、绕路才经过的前导节点剪掉；方位相对**真实相机视线**（`camera.getWorldDirection` 的水平分量，不是 `cam.yaw`），右向量 = `(-fz, fx)`，`atan2(R·V, F·V)` 得 0° 正前、+90° 向右（顺时针，匹配 CSS `rotate()`）。`updateNav()` 在 10Hz HUD tick 里跑：每 0.9s 或离开上次起点 2.5m 重算 `buildRoute`，剪掉 2.2m 内已走过的路点，步行模式下进入 `arriveR` 自动 `completeNav()`（toast「已到达」）。
   - 绘制：`drawMinimap` 在玩家与路点/终点间画金色实线折线（深色描边 + `#f2b84b`，宽 6.8/12.8 × `k`），目标设施点加脉冲描边、终点画珊瑚色圆点 + 脉冲环；**只有导航激活时才有动画**。
   - 侧边栏信息卡与导航共用 `nav.target`：放大时显示所选设施的英文名 / 描述 / 实时距离 /「结束导航」。
 - 地图画布保持纯图形：底图只画区域/道路/地标色点，**不写任何汉字**（`drawParkMap` 的 `dot()` 只画圆、不画字；地标名在侧边栏），**不画游客点**（`drawMinimap` 无 crowd dots）和**树木提示点**（`drawParkMap` 已删 trees hint），避免小地图显得乱。
 - 小地图上**不画可互动的脉冲光圈**（曾在 `ctx.interactables` 处画过 7 个一直扩散的黄圈，用户反馈太乱已删）；图例只留 设施 / 摊位 / 地标，互动提示由世界里的 `#prompt` 和 `互动` 键负责。
-- 交互：`#minimap` 设 `pointer-events:auto; touch-action:none`，`wheel` 阻止冒泡（不带动镜头缩放）；Pointer Events 跟踪多指与位移，单指轻点（位移 <10px 且未捏合）用于点选标记。放大时缩放按钮挪到地图左下角（`.minimap-wrap.zoomed .map-zoom-ctl`，距左/下 0.6`--s`），远离右侧侧边栏；放大时「目的地」弹窗按钮和 `#mm-list` 隐藏（侧边栏列表接替）。触屏 1× 时 `目的地` 按钮（`min-width: 5.9--s; max-width: 9.2--s`，英文可换行）、`+ / −`（`10.4--s` 起）和导航条（`19.4--s` 起，宽 20`--s`）排在角落小地图右侧一行；屏幕宽 ≤560px 时导航条改排到小地图下方（避免右溢出）；导航条/侧边栏的距离拆成「数字值节点 + 静态 m 单位」。
+- 交互：`#minimap` 设 `pointer-events:auto; touch-action:none`，`wheel` 阻止冒泡（不带动镜头缩放）；Pointer Events 跟踪多指与位移，单指轻点（位移 <10px 且未捏合）用于点选标记。放大时缩放按钮挪到地图左下角（`.minimap-wrap.zoomed .map-zoom-ctl`，距左/下 0.6`--s`），远离右侧侧边栏；放大时「目的地」弹窗按钮和 `#mm-list` 隐藏（侧边栏列表接替）。**触屏 1× 布局**：`.minimap-wrap` 左上（`--map-k: 9.8`）；`#mm-list-btn` 隐藏成 0×0（`opacity:0; visibility:hidden; pointer-events:none`，不用 `display:none`，翻译仍能读到「目的地」文本），`#mm-list` 弹窗在触屏 1× 永不可见（CSS 用 `body.touch .minimap-wrap:not(.zoomed) .mm-list` 兜底 + JS `toggleDestList` / `mapListShortcut` 拒绝打开）；`.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧 `left: calc(100% + 0.3--s)`、`top: 0.55--s`（与地图画布顶对齐），两枚 3.9`--s` 圆形按钮叠成一枚深色竖胶囊（`background: var(--panel); border-radius: 999px`，中间 1px 分隔线，`−` 在 1× 为 `disabled` 但保持 0.5 不透明度可见）；导航条 `.mm-nav` 相对 `.minimap-stage` 定位在 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`，宽 20`--s`，与小地图垂直居中。实测 844×390 / 667×375 / 568×320（`--s` 11.3px）：按钮距面板外框 3.4px（0.30`--s`）、按钮 44.1×44.1px，胶囊底 y=147.0；导航条 (190.8, 86.4, 226×51.7)；568×320 下胶囊底与欢迎 toast 顶（150.7）仍留 3.7px，摇杆顶 169.7。1024×768（`--s` 14.59px）：按钮 56.9px、间距 4.4px（0.30`--s`）。屏幕宽 ≤560px（窄竖屏）时导航条改排到小地图下方（`transform: none`；避免右溢出），缩放胶囊仍在右侧。导航条/侧边栏的距离拆成「数字值节点 + 静态 m 单位」。
 - 调试：`__park.mapZoom / mapZoomMax / setMapZoom(z)`、`__park.map.{state, worldToScreen, screenToWorld, facilityScreen, targetScreen}`、`__park.nav.{state, targets(), select(id), cancel()}`；另保留 `selectedFacility / selectFacility(id) / clearSelection() / destScreenPos(id) / facilityScreenPos(id) / pickDestAt / pickFacilityAt(cx, cy)`。`__park.state` 新增 `infoCard`（展开中的设施名）、`infoPinned`、`facilityTip`（胶囊显示中的设施名）；`body` 上会有 `mm-list-open / navigating / info-open / map-zoomed` 状态 class。
 
 ## 设施介绍：小胶囊 + 展开卡（不再常驻挡视线）
 
 - **旧行为**：每 0.1s 取最近设施直接常驻显示 `#infocard`（触屏在 844×390 下压住视野）；点画面设施强制显示 7s。
 - **新流程**（`main.js` 的 `updateInfoTick` / `showInfo` / `hideInfo` / `syncInfoUi`）：
-  1. **胶囊 `#fac-tip`**：仅 `game.mode === 'walk'` 且首次进入某设施 `f.r` 半径时出现一次（ⓘ + 设施名 +「点开」，`min-height: calc(var(--s)*3.9)` → 手机 44px）。同一设施在当前进入期间只提示一次；离开到 **1.25× 半径**外后重新武装。乘坐 / 巡航、导航中、放大地图打开、目的地列表打开时都不自动弹胶囊（条件在 `infoAllowed()`；离开这些状态时若仍在半径内会补弹一次）。
+  1. **胶囊 `#fac-tip`**：仅 `game.mode === 'walk'` 且首次进入某设施 `f.r` 半径时出现一次（ⓘ + 设施名 +「展开」，`min-height: calc(var(--s)*3.9)` → 手机 44px）。同一设施在当前进入期间只提示一次；离开到 **1.25× 半径**外后重新武装。乘坐 / 巡航、导航中、放大地图打开、目的地列表打开时都不自动弹胶囊（条件在 `infoAllowed()`；离开这些状态时若仍在半径内会补弹一次）。
   2. **点击胶囊** → 展开全文 `#infocard`（`showInfo(fac, false)`）：桌面为顶部居中卡片（`top: 12--s`，避开品牌 / chips / 右上按钮），触屏为底部抽屉（`left/right/bottom: 0`、`max-height: 38dvh`、`overflow-y: auto`、贴 `safe-area-inset-bottom`、关闭按钮 `3.9--s` = 44px）。8 秒无操作自动收起；在卡片内 `pointerdown / pointermove / wheel / touchstart / scroll` 会重置 8s 计时（`infoNote.until`）。
   3. **点画面里的设施**（`pickFacilityAt`，鼠标点击或触屏轻点）→ 直接展开并 **pinned**（`infoNote.pinned = true`，不自动收起，只能点 × 关闭）。
   4. 关闭：`#info-close`（×）或自动收起。进入乘坐 / 巡航时自动收起。胶囊展开过一次后本设施本次进入不再弹（`tipDone`）。
@@ -148,7 +179,7 @@ npm run build
 - **静态节点池**（隐藏项不用 `display:none`，用 `position:absolute; opacity:0; visibility:hidden`；`.on` 回到文档流）：
   - `#zone`：15 个 `.zone-i`（对应 `zoneName()` 的全部返回），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
   - `#timeofday`：3 个 `.time-i`，`setTime()` 只切 `.on`。
-  - `#prompt-text`：15 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry + 触屏 / 桌面乘坐 + 巡航）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
+  - `#prompt-text`：18 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry + 触屏 / 桌面乘坐 + 巡航 + 新增 `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
   - `#toast`：每个固定文案一个 `.toast-i[data-k]`（自带气泡样式），`toast(key, ms, {name})` 只加 `.on`；`exit / nav-cancel / nav-arrive` 的设施名是独立的 `.toast-name` 值节点。中文原文逐字保留。
   - `#info-kind`：4 个 `.kind-i`（游乐设施 / 摊位 / 服务 / 地标），`showInfo()` 只切 `.on`；`#info-en` 只写英文名本身（不再拼「类别 · 英文名」）。
   - `#btn-mute`：`.mute-lbl > .mute-i[data-m=off|on]` 两个静态文案，`refreshMute()` 只切按钮 `.off`（不再 `textContent=''` 重建）。
@@ -159,7 +190,7 @@ npm run build
   - 标签 + 数值改 grid（`minmax(0,1fr) auto`）：`.map-dest`、`.mm-item`、`.nav-text`；名称列 `overflow-wrap:anywhere`，数值列 `justify-self:end; white-space:nowrap`，英译变长也不会把距离挤出视口。
   - `letter-spacing` 收到 ≤0.04em：`brand-sub`(.18→.04) / `chip-time`(.06→.03) / `map-dest-group`(.08→.04) / `#info-en`(.06→.02) / `#backlib`(.06→.04) / `map-side-head h3`(.06→.04) / `minimap-cap`(.06→.04) / `load-card h1`(.1→.06)（均为短标题；长文本更小）。
   - `#prompt kbd` 右侧留白从 3.2`--s` 收到 1.2`--s`（虚线位置 `3.25--s` 跟着收），英文长句下不再空一大洞；`#toast` 圆角从 `999px` 改 `--r-lg`，多行英文不再畸形；`.help-grid` 列改 `minmax(0, 13.5--s) minmax(0, 1fr)`，`kbd` 可换行；`.help-touch/.help-keys/.help-route` 加 `overflow-wrap:anywhere`。
-  - 窄竖屏（390×844，`allow-portrait` 时才可达）：放大后侧边栏地图很小，`.map-side` 改整列纵向滚动（`@media (orientation: portrait)`），避免卡片被裁掉；`@media (max-width:560px)` 把触屏导航条排到小地图下方。
+  - 窄竖屏（390×844，`allow-portrait` 时才可达）：放大后侧边栏地图很小，`.map-side` 改整列纵向滚动（`@media (orientation: portrait)`），避免卡片被裁掉；`@media (max-width:560px)` 把触屏导航条排到小地图下方（`transform: none`，缩放胶囊仍在右侧，实测两者不重叠）。
 - **验收**：模拟翻译探针（TreeWalker 把真实英文写进文本节点，视口 390 触屏 / 844×390 / 667×375 / 768×1024 / 1024×768 触屏+桌面 / 1440×900 / 1920×1080，状态：默认、帮助打开、胶囊+prompt+toast、卡片展开、放大地图+导航、长名导航、目的地列表、1× 导航、取消 toast、乘坐提示）横溢 / 逐元素出视口 / 文本截断问题数均为 **0**；再触发走一步、按 N / M、切区域、开始 / 取消导航、买咖啡 / 果汁摆桌、进入设施展开卡片等 JS 更新后，`#zone / #timeofday / mute / prompt 模板 / toast 模板 / info 类别 / 侧栏分组 / End Navigation` 等标签仍是英文（动态设施名按设计只在切换时写一次）。
 
 ## 被裁 / 截断文本修复清单
@@ -167,7 +198,7 @@ npm run build
 - `#zone`（触屏 `max-width:12--s` + ellipsis nowrap）：长区域名如「机械游乐区 · 怒海狂涛」被截成半截 → 去掉 ellipsis，允许在 chip 内换行（chip 高度自适应）。
 - `.nav-text b`（`max-width:11.5--s` + ellipsis nowrap）：长设施名被截断 → 去掉宽度上限与 ellipsis，允许换行；距离列独立成 `auto` 列不被挤压。
 - `.map-dest-name` / `.mm-item-name`（ellipsis nowrap）：改为可换行 + `overflow-wrap:anywhere`，行高 1.3，grid 三列对齐（圆点 / 名称 / 距离）。
-- `.mm-btn-text`（触屏按钮固定宽 5.9--s + 高 3.9--s）：「目的地」英译成 Destinations 会被裁 / 压到缩放按钮 → 按钮改为 `width:auto; min-width:5.9--s; max-width:9.2--s; height:auto; min-height:3.9--s`，文本可换行；缩放按钮与导航条起点相应右移（10.4--s / 19.4--s）腾位。
+- `.mm-btn-text`（触屏按钮固定宽 5.9--s + 高 3.9--s）：「目的地」英译成 Destinations 会被裁 / 压到缩放按钮 → 按钮改为 `width:auto; min-width:5.9--s; max-width:9.2--s; height:auto; min-height:3.9--s`，文本可换行；缩放按钮与导航条起点相应右移（10.4--s / 19.4--s）腾位。**后续 Q 组**：触屏 1× 直接不再显示「目的地」按钮（收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，文本仍在 DOM 供翻译），缩放按钮改为紧贴地图右侧的竖胶囊、导航条排在胶囊右边；桌面按钮栏不变。
 - `#prompt-text`（nowrap）：英译长句横向溢出 → 允许换行 + `#prompt` 限宽；kbd 右侧留白收紧。
 - `#toast`：长英文换行时 `border-radius:999px` 畸形 → 改 `--r-lg`；每条 toast 独立气泡，宽度由自身内容决定。
 - `.help-grid`（固定首列 13.5--s）：`kbd` 内英文/长词挤出列宽 → `minmax(0, …)` 列 + `kbd { max-width:100%; white-space:normal }` + `overflow-wrap:anywhere`。
@@ -214,11 +245,14 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 ## 设施可玩性（8 个设施全部可乘 + 常驻动画）
 
 - **7 个可乘设施**：摩天轮 `ferris`、过山车 `coaster`、跳楼机 `drop`、大摆锤 `pendulum`、旋转木马 `carousel`、碰碰车 `bumper`、摆渡船 `ferry`。每个 ride 都实现 `board() / canExit() / exit() / update(dt,t) / camera(pos,look)`，并在 `interactables` 里有一个互动锚点（`main.js` 的 `tryInteract` 通过 `rides[it.id]` 派发，提示条按 `RIDE_GET_OFF` 表显示「下木马 / 下摆锤 / 下碰碰车」）。
-- **大摆锤 `pendulum`**（`-78, 52`，A 字支架 31m / 臂长 22m）：吊舱 12 个座位（`makeSeat` 挂 `gond`），乘坐取南侧 3 号座；环境摆幅 ±62°（`amp = 1.08`），乘坐时 `amp` 平滑升到 1.38（±79°），频率不变（`sin(t*0.78)`；只改振幅不改频率，避免相位跳变）。乘坐 60s 自动 `done`，也可随时按 E 下车；`exit()` 回南侧门洞外 `(PX, PZ+7.0)`（围栏缺口 ±2.4、拱门柱在 ±3.0，不在碰撞体内），互动点 `(-78, 59.0) r 3.0`。相机在围栏外南侧随摆锤按 0.5 倍跟摆，视线越过入口拱门（实测拱门上方最小净空 ≈1.1m）。
-- **碰碰车 `bumper`**（`-104, -2`，大棚 17.6×11.6m）：`cars[0]` 作为载人车，座位挂在车身上（y≈1.04）；乘坐时该车自动巡游（4.6m/s，慢摆动转向 + 撞大棚四壁/其他车反弹，`BX 7.5 / BZ 4.5` 内），其余 7 辆保持环境巡游。乘坐 25s 自动 `done`，也可按 E 提前下车；`exit()` 回南侧围栏外 `(PX, PZ+8.5)`，互动点 `(-104, 5.2) r 3.2`。场内追尾相机固定高度 2.9m（大棚梁底约 4.4m，不穿顶），水平位置夹在 `PX±8 / PZ±4.7`。
-- **常驻 update**：`rides.list` 现含 `[ferris, coaster, drop, carousel, pendulum, bumper, ferry, lighthouseBeam]`（除灯塔光束外的 7 个设施），不乘坐时也会转：摩天轮 66s 一圈、旋转木马 0.42 rad/s、大摆锤环境摆动、摆渡船泊位起伏、碰碰车 8 辆环境巡游。**`main.js` 主循环的 `rides.list` 循环会跳过 `game.activeRide`** —— 乘坐中的 ride 已由 `game.activeRide.update` 步进一次，不跳过会同一帧双步进（摩天轮 / 摆渡船 = 速度翻倍，过山车 / 跳楼机推进两次）。改这里时两边要一起看。
-- **音频**：`audio.rideStart` 给 `pendulum`（三音下行的摆锤启动音）和 `bumper`（两声上滑方波）各补了启动音，全部走 `sfx` 总线（不直连 destination）。
-- 16 个摊位里只有「气球小铺」「海风小吃」有互动锚点（其余纯装饰、不互动）；「海风饮料站」的咖啡 / 果汁是两个独立互动点（见下节）。
+- **大摆锤 `pendulum`**（`-78, 52`，A 字支架 31m / 臂长 22m）：吊舱 12 个座位（`makeSeat` 挂 `gond`），乘坐取南侧 3 号座；环境摆幅 ±62°（`amp = 1.08`），乘坐时 `amp` 平滑升到 1.38（±79°），频率不变（`sin(t*0.78)`；只改振幅不改频率，避免相位跳变）。乘坐 60s 自动 `done`，也可随时按 E 下车；`exit()` 回南侧门洞外 `(PX, PZ+7.0)`（围栏缺口 ±2.4、拱门柱在 ±3.0，不在碰撞体内），互动点 `(-78, 59.0) r 3.0`。**A 字支架（legs / 底梁 / 斜撑 / 中横梁 / 顶梁）全部收在 `z = PZ ± 4.2` 两个竖直平面里**（以前从 ±3.2 收到 ±1.98，吊舱 r=3.5 会在摆到 12°/27° 时穿过斜撑和主腿，实测最大穿模 0.96m；现在最小径向净空 0.4m，轴管加长到 8.8m 贯穿两片支架）。**乘坐相机跟着吊舱走同一条圆弧**：`pos = (PX + sinθ·17.8, PY − cosθ·17.8, PZ + 6.4)`，`look = 吊舱中心 + 0.8m`（`θ = arm.rotation.z`）。相机在吊舱内侧 4.2m（半径 17.8 = 臂长 22 − 4.2），整个人随臂绕轴心弧线摆动：底部 y 8.2m 俯瞰座椅、摆到 ±79° 高点 y 22.6m 朝外俯视（俯角 0→27°），有失重/俯冲感；`main.js` 对该 ride `smooth = 18`（底部弧线速度 ~19 m/s，滞后 ~0.05s）。路径全程 `z−PZ = 6.4`：离 A 字支架面（4.5）≥1.9m、离拱门招牌顶（y 6.6 @ z+7.6）≥1.6m、最低 y 8.2m 离地；实测相机轨迹最小净空 1.6m（对 A 字支架），不穿模。
+- **碰碰车 `bumper`**（中心 `-102, 0`，大棚 **25.2×16.4m**，面积 413.3m² = 旧 17.6×11.6m 的 **2.02×**；围栏中线 25.6×17.4m = 旧的 1.96×）：**共 4 辆**（`N_CARS = 4`：`cars[0]` 玩家车 + 3 辆 NPC），座位挂在玩家车车身上（y≈1.04）。尺寸常量在 rides 的 bumper 块顶部：`HX 12.6 / HZ 8.2`（沥青半宽/半深）、`FX 12.8 / FZ 8.7`（围栏半宽/半深，沿用旧的外扩余量 0.2/0.5m）、`COLX = [-12.2, -4.1, 4.1, 12.2]`、`ROWZ = [-7.8, 7.8]`（4 列×2 排立柱，中 Bay 留给南门）；顶棚/梁/招牌/灯串/黄围栏/大门缺口（`PX±2.4`）/地面 pad（`park.js`：`plaza 27.6×18.6 @ (-102, 0.2)`）/小地图圆点（`dot(-102, 0, 11.5)`）/`mapnav` 的 `bumper_pt` 与 `NAV_OVERRIDES.bumper` 都按新中心与尺寸重排；新围栏/立柱与周边其它碰撞体（树、灯、长椅、垃圾桶、摩天轮腿、过山车围栏/站台、路径）重叠 0 处。**乘坐后玩家自己开**：`main.js` 主循环把 `inp` 作为第三个参数传给 `game.activeRide.update(dt, elapsed, inp)`；`W/S`（或 ↑/↓）+ 触屏 `inp.mf` = 油门/倒车（`MAX_F 5.4 / MAX_B 3.0 m/s`，`ACC 7.5`，`BRAKE 9.0`，松手 `DRAG 2.4` 指数滑停），`A/D`（或 ←/→）+ 触屏 `inp.ms` = 转向（`TURN 2.0 rad/s`，只有滚动时才转，倒车反向；左转 = `ry` 增大，`A`/摇杆左为正）；活动范围 `BX = HX-1.35 = 11.25 / BZ = HZ-1.45 = 6.75`（车体半径 ≈1.25 → 外缘 12.5 / 8.0，不碰围栏 x±12.8 / z±8.7）；场边 8 根立柱（`x = PX±12.2, PX±4.1`，`z = PZ±7.8`，碰撞圆 r 0.22）按 `POST_CLEAR = CAR_R + POST_R = 1.22m` 圆形碰撞。**碰撞物理（不再撞一下 180° 掉头）**：玩家车状态是**速度向量** `vel (vx,vz)` + 车头朝向 `hdg`（`rotation.y`，前进方向 `(sin hdg, cos hdg)`），位置按速度向量移动；每帧把速度分解到车头前向/侧向（前向受油门/刹车/滑行 `DRAG 2.4`，侧向按 `GRIP 6` 衰减），转向只转车头，车头转时速度随车头方向重建；`__park.rides.bumper.speed` 返回车头方向分量。**撞围栏**：只把法向分量按恢复系数反转 `v_n → −REST·v_n`（`REST 0.45`），切向分量原样保留 → 斜撞只偏转并沿墙继续滑，正面撞是 0.45 倍弹回（不是硬 180°）；**撞立柱**：法线 = 柱心→车心，同样只反转法向并推出到 1.22m；**撞 NPC 车**（接触距离 `2·CAR_R = 2.0m`，NPC 巡逻速度用其巡逻环解析导数算出）：法线 = 两车中心连线（NPC→玩家），按**相对法向速度**给玩家法向冲量 `v += (1+REST_NPC)·(−v_rel·n)·n`（`REST_NPC 0.55`），合成速度上限 7.0 m/s（别被撞飞），擦边撞只偏一点，被 NPC 迎面撞会沿法线被弹开；两车再被推开到 2.0m。**碰撞后的平滑衔接**：`impact > 0.3` 时 `alignT = 0.45s`（车头以 ≤ `ALIGN 12 rad/s` 平滑转向速度方向，144fps 每帧 ≤ ~5°，速度方向/位置始终连续，不会瞬翻）并 `stun = clamp(impact·0.07, 0.10, 0.30)s`（这段时间油门削为 0，按住 W 不会立刻顶回墙造成贴墙抖动；结束后车头已大致朝反弹方向，可正常继续开）。`impact > 0.8 m/s`（法向接近速度）且 0.3s 冷却时 `bumpCount++` 并播 `sfx` 总线的 `audio.bumperHit()`（低频撞击 + 短方波 + 低通噪声）。`board()` 把玩家车放回场心 `(PX, PZ) = (-102, 0)` 朝北，`bumpCount` 清零；3 条 NPC 巡逻环 `rr = 6.4 + (i%3)·1.8`，`x = PX + cos(a)·rr·1.10`、`z = PZ + sin(a+i)·rr·0.64`（|x| ≤ 7.0/9.0/11.0、|z| ≤ 4.1/5.3/6.4，都在 BX/BZ 内；因 x/z 相位差 i，距场心最近分别 ≈4.0/2.5/2.3m，均 > 2.0m 接触距离，场心开局不会被撞）；不乘坐时 4 辆（含 `cars[0]`）都按各自巡逻环巡游。乘坐 25s 自动 `done`，也可按 E / 点「互动」随时下车；`exit()` 回南侧围栏外 `(PX, PZ+FZ+2.4) = (-102, 11.1)`（实测 `col.resolve` 推力 0），互动点 `(-102, 9.6) r 3.2`（门口南侧 0.9m）。追踪相机固定高度 2.9m（大棚梁底约 4.4m，不穿顶），水平位置夹在 `PX±(FX-1.1) = ±11.7 / PZ±(FZ-1.6) = ±7.1`（实测相机 y 2.90–3.07、x −113.7…−90.3、z −7.1…7.0，不越围栏/立柱）。设施信息卡半径 r 19（覆盖整个新场地，近处仍优先于摩天轮 r 34）。提示条/帮助里写明开法：桌面「开碰碰车 · W/S 前进倒车 · A/D 转向 · [E] 下车 · 碰撞 N 次」，触屏「推摇杆开车 · 点「互动」下车 · 碰撞 N 次」；调试/自测：`__park.rides.bumper.cars / speed / vel / heading / bumpCount / debugSet(x,z,heading,vx,vz)`（`debugSet` 只用于测试，游戏逻辑不调用）。
+- **常驻 update**：`rides.list` 现含 `[ferris, coaster, drop, carousel, pendulum, bumper, ferry, lighthouseBeam]`（除灯塔光束外的 7 个设施），不乘坐时也会转：摩天轮 66s 一圈、旋转木马 0.42 rad/s、大摆锤环境摆动、摆渡船泊位起伏、碰碰车 4 辆环境巡游。**`main.js` 主循环的 `rides.list` 循环会跳过 `game.activeRide`** —— 乘坐中的 ride 已由 `game.activeRide.update(dt, elapsed, inp)` 步进一次，不跳过会同一帧双步进（摩天轮 / 摆渡船 = 速度翻倍，过山车 / 跳楼机推进两次）。改这里时两边要一起看。
+- **音频**：`audio.rideStart` 给 `pendulum`（三音下行的摆锤启动音）和 `bumper`（两声上滑方波）各补了启动音，`audio.bumperHit()` 是碰碰车碰撞音（`main.js` 在 `createAudio()` 之后把 `ctx.audio = audio` 交给 `rides.js`），全部走 `sfx` 总线（不直连 destination）。
+- **摩天轮轿厢正立**：24 个轿厢是 `wheelGroup` 的子节点，而 `wheelGroup.rotation.z = angle`，所以轿厢局部必须用**固定轮缘角 `i * STEP`**（不能再加 `angle`，否则世界角 = `2*angle + i*STEP`，脱离辐条按两倍速绕圈）并且 `rotation.z = -angle`（世界旋转恒 0）。旧代码写的是 `position(angle + i*STEP)` + `rotation.z = -(angle + i*STEP)`：世界旋转变成固定 `-i*STEP`，24 个轿厢各自歪在不同角度（约一半上下颠倒），且世界位置按 2 倍轮速绕圈。修好后任意轮转角下每个轿厢世界 up=(0,1,0)、乘客 `root` 世界 up 亦正立，`camera()` 仍走 `gondola.getWorldPosition()`。
+- 14 个摊位仍是纯装饰（不互动），不在可玩设施列表内。
+
+- 16 个摊位里只有「气球小铺」「海风小吃」有互动锚点（其余纯装饰、不互动）；「海风饮料站」的咖啡 / 果汁是两个独立互动点（见下节「商店分布与海风饮料站」）。
 
 ## 跳楼机运动与相机（`rides.drop`）
 
@@ -234,15 +268,22 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 | 结束 | ≈11.5s | 回站台，`done = true` 自动下车 |
 
 - 旧实现（已删，别改回去）：触底后在 4.6m 静止 0.55s，再 `4.6 + 9·e^(-3.2tt)·|sin(8.5tt)|` 周期弹跳（振幅 9m、8.5rad/s 尖角反向 = 约 1.35Hz 的抖动），再加上相机在 t≈7.45s 从环绕机位**切到**固定机位（下坠中段水平阶跃约 7m 甩镜），座椅 y 直进相机、`smooth=12` 压不住 → 用户反馈「下降之后明显抖动」。
-- 相机现在**全程同一套机位**（南侧 `TX+2.0`、`TZ+9.0`，带 `sin(t*0.22)*0.5` 轻微横摆），没有切点；垂直跟随由 `ride.update` 里的 `camY` 做：提升段 1:1 跟随，自由落体 + 落地段 `soft = YTOP - 0.66·(YTOP - y)`（0.66 倍跟随）经 `exp(-9dt)` 平滑，落地后 2.0s 内权重线性回落到 1:1，缓降段重新跟住车。`main.js` 对 drop 的相机 `smooth` 由 12 提到 14。
-- 实测（Playwright 逐帧）：自由落体 220 帧 y 单调下降；触底后方向反向 2 次、最大下沉 0.300m、回弹幅度（相对局部最低点）0.101m；相机主体段水平每帧最大位移 0.0009m、垂直每帧最大 0.159m、垂直二阶差最大 0.022m/帧²（落地窗口 0.139m/帧²，约为旧弹跳段座椅速度 76m/s 的量级以下）。整程约 11.5s 自动结束回 `walk`。
+- 相机**全程同一套机位**（南侧 `TX+2.0`、`TZ+9.0`，带 `sin(t*0.22)*0.5` 轻微横摆），没有切点；垂直跟随由 `ride.update` 里的 `camY` 做**近似 1:1 跟随**：`camY += (y - camY)·(1 - exp(-dt·k))`，提升/停留 `k = 40`，自由落体 + 触底 + 缓降 `k = 26`（35 m/s 的落地瞬间约滞后 1.35m / 0.04s，视觉上跟着座椅砸下去）。落地**只靠这一个一阶指数滤波 + 座椅本身的单次阻尼下沉（0.3m，`SINK_TAU 0.12`）**承接，不引入二阶弹簧/回弹：相机垂直速度单调衰减、落地后无方向反转，所以不会再抖。`main.js` 对 drop 的相机 `smooth` 用 16（再叠加约 2.2m / 0.06s 滞后，总滞后 ≈0.1s）。**俯冲观感**：`ride.update` 按自由落体进度算 `dive ∈ [0,1]`（`dv²` 缓入，落地后 0.35s 内淡出，再经 `exp(-18dt)` 平滑），`camera()` 里机位上抬 `+0.35·dive`、视线点下压 `-2.8·dive` 并前移 `TZ-1.2·dive`（俯角 7.6°→约 23°），`main.js` 的 `wantFov = 58 + 10·dive`（以 `dt·8` 快速拉大，衰减回 58 用 `dt·3`）——高速时轻微拉大 FOV + 下看，配合 `audio.js` 原有的下坠风声。
+- 实测（Playwright 逐帧，1280×720 headless Chrome 144fps）：自由落体 237 帧 y 单调下降，座椅落 28.61m、相机同期落 25.25m（滞后 ≈3.4m，落地后 0.1s 内追平，无过冲）；**自由落体段相机与座椅逐帧位移相关系数 0.9997**（均值 −0.106 vs −0.120 m/帧）；相机水平每帧最大位移 0.0008m（只有横摆，7.45s 处无阶跃）；整程相机垂直二阶差最大 0.0167m/帧²（出现在触底窗口 `t≈9.01s`，换算 60fps 与 A 组记录的 0.139m/帧² 同量级），落地后 `camY` 方向反转 **0 次**；FOV 峰值 66.5（t=8.6s 时 62.8）；整程 11.5s 自动结束（实测 12.1s 回到 `walk`），出口 `(TX, TZ+11.2)`。
+
+## 大摆锤 / 碰碰车 / 跳楼机 验证记录（D 组）
+
+- 大摆锤（Playwright 逐帧 16s，跳过入座后 2s 的步行相机滑入段）：乘坐摆角 ±1.380 rad（±79°）；相机轨迹到轴心半径 17.77–17.80m（纯圆弧），`z−PZ = 6.40` 恒定；`camX~吊舱 X` 相关 0.9990、`camY~吊舱 Y` 相关 0.9968，相位滞后约 7 帧（~49ms）；相机水平摆幅 34.94m = 吊舱 43.20m 的 0.809 倍（17.8/22），垂直范围 8.23–22.60m（吊舱 4.00–21.83m）；视线俯角 0.1°–27°；逐帧二阶差最大 0.017m/帧²（垂直 0.0099），无抖动；与支架/拱门/围栏/招牌/地面的最小净空 1.60m；60s 自动结束（实测 60.5s），出口 `(-78, 59)`，`col.resolve` 不推动。
+- 碰碰车（25.2×16.4m 大场地版）：`cars.length === 4`；碰撞体实测围栏外沿 `x∈[-114.94,-89.06] / z∈[-8.84,8.84]`（中线 25.6×17.4m = 445.4m²，旧 18×12.6=226.8 → **1.96×**），沥青 25.2×16.4=413.3m² = 旧 204.2m² 的 **2.024×**；新围栏/8 根立柱与周边其它碰撞体（树/灯/长椅/垃圾桶/摩天轮腿/过山车围栏/路径）重叠 **0 处**；输入方式/手感不变（见上）。Playwright 用「按下 W + 按航向误差点按 A/D」的 waypoint 控制器从场心绕四角跑完一圈（NW→NE→SE→SW，14.3s 一次乘坐内跑完，未卡住未触发自动结束）：玩家车 x∈[-113.24,-90.75]（= PX±BX）、z∈[-6.75,6.75]（= PZ±BZ），从未越界；相机 y 2.90–3.07m（< 梁底 4.4m）、x∈[-113.70,-90.30]、z∈[-7.10,7.01]（不越围栏 ±8.7 / 立柱 ±7.8）；途中共 5 次碰撞反弹计数，最高速度 5.40m/s；3 辆 NPC 巡逻时 |x|≤11.00、|z|≤6.40、距场心最近 2.34m（> 2.0m 接触距离）；按 E 下车出口 `(-102, 11.1)`（`PZ+FZ+2.4`），`col.resolve` 推力 0；不乘坐时 4 辆车 1.5s 内各移动 2.8–4.7m 且都在 BX/BZ 内。
+- 碰碰车碰撞物理（Playwright 逐帧，`debugSet` 注入速度，north wall z=PZ−6.75，144fps）：① 垂直撞墙 `v=(0,−4.36)` → `(0,+1.92)`（法向比 0.44 ≈ REST 0.45，正撞物理上确实反向）；车头逐帧最大变化 4.9°/帧、256ms 内平滑对齐速度方向，倒着滑仅 0.13s，bumps +1。② 与墙面夹角 30° 斜撞：切向 2.78→2.73 保留、法向 −1.60→+0.71，**速度方向只偏 44.6°（<90°）**，车头 ≤4.9°/帧、48ms 对齐。② 与墙面夹角 60° 斜撞：切向 2.10→2.06、法向 −3.63→+1.61，偏 97.9°（非掉头），车头 ≤4.9°/帧、125ms 对齐。③a 正面撞 NPC（相对法向 −4.00）：相对法向变为 +2.30（比值 −0.58 ≈ −REST_NPC），车头逐帧 ≤4.9°、237ms 对齐、倒滑 0.13s、bumps +1。③b 侧擦 NPC（相对法向 3.0 / 切向 5.4）：相对法向 −1.57→+0.86（−0.54），世界速度只偏 30.6°、车头 ≤4.9°/帧、35ms 对齐。④ 擦撞立柱：`v=(4.34,0)` → `(2.72,2.68)`，偏 44.6°、车头 ≤4.9°/帧、48ms 对齐、bumps +1。⑤ 按住 W 正面撞北墙 1.8s：结束后在墙内 `z=−0.17`、speed 5.4 m/s、hdg≈0、bumps 恰好 1（无贴墙抖动）。⑥ 常规驾驶回归：W 0.8s→5.4 m/s；W+A 0.45s 车头左转 +2.35 rad、松手 0.9s 速度 0.46；S 1s→−3.0 m/s 倒车。放大场地后四角巡航 15.1s 跑完、位置仍在 x∈[−113.25,−90.75] / z∈[−6.75,6.75]，相机 y 2.90–3.06、不越围栏/立柱；触屏摇杆 1.2s 前进 4.28m、松手速度衰减、互动下车回 `(-102, 11.1)`。
+- 碰碰车（旧 17.6×11.6m 版，保留作手感基线）：`cars.length === 4`；桌面按住 W 0.8s → 前进 2.43m、速度 5.4 m/s，松手 1s 后速度 0.24 m/s；W+A 0.5s 朝向 +0.72 rad（左转）；S 从静止 → 速度 −3.0 m/s 倒车；与 NPC 车最小中心距 2.00m（接触即反弹计数）。触屏（844×390，`hasTouch`）：点提示条入座，CDP 推摇杆向上 0.6s → 速度 4.13 m/s、前进 1.28m；推向右上 → 朝向 −2.19 rad（右转）；松手摇杆归零、速度衰减；点「互动」下车。闲置自动结束实测 25.03s。桌面/触屏提示条分别为「开碰碰车 · W/S 前进倒车 · A/D 转向 · [E] 下车 · 碰撞 N 次」「推摇杆开车 · 点「互动」下车 · 碰撞 N 次」，帮助弹窗（`H`）同步了碰碰车开法。
 - 音频：风噪窗口对齐 `7.25s–T_LAND+0.1s`（峰值在 8.15s 附近），`audio.js` 里 `DROP_FALL_T / DROP_LAND_T` 常量需与 `rides.js` 的 `T_FALL / T_LAND` 保持一致；`tNow` 越过 `DROP_LAND_T` 时在 `sfx` 总线上补一次低频落地音（sine 96→38Hz + 低通噪声，不直连 destination）。
 
-- 桌面 1× 小地图控件：`<div class="map-bar">` 包住 `#mm-list-btn`（`目的地` + `kbd L`）、`#map-open-btn`（`地图` + `kbd F`，`aria-keyshortcuts="F"`）、`.map-zoom-ctl`（`+ −`，桌面改为行内圆形按钮，宽高 2.5`--s`）；`.minimap-cap` 在按钮栏下方。放大态 `.minimap-wrap.zoomed .map-bar { display: contents }`，两个文字按钮隐藏，`.map-zoom-ctl` 绝对定位到 `.minimap-wrap` 左下（`left/bottom: 1.3--s` = 0.7`--s` padding + 0.6`--s` inset，与改版前在画布左下角的位置一致）。触屏 `body.touch .map-bar { display: contents }`，`+ −` 相对 `.minimap-wrap` 定位（`left: calc(100% + 7.1--s); top: 0.55--s` = 原 stage 基准 `7.65--s` / `0` 加 0.55`--s` padding 偏移）。
+- 桌面 1× 小地图控件（布局不变）：`<div class="map-bar">` 包住 `#mm-list-btn`（`目的地` + `kbd L`）、`#map-open-btn`（`地图` + `kbd F`，`aria-keyshortcuts="F"`）、`.map-zoom-ctl`（`+ −`，桌面为行内圆形按钮，宽高 2.5`--s`）；`.minimap-cap` 在按钮栏下方。放大态 `.minimap-wrap.zoomed .map-bar { display: contents }`，两个文字按钮隐藏，`.map-zoom-ctl` 绝对定位到 `.minimap-wrap` 左下（`left/bottom: 1.3--s` = 0.7`--s` padding + 0.6`--s` inset，与改版前在画布左下角的位置一致）。触屏 `body.touch .map-bar { display: contents }`：1× 时 `#mm-list-btn` 隐藏成 0×0、`#map-open-btn` `display:none`，`.map-zoom-ctl` 相对 `.minimap-wrap` 定位成右侧竖胶囊（`left: calc(100% + 0.3--s); top: 0.55--s`，胶囊 `background: var(--panel); border: 1px solid var(--line); border-radius: 999px`，两枚按钮之间 1px 分隔线，`:disabled { opacity: 0.5 }`）；放大态 `.minimap-wrap.zoomed .map-zoom-ctl` 规则（更高优先级）把它放回地图内左下角，圆形按钮样式不变。
 - 悬停：`findTargetAt(clientX, clientY)` 是点击与悬停共用的命中函数（22 CSS px 内最近标记），`hitTestMapTarget()` 在其上做点击语义（关弹窗 + `toggleDestination`）；悬停只在 `pointerType !== 'touch'` 且没有指针按下/捏合时生效，状态 `mapHover`，提示浮层 `#map-tip` 在 `.minimap-stage` 内、按 `mapXY → 画布像素 → CSS px` 定位并左右夹在 16%–84%，`drawMinimap` 里画奶油色脉冲圈并逐帧跟随缩放。
 - 放大态视觉：`applyMapZoom()` 维护 `body.map-open`（= `isMapZoomed()`）与 `#map-open-btn[aria-pressed]`；`body.map-open` 把 `.brand/.chiprow/.topright/.keys` 压到 `opacity: 0.2`（有 180ms 过渡），触屏摇杆 / 动作键不受影响。侧栏头部改为 `.map-side-title`（标题 + `#map-close`「× 关闭 Esc」按钮，`title`/`aria-label`/`aria-keyshortcuts`，触屏 3.9`--s` 高）。
-- 可访问性：`#mm-list` 改为 `role="dialog"`，行是普通 `<button>`；`.map-dest` / `.mm-item` 选中行加 `.on` + `aria-current="true"`；`focus-visible` 焦点环统一 2px mustard 描边（`.map-dest` / `.mm-item` / `#mm-list-btn` / `#map-open-btn` / `.map-close`），`focus` 也给 mustard 边框。两套列表各自 roving tabindex（`sideFocusId` / `mmFocusId`，`syncRoving()` 在放大、开列表、选目标时同步）。
-- 键盘状态机（`main.js` 顶部）：`isMapZoomed()` / `isMapOverlayOpen()`（放大或 `#mm-list` 打开）、`mapFocusShortcut()`（F）、`mapListShortcut()`（L）、`handleMapEsc()`（Esc）、`moveMapListFocus()`、`activateMapListFocus()`；`setMapZoom` 进入放大时 `releasePointerLock()` + `keys.clear()` + `jumpQueued = false`；`MAP_BLOCKED_KEYS` 列出地图打开时不计入 `keys` 的键。
+- 可访问性：`#mm-list` 改为 `role="dialog"`，行是普通 `<button>`；`.map-dest` / `.mm-item` 选中行加 `.on` + `aria-current="true"`；`focus-visible` 焦点环统一 2px mustard 描边（`.map-dest` / `.mm-item` / `#mm-list-btn` / `#map-open-btn` / `.map-close` / 触屏 1× 缩放胶囊内按钮用 `outline-offset: -3px`），`focus` 也给 mustard 边框。两套列表各自 roving tabindex（`sideFocusId` / `mmFocusId`，`syncRoving()` 在放大、开列表、选目标时同步）。触屏 1× 的 `#mm-list-btn` 为 `visibility:hidden`，不可聚焦 / 不进 Tab 序、`elementFromPoint` 不命中。
+- 键盘状态机（`main.js` 顶部）：`isMapZoomed()` / `isMapOverlayOpen()`（放大或 `#mm-list` 打开）、`mapFocusShortcut()`（F）、`mapListShortcut()`（L）、`handleMapEsc()`（Esc）、`moveMapListFocus()`、`activateMapListFocus()`；`setMapZoom` 进入放大时 `releasePointerLock()` + `keys.clear()` + `jumpQueued = false`；`MAP_BLOCKED_KEYS` 列出地图打开时不计入 `keys` 的键。**触屏守卫**：`toggleDestList()` 在 `isTouch && !isMapZoomed()` 时强制 `show = false`（不写 `mm-list-open`、不展开弹窗、不把焦点还给隐藏按钮）；`mapListShortcut()` 在触屏 1× 直接 `return`（放大态仍聚焦侧栏第一行）；`handleMapEsc()` 仅在非触屏时把焦点还给 `#mm-list-btn`。
 - 快捷键提示：`.keys` 底部新增 `.keys-map` 一行 `F 地图 · L 目的地 · ↑↓ 选择 · Enter 前往 · Esc 关闭`（`body.touch` 下 `.keys` 整体隐藏）；`#help` 的 `.help-touch` 与 `.help-keys` 两套 help-grid 都补了 F / L / ↑↓ Home End / Enter / Esc 的说明。
 - 调试：`__park.mapZoom / mapZoomMax / mapOpen / mapHover / mapListOpen / setMapZoom(z)`、`__park.map.{state, worldToScreen, screenToWorld, facilityScreen, targetScreen}`、`__park.nav.{state, targets(), select(id), cancel()}`；另保留 `selectedFacility / selectFacility(id) / clearSelection() / destScreenPos(id) / facilityScreenPos(id) / pickDestAt`。 另外 C 组新增只读调试项：`__park.mapOpen / mapHover / mapListOpen`，以及 `__park.helpOpen / openHelp() / closeHelp()`（见开局引导一节）。
 
@@ -261,6 +302,197 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 相机落位：先按原公式算理想机位与目标 `_tgt`，取「理想机位 → 目标」的视线 `_viewDir`；`collideCam()`（碰撞 + `y ≥ walkH + 0.45` 地面钳位）之后再决定看向哪里：`pitch >= 0` 完全沿用原行为（看向角色）；`pitch < 0` 时若请求仰角 `asin(_viewDir.y)` 大于当前机位到目标的实际仰角（即贴地/碰撞把相机钳住了），改为从最终机位沿 `_viewDir` 继续看（`_desiredLook = pos + _viewDir * viewLen`）——所以相机贴地后视线仍继续上仰，而钳位边界处两条视线重合，过渡连续（`cam.pos / cam.look` 仍是原 `smooth = 15` 指数平滑，`setCam` 从 -0.85 拉回 0.22 逐帧仰角最大跳变 ≈6.4°，无跳变）。
 - 实测仰角（`elev = asin(camera.getWorldDirection().y)`，步道平地、水平无遮挡）：pitch=-0.85 时 7.2 m 距离 **47.6°**、2.4 m **45.3°**、14 m **48.2°**；相机 y 恒 ≥ `walkH + 0.45`（贴地时等于地面 +0.45）；在正门 / 喷泉 / 码头 / 舞台 / 灯塔 / 机械区 / 摩天轮 / 过山车旁把相机往建筑方向推再抬头，同样 47.6°、`col.resolve` 推出距离 0（不在碰撞体内）。默认 pitch=0.22 时俯视 -14.1°；pitch 上限 1.25 为俯视。
 - 不受影响：滚轮缩放（2.4–14 m，独立改 `cam.dist`）、乘坐环视（`rideLook.pitch` 仍 -0.42–0.95，乘坐/退出时不动 `cam.pitch` 的范围逻辑）、巡航模式（`applyLook` 直接 return）、`__park.state.camPitch` 原样反映当前值。
+
+## 海风码头栈桥木板（`js/park.js` + `world.js` `walkH`）
+
+「上码头的木板坏了」的根因有两个，都在码头引桥（x 102→107）与桥面（x 107→160.5）上：
+
+1. **引桥坡向装反**：原来 `B.geo('planks', new THREE.BoxGeometry(5.2, 0.1, 6), 104.5, 0.62, 0, 0, 0, -0.2155)` 的 `rz = -0.2155` 把 **+x 端压下去**了（Three 的 Z 旋转正向把 +x 抬向 +y），结果是靠岸的 x=102 端翘到 y≈1.0–1.18、靠桥面的 x=107 端沉到水面 y≈0.04–0.34：一块悬空的「倒坡」，引桥与桥面之间还有约 1.3m 的断崖/空档。而且 `B.geo()` 不缩放 UV，引桥贴图被拉成 5.2×6m 一整张，和桥面 `B.box()` 的 2.6m 平铺对不上。
+2. **行走高度与视觉不一致**：桥面箱体 `top = 1.22 + 0.22/2 = 1.33`（售票亭、栏杆、路灯、凉亭、摆渡船跳板的基准全是 1.33），但 `walkH` 桥面写的是 `1.2`、引桥终点也是 `1.2` → 玩家和码头 NPC 全程陷进木板 13cm；桥面箱体 x 从 106.5 起，又比 `walkH` 的 107 多出 0.5m 压住引桥。
+
+现在的做法（**几何与 `walkH` 共用同一组数，改一边必须改另一边**）：
+
+- `world.js` `walkH`：桥面 `x 107..160 → 1.33`；引桥 `x 102..107 → 0.02 + (1.33-0.02)*(x-102)/5`（x=102 处 0.02，与沙滩 `natH(102,20)=0.0196` 齐平）。
+- `park.js` 引桥改成按两端点算的斜箱体：`len = hypot(5, 1.31)`、`ang = atan2(1.31, 5)`，`B.box('planks', len, 0.1, 6, mx + sin(ang)*0.05, my − cos(ang)*0.05, 0, 0, 0, ang)`，让**顶面**正好从 (102, 0.02) 连到 (107, 1.33)，同时走 `B.box()` 拿到正确的木板 UV；另加两根侧梁 + 4 根入水木桩（x=105.2 / 106.6，z=±2.6）避免引桥悬空。
+- 桥面箱体与侧梁改成 `53.5` 宽、中心 `133.75`（x 107..160.5，顶面 1.33），左端正好接引桥顶边，不再互相压盖。
+
+数值验收（Playwright + `__park` 对 `static:planks` 网格做顶面三角形采样，截图见 `.agents/shots/` 的 `before_*` / `after_*`）：
+
+- 沿 z=20 每 0.25m 对 `static:planks` 网格做顶面三角形采样，x 102→160.5 **无缺失区间**（修复前 x=103 顶面 1.0、x=106 顶面 0.343、x=107.5 突跳到 1.33）；整段 `|walkH − 木板顶面| ≤ 0.005m`（采样步长舍入），相邻 0.25m 最大落差 0.07m（就是引桥坡度）。
+- 宽度：引桥顶面 z 17..23.0（宽 6），桥面顶面 z 16.8..23.2（宽 6.4），与 `walkH` 的 z 17..23 区域一致；x=120 处 z 17/20/23 均 1.33，z 16.6/23.4 落水（-1.2）。
+- 走行：真实按 `W` 从沙滩 (99,20) 走上引桥，y 0.04→0.83 单调上升、全程 `onGround=true`、无回落；桥面 107..158 用 `W` / 逐点 teleport y 恒 1.33，不触发穿水/掉落。
+- 摆渡船互动点不变：(144,20) `nearest='ferry'`、提示「登上「海风号」出海（免费）」、`pos.y=1.33`；导航 `pier` 目标仍 5 段航点（72.8m）。`rides.js` 未改（`inter.y` 仍是 1.2，判定容差 1.6，不影响交互）。
+
+## 宠物犬（`js/dog.js`，`__park.dog`）
+
+- **造型**：纯 Three.js 几何体程序化搭建（无外部模型/贴图），约 0.72m 高（原始 Y 0.00–0.72，含耳朵/尾巴）：奶油黄躯干 + 棕色鞍斑/耳朵 + 深色鼻眼 + 青绿项圈与金色吊牌、四条带爪子的腿、上翘的尾巴；23 个 Mesh，全部 `castShadow = true`，材质 `MeshStandardMaterial`（roughness 0.82），与 `character.js` / 摊位风格一致。
+- **跟随**：目标点是玩家身后侧方 `DOG_TUNING.back = 1.9` / `side = 0.8`（≈2.06m）处的专属槽位；死区滞回 `startR = 0.85` → 开始追、`stopR = 0.45` → 停止，静止时不会原地抖动。速度上限：玩家走（`player.speed ≤ 4.2` 且距目标 ≤ 5m）时 `walkMax = 4.4`、其余 `runMax = 8.4`（略快于玩家 3.0 / 6.6 m/s），速度 `min(最大, 距目标 × 2.8)` 并做指数加减速；朝向只在速度 > 0.35 时按 `dt × 9` 平滑转向。垂直方向跟随 `max(walkH, col.groundAt)` 平滑贴地（上下台阶不会悬空/陷地）。
+- **碰撞**：`col.resolve(pos, 0.26, y, 0.62)` + 世界边界钳位 + `isDeepWater` 沿岸滑动（与玩家控制器同一套）；狗**不参与玩家碰撞**（不推玩家，玩家也不被它挡）。
+- **瞬移**：距玩家 > `snapDist = 15m`、卡住（想走但实际位移 < 期望 25% 持续 2.2s）、玩家远距传送、或乘坐设施 / 巡航结束且距玩家 > 2.5m 时，`snap()` 在玩家身后侧方槽位 → 周围 1.2/1.8/2.4m 环上 8 个方位里找第一个「在边界内、非深水、`col.resolve` 推出 < 0.06m」的点（都不行则回落到玩家位置并推出碰撞体），并累加 `snapCount`。
+- **待命与动画**：`game.mode !== 'walk'`（乘坐任何设施 / 巡航）时状态 `wait`，速度清零原地不动、尾巴继续摇；步行时状态为 `follow`（小跑）/ `run`（奔跑）/ `idle`（停 ≥ 0.25 → 尾巴大幅摇 + 左右张望，静止 > 3s 或 `wait` 时坐下 `sit` 1）；步态相位按速度推进（`5.2 + speed×2.4`），对角腿成对小跑/奔跑摆动幅度随速度增大；尾巴始终在摇（`tail.rotation.y = sin(t×(10.5−2.5·run+1.5·sit)) × (0.5−0.18·run+0.08·sit)`），耳朵周期性轻甩（`sin(t×1.7+0.6)` 脉冲）且奔跑时向后贴。
+- **集成**：`main.js` 在 `createPlayer` 之后 `createDog(scene, col, player)`，`frame()` 里在 `player.update(...)` 之后、`env.update` 之前调用 `dog.update(dt, elapsed, game.mode)`；入口广场出生点 `(0, 123.2)` 旁 `(-0.8, 125.1)` 初始待命；不新增 HUD，`index.html` 的操作说明顶部加了一句「园区里还有一条一直跟着你跑的小宠物犬…」。
+- **调试**：`__park.dog` 暴露 `root / pos / speed / heading / state / moving / snapCount / sit / moveBlend / runBlend / phase` 以及只读 getter `x / z / posY / dist / targetDist / tailY / legPhase / inDeepWater / blocked`（`blocked` = 用狗半径做一次 `col.resolve` 的推出距离，应为 0）和 `snap()`。`__park.dog.root` 即场景里的 `dog` Group。
+- **实测**（Playwright，1440×900 桌面 + 844×390 触屏，`--enable-gpu` 无头 Chrome 144fps，pageerror 0）：
+  - 初始距玩家 2.062m；静止 1s 尾巴摆幅 0.97 / 0.94；坐姿 `sit → 1`；
+  - 按住 W 2s：玩家位移 5.83m / 狗 4.8m，最大距离 3.18m；Shift+W 2s：玩家 11.04m / 狗 9.78m，最大距离 4.30m，狗峰值 6.62 m/s（玩家 6.6）；
+  - 停 1.5s：速度 → 0、状态 `idle`、尾巴摆幅 0.94；
+  - `teleport(78,-20)` 后 1.5s 内 `snapCount` 0→1、距离回到 2.062m、`blocked = 0`、`inDeepWater = false`；海边 `teleport(101,40)` 同样不落水（狗落点 99.1, 39.2，y 0.045）；
+  - 摩天轮互动点 `(-62,19)` 按 `interact` → `riding`，1.2s 内狗位移 0、状态 `wait`、尾巴摆幅 1.07；再 `interact` 下车 → `walk`，1.5s 后距玩家 1.82m、`blocked = 0`，继续按 W 1s 后仍保持跟随（2.48m）；
+  - 触屏 844×390：CDP 推摇杆 2s 玩家移动 14.44m、狗 12.13m、最大距离 4.31m，松手 1.5s 后速度 0、状态 `idle`。
+  - 回归：`npm run check:games`（17 文件 / 18 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
+
+## 沙滩救生站坡道板 + 海滨舞台顶棚（`js/park.js`）
+
+### 1. 救生站「板子反了」——是坡道木板（ramp）坡向装反
+
+- **根因**：救生站框架 `pushFrame(76, natH(76,14), 14, 0.5)` 里的坡道 `B.box('planks', 1.3, 0.08, 4.4, 0, 1.2, 3.4, 0, -0.62)` 把 **+z（远离塔身、朝海）一端抬起来**了：`rx = -0.62` 时 +z 端 y = 1.2 + 2.2·sin0.62 ≈ **2.48**、靠塔端 y ≈ **-0.08**（埋进沙里）。结果是一块悬在 2.5m 高空、和平台完全不相连的「倒坡板」——正面看像一块倒挂的木板、高空看是一块斜浮在沙上的板子。招牌 `救生站 / LIFEGUARD` 本身没反（正面可读、法线朝 +z，与窗、坡道同一侧），朝游客的一面正确。
+- **修法**：`rx` 改成正角让 +z 端向下，并按两端点重新定长度/中心：`B.box('planks', 1.3, 0.08, 4.51, 0, 1.197, 3.45, 0, 0.5684)`。
+  - 靠塔端（局部 z 1.55）：顶面 y≈2.45，与平台木板顶面 2.44 齐平（实测 2.426，低 1.4cm，正好收在 `stuccoCoral` 包边下）；
+  - 落沙端（局部 z 5.35）：板底 y≈-0.064，而该处沙面局部高度是 **-0.016**（世界 `natH≈0.151` 减帧基高 0.167）——埋入沙里约 4.8cm，不悬空也不翘起。
+- **数值验收**（用 `__park` 对 `static:planks` 网格在救生站帧内沿局部 z 每 0.2m 采样顶面，世界 y）：
+  - z 1.4（平台）2.607 → 1.6（坡道顶）2.593 → 1.8 2.465 → 2.0 2.338 → … → 5.0 0.422 → 5.2 0.294；**单调下降、斜率恒定 0.638（=tan 0.5684），无台阶/断裂**；5.4 处已出坡道落回沙面；
+  - 截图：`.agents/shots/k-before-lifeguard_{front,back,side_l,side_r,high}.png` → `k-after-lifeguard_*.png`（修复前正面/侧面能直接看到倒挂板与悬空，修复后坡道从平台前沿自然落到沙面）。
+
+### 2. 海滨舞台「棚子坏了」——顶棚帆布倾角/尺寸/位置全错
+
+- **根因**：顶棚 `B.geo('canvasCream', PlaneGeometry(9.6, 3.4), 0, 3.5, 2.4, -0.9, 0, 0)` 的 `rx = -0.9` 把平面绕 X 转了约 52°、又只放在舞台前部：后缘 (z 1.07, y 4.56)、前缘 (z 3.73, y 2.44)——一张几乎竖着、只盖住前半段、低到快贴到台面的「破帆布」。同时 4 根立柱只有后侧顶部有横梁（y 5.7），两根前柱（z 2.9，顶 5.5）**没有任何横梁连接**且直接穿过帆布高高戳出 3m，整体像塌了一半的棚子。（舞台框架本身 `pushFrame(73, natH(73,-62), -62, 0.15)`、台面、背景条幅 `fabricCoral`（顶 y 6.0）、招牌、灯组、音箱都没问题。）
+- **修法**（全部在舞台局部帧内）：
+  - 顶棚改成**一整张近水平的帆布盖住整个台面**：`B.geo('canvasCream', PlaneGeometry(9.8, 6.54), 0, 5.86, 0.1, -1.4555, 0, 0)`。`rx = -(π/2 − 0.1153)` 让平面法线朝上、略朝前，后高前低（前低 5.49 / 后高 6.24，落差 0.75m，坡约 6.6°）。局部包络 **x ±4.9、z −3.148..3.348、y 5.484..6.236**。
+  - 立柱：后柱（z −2.8，x ±4.3）从 4.8m 加高到 **5.2m**（顶 y 6.1）去够新加的顶部横梁（`box steelDark 9.0×0.16×0.16 @ y 6.12, z −2.8`，覆盖 6.04..6.20）；前柱（z 2.9，x ±4.6）保持 4.6m（顶 5.5），新增**前横梁** `9.4×0.16×0.16 @ y 5.46, z 2.9`（5.38..5.54）；两侧各加一根**斜椽子** `beam([±4.3, 6.12, −2.8] → [±4.6, 5.46, 2.9], 0.12)` 把后柱顶和前柱顶连起来。原有 y 5.7 / 4.6 的后横梁、灯组、招牌、音箱、条幅保持不动。
+- **数值验收**（对 `static:canvasCream` 网格采样，舞台局部帧）：
+  - 包络 x ±4.9、z −3.148..3.348、y 5.484..6.236 → **完整盖住**台面（x ±4.5, z ±3.0）与四柱（后 ±4.3 / 前 ±4.6），四周有 0.3–0.4m 出檐；
+  - 面法线（世界）**(0.017, 0.993, 0.114)** → 朝上略朝前，双面材质，前/后/侧看都不缺面；
+  - 支撑对齐：z −2.8 处棚顶 y **6.196** ≈ 后横梁顶 6.20；z 2.9 处棚顶 y **5.536** ≈ 前横梁顶 5.54；棚顶与横梁/立柱之间无悬空（差距 ≤ 0.004m），立柱不穿棚（后柱顶 6.10 < 6.20，前柱顶 5.50 < 5.54）；
+  - 不压背景/灯/招牌：z −2.9 处棚顶 6.207 > 条幅顶 6.0；z −2.4 处棚顶 6.15 > 灯组顶 ≈6.122；招牌顶 5.7（z −2.74）在棚下 0.49m；正面平视/略高视角视线仍能从棚檐下看到招牌；
+  - 截图：`.agents/shots/k-before-stage_{front,front_hi,side_l,side_r,back,above}.png` → `k-after-stage_*.png`。
+- **回归**：只改 `park.js` 两处视觉几何，未动 `col.addBox`（stage 4.8×3.3 @0.15、lifeguard 1.9×1.9 @0.5）、`walkH`、设施坐标 `stage (73,−62)` / 导航点 `stage_pt (73,−56.5)`，实测 `stage`/`surf` 设施与 nav 目标不变、`col.resolve` 探测（舞台前/后/侧 0 推出、中心推出 3.65；救生站中心 2.25、坡道脚 0）与修复前一致，pageerror 0，144fps。`npm run check:games`（17 文件 / 18 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
+
+## 渲染分辨率：自适应 DPR（手机清晰度）
+
+- **根因**：`main.js` 原先把像素比写死为 `Math.min(devicePixelRatio, isTouch ? 1.5 : 2)`。手机 DPR 常见 3（或 2.625 / 3.5），触屏封顶 1.5 = 只用约一半多的分辨率渲染，再被屏幕放大 → 糊；桌面封顶 2 只是略降。其余画质设置无触屏降级：`antialias: true`、`PCFShadowMap`、太阳 `shadow.mapSize 2048²`、贴图分辨率都与平台无关，调大贴图/阴影解决不了这个问题。
+- **现在的像素比分级**（`main.js` 顶部，常量 `DPR_RAW / PR_MAX / PR_MIN / PR_INIT`）：
+  - `PR_MAX = min(dpr, isTouch ? 3 : 2)`、`PR_MIN = min(PR_MAX, 1.5)`（永不低于 1.5，不再往 1.0 掉）、初始 `PR_INIT = min(dpr, isTouch ? 2.25 : 2)`；DPR ≤ 1.5 小屏（如 dpr 1.25）则 min=max=初始=dpr。
+  - 桌面初始仍是 `min(dpr, 2)`，行为不变。
+  - **自适应调档**（主循环里每 1s 用 `game.fpsAvg` 采样一次）：
+    - 连续 2 次采样 `< 42 fps` → 降一档 `× 0.8`（下限 1.5）；降档后 `prCooldown = 1` 多跳过一次采样（额外滞回）。
+    - 连续 2 次采样 `> 55 fps` 且低于上限 → 升一档 `× 1.15`（上限 `PR_MAX`）。
+    - 42–55 fps 为死区（清零连续计数），不会来回抖；`document.hidden` 时不调档，`visibilitychange` 清零计数并重置采样时刻。
+  - 每次调档：`renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false)`（`false` = 不写 canvas 内联 `style.width/height`，CSS `#scene { position:fixed; inset:0; width:100%; height:100% }` 保持满屏）；`resize` 只更新 aspect/size，保持当前档位，不重置回初始值。
+  - `__park.stats` 的 `pixelRatio` 改为当前实时值，并新增 `pixelRatioMin / pixelRatioMax / pixelRatioAuto / dpr`；另暴露 `__park.pixelRatio`、`__park.setPixelRatio(v)`（钳到 `[PR_MIN, PR_MAX]` 并暂停自动调档）、`__park.resetPixelRatio()`（回初始档、恢复自动）、`__park.setFpsOverride(v)`（`null` 清除；测试时注入合成 fps 驱动调档，不依赖真机帧率）；`?dpr=2.5` 作为 URL 覆盖（同样钳位并暂停自动调档）。
+- **实测**（Playwright `channel: 'chrome'`，`deviceScaleFactor: 3` 触屏 844×390，pageerror 0）：
+  - 初始 `pixelRatio = 2.25`、canvas 1899×877，实际像素 / CSS 宽 = 2.25（旧 1.5 → 1266×585，清晰度 1.5×）；高 fps 下继续升档 `2.25 → 2.59 → 2.98 → 3`，canvas 2532×1170，比值 3.00。
+  - 注入低 fps（30）：`2.587 → 2.07 → 1.656 → 1.5` 逐级下降，之后保持 1.5 不再降；注入高 fps（60）：`1.5 → 1.725 → 1.984 → 2.281 → 2.624 → 3` 逐级回升到上限。
+  - `resize` 667×375 / 回 844×390：档位保持 3，canvas 2001×1125 / 2532×1170，CSS 尺寸正确无拉伸；`setPixelRatio(1)` 钳到 1.5 且暂停自动，`resetPixelRatio()` 回 2.25；`?dpr=2.5` 固定 2.5、低 fps 不变；`?dpr=5` 钳到 3。
+  - dpr 2 触屏：初始 2 / 上限 2；dpr 1.25 触屏：初始 1.25。
+  - 桌面 1440×900 dpr 2：初始 2（上限 2、下限 1.5），低 fps 可降到 1.5；`W` 3.0 m/s、`Shift+W` 6.6 m/s 不变，触屏控件仍隐藏。
+
+## 长椅坐下 / 沙滩躺椅躺下休息（Task J）
+
+- **可互动点**（`park.js` 的 `addRestPoint(kind, x, z, ry, y0, o)`）：共 **68 个**（17 长椅 + 51 躺椅），`ctx.interactables` 从 9 个增加到 **77** 个。
+  - `sit`（17 张长椅，`id: bench1..bench17`）：入口广场拱门两侧 2 张（`±12.5, 104, y=0.6`）、前庭 2 张（`±24, 123.8`）、中央花园喷泉环形 8 张（`r=15.2`，deg 30/60/120/150/210/240/300/330）、滨海步道 5 张（`32.2` 处 z=-40/0/40，`34.6` 处 z=10/50）；全部远离主街两排摊位。
+  - `lie`（**所有沙滩躺椅**都能躺下，51 张，`id: lounge1..lounge51`）：
+    - `lounge1..lounge48`：遮阳伞排里的**装饰躺椅**（`rng(777)` 生成的 24 把伞 × 每把 2 张，`offsets [1.5, 0.4, ry 0.4] / [-1.4, -0.7, ry -0.5]`），在生成循环里逐张 `addRestPoint('lie', lx, lz, ry, ly, { seatTop: 0.355 })`，朝向/高度就是躺椅真实位置与 `natH`。
+    - `lounge49..lounge51`：`sunLounger()` 新建的 3 张躺椅（带碰撞体 `col.addBox(..., 'lounger', y0+0.42)`，顶面可踏）：沙滩 `x=58, z=68 / 73 / 78`，`ry=π/2` 面朝大海，位于木栈道坡道与遮阳伞行（`x≥61`）之间的空沙地（`seatTop: 0.42` 含坐垫）。
+  - 每个互动点携带 `kind: 'sit'|'lie'`、`seat {x,y,z,heading}`（休息时玩家 root 停放点）与 `exit {x,z,heading}`：`sit` 的 `seat` 在凳子中心（`y = y0+0.025`）、`exit` 在家具正面外 0.92m；`lie` 的 `seat` 在**脚端**（躺椅 local +z 0.82m 处，`y = 地面 + seatTop + 0.125`，头朝靠背 / local -z）、`exit` 在脚端外 1.5m。`r` 分别 2.2 / **2.1**（相邻躺椅最小间距 3.10m，站在任意一张的出口或 8 个方向 1.2m 处都只命中它自己）；`y = 地面高`（对应 `findNearestInteractable` 的纵向判据）。
+- **交互流程**（`main.js`）：
+  - `interactPromptKey(it)`：`bench*` → 池键 `bench`（「坐下休息」），`lounge*` → `lounge`（「躺下休息」），其余照旧用 `it.id`；休息中提示键固定 `rest-up`（「起身」）。`#prompt-text` 池新增这 3 条，`#toast` 池新增 `rest-sit / rest-lie / rest-up`。
+  - `tryInteract()`：休息中再按 E → `standUp()`；`switch default` 里 `it.kind === 'sit'|'lie'` → `startRest(it)`（`player.setResting(...)`、清空 `keys/jumpQueued`、收起设施介绍卡、播放 click 音 + toast）。
+  - `standUp()`：`player.endResting()` 清状态并把 `restBlend/lieBlend` 立即归 0，再用 `col.resolve(exit, player.radius, walkH, stepUp)` 把起身点推离碰撞体后 `player.teleport(exit.x, exit.z, exit.heading)`；51 张躺椅 + 17 张长椅的起身点碰撞挤出位移均为 0。
+  - 移动输入 / 跳键起身：`frame()` 里休息中检测 `inp.f/b/l/r`、摇杆 `|mf,ms| > 0.15` 或 `inp.jump` → **吞掉本帧输入**再 `standUp()`（坐下期间位移恒 0，不会一按 W 就滑走；按住不放则下一帧起正常行走）；`queueJump()` 在休息中不播跳跃音。
+  - 自动结束休息：`boardRide()` / `setCruise(true)` / `resetToSpawn()` / `__park.teleport()` 都先 `endResting()`（乘坐前若还在椅子上先起身）。`frame()` 的游客碰撞推挤加了 `&& !player.resting`，NPC 不会把休息中的角色挤下凳子。
+  - 休息中相机仍是步行轨道相机（`mode === 'walk'`）：可环绕、可 `cam.pitch < 0` 仰望天空。
+- **姿态**（`character.js`）：`root.rotation.order = 'YXZ'`；`P.resting = { id, kind, x, y, z, heading, exit }`，`P.update` 休息分支锁位置/速度后只跑 `animate()`。
+  - `restBlend`（dt×8）叠加坐姿：`legLx/legRx -1.36`、`knee 1.3`、`legLz ±0.09`、`foot 0.06`、`armLx -0.34`、`armLz ±0.16`、`fore -0.78`、`bodyY -0.36`、`bodyRx -0.05`（微靠椅背）、`headX 0.02`。
+  - `lieBlend`（dt×6）叠加躺姿：`LIE_PITCH = -π/2`（**整身放平**，正面朝上，脚端在 root / 头朝靠背），`root.rotation.x = LIE_PITCH · lieBlend`；上身在靠背处翘起由**躯干关节**承担：`torso.rotation.x = LIE_RECLINE(0.42) · lieBlend`（否则支点在脚底，全身会被撬成斜的、骨盆悬空——返工踩过）；`legLx -0.16 / legRx -0.24`、`knee 0.32 / 0.46`、`legLz ±0.12`、`armLx -0.1`、`armLz ±0.34`、`fore -0.4`、`bodyY 0`、`headX 0.06`。
+  - 两个混合权重为 0 时各关节值与原实现逐项相同（`lb === 0` 时 `root.rotation.x = 0`、`torso.rotation.x = 0`），走路/奔跑/跳跃（不抬手）/乘坐坐姿/气球姿态不受影响。实测：漫步 `moveBlend 0.998, armLx/armRx ±0.14`；跳跃 `airBlend 0.809, armLx 0.096, armRx 0.058, fore ±0.115`（手臂贴身低位）；摩天轮乘坐 `sitBlend 0.997, legLx -1.416, bodyY -0.36`；气球 `armRx -0.55, foreRx -1.15`。
+- **调试**：`__park.state` 新增 `resting`（`null | 'sit' | 'lie'`）、`restId`、`restBlend`、`lieBlend`、`rootPitch`；`player.pose()` 新增 `kneeLx/kneeRx/legLz/legRz/footLx/footRx/bodyY/bodyRx/bodyRz/torsoY/torsoRx/headX/rootPitch/restBlend/lieBlend`（原有字段不变）；`player.bbox()` 返回人体包围盒（排除气球，用于量躺姿是否水平/贴椅面/不穿地）；`__park.standUp` 暴露起身函数。每个互动点可在 `__park.interactables` 里按 `kind` 筛出，`seat / exit` 坐标直接可读。
+- **验证**（Playwright Chrome，桌面 1440×900 + 触屏 844×390；脚本 `.agents/taskj/verify.mjs` 与 `.agents/taskj/probe-lie.mjs`，均 `fails=[]`、`pageErrors=[]`）：
+  - `probe-lie.mjs` 遍历**全部 51 张躺椅**：`teleport(exit)` → `nearest` = 该 id、`prompt` = 躺下休息 → `interact()` → `resting='lie'`、`restBlend≈0`、`lieBlend≈0.99`、`rootPitch≈-π/2`、`torsoRx≈0.42`、位置贴 `seat`（误差 < 0.05m）→ 人体包围盒：平均 高 0.725m（站姿约 1.9m）、底边高于站立地面 0.278m（躺在垫子上、不穿地）、身体中心沿椅轴 -0.10m（居中在椅面上）→ 再 `interact()` 起身，`col.resolve` 挤出 0。以每张躺椅为中心、半径 1.2m 的 **8 个方向**走近：**408/408 = 100%** 命中该躺椅；相邻躺椅最小间距 3.10m，无「按 E 躺到隔壁」。
+  - `verify.mjs` 桌面：17 张长椅逐张 + 躺椅抽样 6 张（前 3 后 3）走完整流程（含左右环绕/仰望天空 `setCam(1.2,-0.7,6)`、起身后按 W 能走）；另对装饰躺椅 `lounge1` 用真实 `E` 键躺下 / 起身；触屏 844×390：装饰躺椅点提示条躺下 / 起身、新躺椅点「互动」躺下后推摇杆 / 按「跳」起身（不位移、不跳），提示条与 `互动` 键均工作、无横向溢出。
+  - 姿态实测：坐 `restBlend 0.999, legLx -1.358, kneeLx 1.298, bodyY -0.36, rootPitch 0`；躺 `lieBlend 0.993, rootPitch -1.56, torsoRx 0.417, legLx -0.159, armLz 0.338`；起身输入：W 当帧 `resting → null` 且位移 < 0.12m，Space 起身不跳，摇杆起身当帧位移 < 0.15m；自动结束：`setCruise(true)` / `teleport()` / `R` 都清 `resting`；不串台：气球小铺 → 只发气球，摩天轮 → `mode 'riding'` 且 `restBlend/lieBlend = 0`。
+  - 侧视截图（`.agents/taskj/shots/lie-umbrella.png`、`lie-umbrella-close.png` 装饰躺椅、`lie-sunlounger.png` 新躺椅）：人物仰躺，脚在床尾、骨盆与大腿贴在平床上、上身在靠背处抬起、头枕在靠背顶部，不悬空不穿椅面。
+  - 帮助弹窗桌面 `.help-keys` 与触屏 `.help-touch` 都含「长椅 / 躺椅 … 按 E 坐下 / 躺下休息，再按 E 或移动键起身」条目。
+
+## 观景台廊架木板 + 海风喷泉水景（`js/park.js` + 新增 `js/fountain.js` + `js/main.js`）
+
+### 1. 「观望台右侧竖起来很多木板子」
+
+- **根因**：北侧步道（x≈-1.5，z -63…-96）的廊架顶棚本来要铺 12 块木板，写成了
+  `B.beam('planks', [-1.5, 3.34, z], [-1.5, 3.34, z - 0.5], 0.08, 3.6)` —— `GeoBuilder.beam(a, b, w, h)` 的 `w/h`
+  是盒子横截面（局部 x / z），`len` 才是 a→b 的长度。这里 a→b 只有 0.5m（沿 z），于是 `h=3.6` 落在局部 z 轴上，
+  而 `setFromUnitVectors(up, (0,0,-1))` 把局部 z 旋到了世界 **Y** 轴：每块板变成 3.6m 高、0.08m 厚、0.5m 宽的
+  **竖板**，从 y 1.54 一直戳到 5.14，12 块排成一列立在步道左侧（从观景台回望/从花园看就是「观望台右侧竖起来很多木板子」）。
+  顶棚因此一块板都没有。
+- **修法**：改成水平铺设的顶棚木板，搁在廊架横梁（`y 3.25` 梁顶 3.30）上：
+  `for (let z = -63.8; z >= -96.2; z -= 0.9) B.box('planks', 6.8, 0.08, 0.5, 1.9, 3.35, z - 0.25)` ——
+  x 方向跨 -1.5…5.3（与横梁/立柱同宽），0.5m 宽、0.9m 间距的条板，底面 3.31、顶面 3.39，37 块合并进 `static:planks`，
+  零额外 draw call。
+- **验收**（Playwright 扫 `static:planks` 在 x -4…7 / z -101…-62 的三角形）：
+  - 修复前：`tallTris=96`（y 1.54…5.14，x -1.54…-1.46，z -96.5…-63），水平顶板三角形 `slatTris=0`；
+  - 修复后：`tallTris=0`，`slatTris=432`，x -1.5…5.3，z -95.8…-63.8，y 3.31…3.39（最大厚度 0.08），
+    不悬空不穿插（枕在横梁顶 3.30 上，底面 3.31）。
+  - 截图（`.agents/shots/`）：`taskm_before_lookout_{east,path,back,aerial}.png` → `taskm_after_lookout_{east,path,back,aerial}.png`。
+
+### 2. 「海风喷泉，为什么没有喷泉？」→ 返工「喷泉看着太 low，要做得更好看」
+
+- **根因（两个）**：
+  1. **没有水景对象**：park.js 只搭了水池/底座的静态几何，没有任何水柱、水花或粒子；
+  2. **外池水面被池沿盖住**：外池 `B.cyl('curb', 8.3, 8.3, 0.12, fx0, 0.72, fz0)` 是**实心带顶盖**的圆柱
+     （顶面 y 0.78、半径 8.3），把 y 0.67、半径 7.8 的 `pool` 水面整个压在下面，所以外池看起来就是一整块灰白水泥，
+     就算加涟漪也会被挡（中池 `pool` 顶 2.23 高于陶盆顶 2.2，才看得见）。
+
+#### 2a. 本体与水池（`park.js` 静态几何，合并进现有材质，除 `chrome` 外不新增材质）
+
+- **池沿**：改为「开口侧壁圆柱（`open: true`，y 0.72…0.86）+ 圆环石沿 `B.torus('curb', 8.15, 0.16, …)`（顶 1.02）+
+  水面圆盘 `B.cyl('pool', 8.0, 8.0, 0.04, fx0, 0.71, fz0)`（顶面 y 0.73，半径 8.0，嵌在圆环内沿 7.99 内）」，
+  外池露出青蓝色水面；碰撞圆（r 8.55）、`walkH`、喷泉设施坐标/导航锚点全部没动。
+- **雕塑/装饰**（全部 `B.geo/torus/sphere` 并进 `static:*` 网格，零额外 draw call）：
+  - 基座石环 `stuccoCream` torus（r 2.86, y 0.82）；中盆金色收边 `brass` torus（r 3.46, y 2.24）；顶盆金色收边（r 1.28, y 4.12）；
+  - 外池沿 16 片贝壳扇饰（`stuccoCream`/`terracotta` 相间，椭球 0.38×0.28×0.20，位于 8 个陶罐喷口之间的等分角上）；
+  - 中盆下方 12 片贝壳花瓣（`stuccoCream`/`terracotta` 相间，0.44×0.16×0.30，向外下垂的裙边轮廓）；
+  - 顶部「海风」铜雕：3 条倾斜的开口铜环（`brass` torus，R 0.66/0.86/1.06、管径 0.048、弧长 1.25π，绕中心轴错开 2.1 rad 螺旋上升 y 4.58/5.08/5.58）
+    + 4 颗 `chrome` 珠饰，环绕中央水柱。
+
+#### 2b. 水景（新增 `js/fountain.js`，纯程序化、无外部贴图/模型）
+
+- **水柱 / 水幕（自定义 `ShaderMaterial`，世界 Y 渐变浓淡 + 绕轴流动条纹，夜间自动提亮）**：
+  - `fountain-jet-main`：中央主水柱双层锥筒 —— 外层 0.42→0.12、3.35m（y 5.58…8.93），内层亮白芯 0.17→0.04、2.81m；
+    `scale.y = 1 + 0.04·sin(7.3t) + 0.022·sin(11.1t+1.2)`（绕底脉动）；
+  - `fountain-spill-top`：顶盆溢水幕，开口圆锥 上 r 1.28 → 下 r 1.78、高 1.82（y 2.28…4.10，落入中池 r 3.2 内）；
+  - `fountain-spill-mid`：中盆溢水幕，开口圆锥 上 r 3.44 → 下 r 3.92、高 1.50（y 0.74…2.24，落入外池 r 8.0 内）；
+  - `fountain-arcs-streams`：**28 股抛物线水弧**（8 股顶盆沿→中池、12 股中盆沿→外池、8 股陶罐喷口→外池），
+    沿闭式抛物线采样 13 点 → `TubeGeometry`（16 段 × 6 边，管径 0.032…0.05）全部 `mergeGeometries` 成 **1 个 mesh**；
+  - 上述 5 个水体对象共用 5 个水材质（`transparent`, `depthWrite:false`, `FrontSide`，含 `<tonemapping_fragment>` / `<colorspace_fragment>`）。
+- **水滴粒子**：2 个 `THREE.Points`（canvas 径向渐变贴图、`DynamicDrawUsage`，每帧只改写 320×3 个 float，不新建对象）——
+  72 颗中央主水柱回落水花（中池 r≤3.2）+ 248 颗沿 28 股水弧分布的细水珠（闭式抛物线 `y=y0+vy·t−½gt²`，g=9.8，按相位循环）。
+- **水雾**：1 个 `Points`（30 颗大尺寸低不透明度软雾滴，size 1.9 / opacity 0.07→0.12），在外池上方缓慢漂移上升。
+- **涟漪**：2 个圆盘 `ShaderMaterial`（`fountain-ripple-outer` r 7.96 @y 0.752、`fountain-ripple-mid` r 3.16 @y 2.252）：
+  3 圈同心环按 1/3 周期错开向外扩散并 `(1-ph)²` 淡出 + 全池移动细波纹微光；替代了原先 5 个实心 `RingGeometry`（少 3 个 draw call）。
+- **夜间灯光/辉光**：`fountain-glow`（1 个 additive `Points`，25 个辉光 sprite：柱顶 + 顶盆 8 + 中盆 12 + 外池陶罐 8，opacity = night×0.55）+
+  **2 盏夜间点光**（`fountain-light-under` 青色 0x7fd4ff @ (2,1.25,-45)，intensity = 34×night / dist 26；
+  `fountain-light-crown` 暖色 0xffd0a0 @ (2,5.1,-45)，intensity = 16×night / dist 18；白天强度 0 且 `visible=false`）。
+- **性能**：`fountain-water` 组 13 个子对象（11 个可渲染 = 5 个水体 mesh + 2 个水滴 Points + 2 个涟漪圆盘 + 水雾 + 辉光，外加 2 盏点光），**+11 draw calls**；
+  粒子合计 350（72+248+30），每帧只改 350×3 float 位置 + 若干 uniform，几何/材质/贴图只建一次；新增 forward light 2 盏。
+- `main.js`：`import { createFountain }`，`B.finalize(scene)` 之后 `const fountain = createFountain(scene)`，
+  `frame()` 里 `env.update(...)` 后调用 `fountain.update(dt, elapsed, night)`；`window.__park.fountain` 暴露（含 `sample()`）。
+
+#### 验收（Playwright 无头 Chrome，1280×800，pageerror 0）
+
+- 对象：`fountain-water` 组 13 个子对象（`fountain-jet-main/core`、`spill-top`、`spill-mid`、`arcs-streams`、`plume`、`arcs`、
+  `ripple-outer`、`ripple-mid`、`mist`、`glow`、`light-under`、`light-crown`），`particleCount=350`、`arcCount=28`；
+- 动画：650ms 前后采样，`plumeMoved=72/72`、`arcsMoved=248/248`、`mistMoved=27/30`（位移 > 0.02m），
+  `jetScaleY` 0.9969→0.9909（脉动），涟漪 `uTime` 0.387→…（着色器在跑）、`jetOpacity` 0.78→0.808（night 0.24 时）；
+- 夜间（night→1）：`glowOpacity=0.55`、灯强度 `[34, 16]`、两盏灯 `visible=true`，白天（night 0）两者为 0 / false；
+- 几何/不穿模：中央水柱 x=2、z=-45、底 y=5.58、顶 ≤9.16；主水柱粒子 y 2.46…9.09、r≤2.21（中池半径 3.2）；
+  弧线粒子 y 0.82…4.13、r≤7.72（外池水面半径 8.0、池壁 8.55）；水雾 y 1.17…2.68、r≤7.18（全在外池上方/之内）；
+- draw calls：喷泉视角下同步渲染 `f.group.visible=false/true` 得 56 → 67（两次复测一致，**+11**）；`__park.stats` 无头软件渲染下 fps 20–27（改前 20–24），未回退；
+- 碰撞/行走/导航：`col.resolve` 在 (2,-52)/(2,-53) 推到 r=8.87（=8.55+0.32，与改前一致），(2,-54.5) 推出 0（步道畅通）；
+  设施 31 项、导航目标 30 个、互动点 9 个，`fountain` 设施与导航锚点（ex 2, ez -34.5）不变；
+- 截图（`.agents/shots/`）：修复前 `taskm_before_fountain_{near,far,top,night}.png`（只有池座、无水面无水柱）→
+  返工后 `taskm_after_fountain_{near,side,far,top,night,night_far,night_top}.png`
+  （外池青蓝水面 + 动态涟漪、中央双层水柱、两级溢水幕、28 股抛物线水弧、水滴/水雾、金色收边与贝壳扇饰、铜环「海风」顶饰；
+  夜晚有青色水下光 + 暖色顶光 + 辉光 sprite，水柱/水幕明显提亮）；
+- 回归：`npm run check:games`（18 文件 / 19 段脚本）、`npm run build`、`npm run test:run`（78 passed）全绿。
 
 ## 商店分布与海风饮料站（G 组）
 
@@ -299,6 +531,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 
 - **无增益**：`snack`（铁板鱿鱼）`coffee` / `juice` 都不再改 `game.boost / game.juice / player.boost / player.jumpSpeed`；`main.js` 的 `tryInteract` 里只保留音效、toast 与摆杯；`player.boost` 恒 0、`player.jumpSpeed` 恒 5.6；`game.boost / game.juice` 与 `__park.state.boost / state.juice` 仅为兼容保留恒 0；`#boost`「加速 N 秒」pill 已从 `index.html` 与 HUD 逻辑删除；`snack` toast 改为「热腾腾的铁板鱿鱼，趁热慢慢享用～」。帮助弹窗 / prompt / toast 里不再出现「提速 28%」「20 秒内奔跑速度提升」「15 秒内跳得更高」等描述。
 - **沙滩休憩区**（`park.js` D3 段）：在饮料站东南约 13m 的干沙上，`(66.2, 3.3)` 与 `(66.2, 6.7)` 两张木躺椅（`ry=+π/2`：本地 +z 是脚端 → 世界 +x 朝大海，靠背在 -x 陆侧，与 J 组 sunLounger 一致；青绿布面 + 珊瑚色卷毛巾在脚端），中间 `(66.4, 5.0)` 一张圆木桌（树皮底座 + 钢柱 + 木板桌面 r0.45，桌面高度 ≈ 地面 +0.70m；桌上木头托盘 0.56×0.38、小花瓶 + 珊瑚花）。碰撞：两张躺椅 `col.addBox(..., 0.42, 1.14, +π/2, 'lounger')`、桌子 `col.addCircle(66.4, 5, 0.4, 'table')`；世界占位不变（躺椅 x 65.06–67.34、z ±0.42），与饮料亭最小间隙 = 饮料亭到最近围栏 6.21m（与休憩区远大于此）、桌与躺椅间隙 0.88m，沙地可自由绕行。设施 `id:'rest'`「沙滩休憩区 / Beach Lounge」（`kind:'landmark'`，`r:6`，`NAV_OVERRIDES.rest = (63.8, 5)` arrive 4.0），小地图画一枚地标点 `dot(66.4, 5, 3.4)`。
+- **休憩区两张躺椅可躺下休息**（合并 J 组休息系统后）：`lounger()` 里同时调 `addRestPoint('lie', lx, lz, Math.PI / 2, y, { seatTop: 0.35 })`（id `loungeN`，提示「躺下休息」，交互半径 2.1m）；躺下时角色根节点落在脚端 `x+0.82`、平躺朝靠背（`lieBlend → 1`、`rootPitch ≈ -1.57`），起身位置在脚端外 1.5m 的沙地上 `(67.7, z)`。配合 J 组「所有沙滩躺椅都能躺」，这两张也能直接躺。
 - **桌上摆饮品**（`main.js` 的 `addDrinkToTable(type)`）：桌面托盘 4 个杯位 `DRINK_SLOTS = [[-0.15,-0.085],[0.15,-0.085],[-0.15,0.085],[0.15,0.085]]`（相对 `ctx.drinkTable = {x:66.4, z:5.0, topY:≈0.954}` 的托盘上表面，杯底刚好落在托盘上不穿桌）；每买一杯按 `type` 生成 Three.js 程序化杯组（`MeshStandardMaterial`，cast/receiveShadow），占下一个空位；满 4 杯后再买会移除最早的一杯并复用它的杯位（连同热气粒子一起清掉），刷新页面重置。调试：`__park.drinksOnTable → [{type, slot, x, y, z}]`、`__park.drinkTable → {x, z, topY}`。
 - 验证（Playwright，5951 预览读取本 worktree 的 `dist`，桌面 1440×900 + 触屏 844×390）：
   - 购买：`snack` / `coffee` / `juice` 的 `nearest` / `prompt` 全对，toast 文本与上表一致；`boost=0, juice=0, jumpSpeed=5.6, player.boost=0`；连买 4 杯桌面 `coffee,juice,coffee,juice`（坐标在桌心 ±0.15 / ±0.085、`y=0.954`），第 5 杯后变成 `juice,coffee,juice,coffee`（最早一杯被替换）；触屏下同样可买、`drinksOnTable` 正常、无横向溢出。
@@ -310,5 +543,17 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 ## 已知取舍
 
 - 触屏不提供镜头距离缩放（小地图有双指捏合）；镜头距离用默认 7.2 m。
+- 手机清晰度靠自适应 DPR（初始 min(dpr, 2.25)，可升到 min(dpr, 3)，低 fps 自动退到 ≥1.5）；超高 DPR 屏（3.5）不追到原生 DPR，以帧率换清晰度。
 - 游戏面不做双主题（沿用项目硬约束 11），HUD 配色固定海滨海报色。
-- 旋转引导靠 CSS `orientation: portrait` + `body.touch` 判定，不强制 `screen.orientation.lock()`（需全屏权限）。
+- 旋转引导靠 CSS `orientation: portrait` + `body.touch` 判定；`screen.orientation.lock('landscape')` 只在进入全屏时尽力调用一次（`catch` 失败，不强制，非全屏 / 桌面不锁）。
+
+## 手机端小地图界面整理（Q 组）
+
+- **隐藏「目的地」按钮**：触屏 1×（`body.touch`）不显示 `#mm-list-btn`——`width/height/min-width/min-height: 0`、`padding: 0; border: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none`（不是 `display:none`，按钮里的「目的地」文本仍可被浏览器翻译）；`#mm-list` 在触屏 1× 由 CSS（`body.touch .minimap-wrap:not(.zoomed) .mm-list`）和 JS 双重兜底，即使被强行加 `.open` 也保持 `opacity: 0; visibility: hidden; pointer-events: none`。目的地入口改为：轻点地图标记直接导航，或放大到大地图后用侧边栏列表；桌面 1× 的 `目的地 L / 地图 F / + −` 按钮栏与 `#mm-list` 弹窗完全不变。
+- **`+ / −` 紧贴地图**：触屏 1× 的 `.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧（`left: calc(100% + 0.3--s)`、`top: calc(0.55--s)` 与画布顶对齐），两枚 3.9`--s` 按钮（手机 44.1px、平板 56.9px）叠成一枚深色竖胶囊（`border-radius: 999px`、中间 1px 分隔线、`−` 在 1× `disabled` 但保留 `opacity: 0.5` 可见），按钮 rect 距面板外框 0.30`--s`（手机 3.4px、平板 4.4px）；`title` / `aria-label` 保留。放大态由 `.minimap-wrap.zoomed .map-zoom-ctl`（更高优先级）放回大地图左下角，圆形按钮样式不变。
+- **触屏 1× 导航条**：`#nav-hud` 在 `.minimap-stage` 内定位 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`，宽 20`--s`、高 51.7px（手机）/66.2px（平板）；屏幕宽 ≤560px（窄竖屏）改排到小地图下方（`transform: none; left: 0; top: calc(100% + 0.8--s); width: 22--s`）。实测 844×390 / 667×375 / 1024×768 / 568×320：导航条不与缩放胶囊、chips、右上按钮、返回入口、摇杆、动作键、toast、fac-tip/infocard 重叠，`scrollWidth === clientWidth`；568×320 下胶囊底 y=147.0、欢迎 toast 顶 y=150.7、摇杆顶 y=169.7。
+- **实测（Playwright headless Chrome，`hasTouch: true`，844×390 / 667×375 / 1024×768 / 568×320 + 桌面 1440×900）**：
+  - 触屏：`#mm-list-btn` rect 0×0、`visibility:hidden`、`opacity:0`、`pointer-events:none`，`elementFromPoint` 不命中；按 `L` 后 `window.__park.mapListOpen === false`、`body.mm-list-open` 不出现、`#mm-list` 保持 hidden/0；程序调用隐藏按钮 `.click()` 也不打开；强行加 `.open` 仍不可见。
+  - 缩放：点 `+` 后 `mapOpen === true`、`zoom = mapZoomMax()`（3.01 / 2.89 / 4.68 / 2.44），侧边栏、`#map-close`、侧栏列表行可见且 ≥44px，点侧栏行开始导航（`nav.state.active`，`#nav-hud.on` 在大地图顶部、不压侧栏/关闭/缩放键）；点 `−` 回 1×；双指捏合张开 → 放大、捏合 → 回 1× 均通过；轻点小地图标记开始导航；CDP 触摸推摇杆角色移动 4.3m 后松手停止；`跑` 切换、`跳` 起跳、`互动` 键可命中。
+  - 桌面 1440×900：`body.touch` 不出现；`.map-bar` 仍 flex 一行显示 `目的地 (124×40)`、`地图 (105×40)`、`+ −`（各 40×40）；`L` 开关弹窗（焦点第一行 `.mm-item`、Esc 关闭焦点回 `#mm-list-btn`）；点按钮开弹窗（30 行）、点行开始导航；`F` 开放大地图（焦点 `.map-dest`、`#map-close` 高 36.8px、缩放键在地图内左下）、再按 `F` 收起焦点回 `#map-open-btn`；点 `+` / `−` 两档切换正常。
+  - `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。

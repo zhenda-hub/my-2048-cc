@@ -36,10 +36,10 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 #hud button, #help button { pointer-events: auto; }
 
 /* 静态节点池的通用显隐：隐藏项留在渲染树（绝对定位 + opacity 0），翻译器才看得到；激活项回到文档流 */
-.zone-i, .time-i, .pr-i, .kind-i, .mute-i {
+.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i {
   position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
 }
-.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on {
+.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on, .fs-i.on {
   position: static; opacity: 1; visibility: visible;
 }
 
@@ -79,6 +79,12 @@ kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: cente
 .mute-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
 #btn-mute:not(.off) .mute-i[data-m="off"], #btn-mute.off .mute-i[data-m="on"] { position: static; opacity: 1; visibility: visible; }
 #btn-mute .mute-i { white-space: nowrap; }
+/* fullscreen button: same static-label trick as mute — JS only toggles .on on the two labels + .on on the button */
+.fs-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
+.fs-lbl .fs-i { white-space: nowrap; }
+#btn-fullscreen.on { color: var(--mustard); border-color: var(--mustard); }
+#btn-fullscreen:not(.on) .fs-i[data-f="off"], #btn-fullscreen.on .fs-i[data-f="on"] { position: static; opacity: 1; visibility: visible; }
+html.fullscreen, html.fullscreen body { height: 100%; }
 
 /* ---------- facility info: 首次进入范围的小胶囊 + 展开的介绍卡 ---------- */
 #fac-tip { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 40), 82vw); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }
@@ -259,7 +265,7 @@ body.touch .touch-actions { display: flex; }
 .tbtn { pointer-events: auto; touch-action: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; font: inherit; font-weight: 900; color: var(--cream); background: radial-gradient(circle at 38% 30%, rgba(27,58,92,0.9), rgba(13,31,52,0.88)); border: 2px solid var(--line); box-shadow: var(--shadow); cursor: pointer; user-select: none; -webkit-user-select: none; transition: transform 80ms ease-out, background 120ms ease-out, border-color 120ms ease-out; }
 .tbtn:active { transform: scale(0.94); }
 .tbtn-run { width: calc(var(--s) * 4.2); height: calc(var(--s) * 4.2); font-size: calc(var(--s) * 1.3); margin-bottom: calc(var(--s) * 1.3); }
-.tbtn-run.on { background: var(--mustard); color: var(--ink); border-color: var(--cream); }
+.tbtn-run.on { background: var(--mustard); color: var(--ink); border-color: var(--cream); box-shadow: 0 0 0 3px rgba(242, 184, 75, 0.35), var(--shadow); }
 .tbtn-jump { width: calc(var(--s) * 4.8); height: calc(var(--s) * 4.8); font-size: calc(var(--s) * 1.45); }
 .tbtn-interact { width: calc(var(--s) * 5.8); height: calc(var(--s) * 5.8); font-size: calc(var(--s) * 1.5); background: radial-gradient(circle at 38% 30%, #ef7c66, var(--coral)); border-color: rgba(255,246,224,0.55); }
 .tbtn-interact.ready { animation: pulse 1.1s ease-out infinite; border-color: var(--mustard); }
@@ -285,26 +291,31 @@ body.touch #infocard.show { transform: translateY(0); }
 body.touch #info-close { top: calc(var(--s) * 0.35); right: calc(var(--s) * 0.35); }
 /* drawer open on touch: prompt / toast / joystick / action buttons step aside so nothing overlaps the drawer */
 body.touch.info-open #joy, body.touch.info-open .touch-actions, body.touch.info-open #prompt, body.touch.info-open #toast { opacity: 0; visibility: hidden; pointer-events: none; }
-/* touch 1×: the button bar dissolves; 目的地 | + − | 导航条 stay one row right of the corner minimap (absolute against .minimap-wrap) */
+/* touch 1×: no button bar — the 目的地 popup entry is hidden (0×0, transparent, unfocusable, still in the DOM so
+   translation sees its text; destinations live in the enlarged map sidebar), and the +/− zoom buttons hug the map
+   panel's right edge, aligned with the map top, so they read as part of the minimap (44px touch targets). */
 body.touch .map-bar { display: contents; }
 body.touch #map-open-btn { display: none; }
-body.touch #mm-list-btn { position: absolute; left: calc(100% + var(--s) * 0.8); top: 0; width: auto; min-width: calc(var(--s) * 5.9); max-width: calc(var(--s) * 9.2); height: auto; min-height: calc(var(--s) * 3.9); margin: 0; padding: calc(var(--s) * 0.2) calc(var(--s) * 0.55); gap: calc(var(--s) * 0.3); font-size: calc(var(--s) * 1); border-radius: var(--r-md); background: var(--panel); }
-body.touch #mm-list-btn svg { width: calc(var(--s) * 1.05); height: calc(var(--s) * 1.05); }
-body.touch #mm-list-btn kbd { display: none; }
-body.touch .mm-nav { top: 0; bottom: auto; left: calc(100% + var(--s) * 19.4); width: calc(var(--s) * 20); max-width: none; min-height: calc(var(--s) * 3.9); gap: calc(var(--s) * 0.4); padding: calc(var(--s) * 0.25) calc(var(--s) * 0.3) calc(var(--s) * 0.25) calc(var(--s) * 0.7); border-radius: var(--r-md); }
-body.touch .map-zoom-ctl { left: calc(100% + var(--s) * 10.4); top: 0; transform: none; flex-direction: row; }
+body.touch #mm-list-btn { position: absolute; left: auto; top: auto; width: 0; height: 0; min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; }
+body.touch .map-zoom-ctl { left: calc(100% + var(--s) * 0.3); top: calc(var(--s) * 0.55); transform: none; flex-direction: column; gap: 0; }
+/* touch 1×: the two 44px zoom buttons stack into one pill attached to the map's right edge (reads as a map control) */
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); }
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button + button { border-top: 1px solid var(--line); }
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button:hover,
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button:active { background: var(--navy-2); border-color: transparent; }
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button:focus-visible { outline: 2px solid var(--mustard); outline-offset: -3px; }
+body.touch .minimap-wrap:not(.zoomed) .map-zoom-ctl button:disabled { opacity: 0.5; }
+/* touch 1× nav strip: sits right of the zoom buttons, vertically centred on the map (20--s wide, 44px cancel target) */
+body.touch .mm-nav { top: 50%; bottom: auto; left: calc(100% + var(--s) * 5.25); transform: translateY(-50%); width: calc(var(--s) * 20); max-width: none; min-height: calc(var(--s) * 3.9); gap: calc(var(--s) * 0.4); padding: calc(var(--s) * 0.25) calc(var(--s) * 0.3) calc(var(--s) * 0.25) calc(var(--s) * 0.7); border-radius: var(--r-md); }
 body.touch.mm-list-open .mm-nav { display: none; }
 body.touch .nav-arrow svg { width: calc(var(--s) * 1.55); height: calc(var(--s) * 1.55); }
 body.touch .nav-text { flex: 1; gap: calc(var(--s) * 0.4); font-size: calc(var(--s) * 1.05); }
 body.touch .nav-text b { min-width: 0; max-width: none; }
 body.touch #nav-dist { flex: none; }
 body.touch #nav-cancel { width: calc(var(--s) * 3.9); height: calc(var(--s) * 3.9); min-width: calc(var(--s) * 3.9); font-size: calc(var(--s) * 1.7); }
-body.touch .mm-list { top: calc(var(--s) * 4.3); bottom: auto; left: calc(100% + var(--s) * 2.4); width: calc(var(--s) * 17.5); max-height: calc(var(--s) * 13.5); }
-body.touch .mm-list-head { min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.3) calc(var(--s) * 0.35) calc(var(--s) * 0.25) calc(var(--s) * 0.85); font-size: calc(var(--s) * 1.05); }
-body.touch #mm-list-close { width: calc(var(--s) * 3.9); height: calc(var(--s) * 3.9); font-size: calc(var(--s) * 1.7); }
-body.touch .mm-item { min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.3) calc(var(--s) * 0.55); font-size: calc(var(--s) * 1.08); }
-body.touch .mm-item .mm-dot { width: calc(var(--s) * 0.72); height: calc(var(--s) * 0.72); }
-body.touch .mm-item .mm-item-dist { font-size: calc(var(--s) * 0.95); }
+/* touch 1×: the desktop-only destination popup can never open (JS refuses too) — keep it hidden even if .open is forced */
+body.touch .minimap-wrap:not(.zoomed) .mm-list { opacity: 0; visibility: hidden; pointer-events: none; }
 body.touch #prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 6.6); padding: calc(var(--s) * 0.8) calc(var(--s) * 1.55); pointer-events: none; }
 body.touch #prompt.show { pointer-events: auto; }
 body.touch #prompt::before, body.touch #prompt kbd { display: none; }
@@ -375,6 +386,6 @@ body.touch .help-keys { position: absolute; left: 0; top: 0; width: 0; height: 0
 /* very narrow screens (portrait after "continue in portrait"): the touch nav strip drops below the minimap
    instead of running off the right edge; the enlarged map keeps its own centred strip */
 @media (max-width: 560px) {
-  body.touch .minimap-wrap:not(.zoomed) .mm-nav { left: 0; top: calc(100% + var(--s) * 0.8); bottom: auto; width: calc(var(--s) * 22); }
+  body.touch .minimap-wrap:not(.zoomed) .mm-nav { left: 0; top: calc(100% + var(--s) * 0.8); bottom: auto; transform: none; width: calc(var(--s) * 22); }
   body.touch.mm-list-open .mm-nav { display: none; }
 }

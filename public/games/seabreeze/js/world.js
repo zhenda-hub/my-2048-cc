@@ -33,9 +33,10 @@ export function walkH(x, z) {
     if (x >= 44 && x <= 52) return 0.38;
     if (x >= 42.5 && x < 44) return 0.38 * (x - 42.5) / 1.5;
   }
+  // pier (mirrors park.js: ramp top face x 102→107 rises 0.02→1.33, deck top surface y=1.33)
   if (z >= 17 && z <= 23 && x >= 102) {
-    if (x >= 107 && x <= 160) return 1.2;
-    if (x >= 102 && x < 107) return 0.02 + (1.2 - 0.02) * (x - 102) / 5;
+    if (x >= 107 && x <= 160) return 1.33;
+    if (x >= 102 && x < 107) return 0.02 + (1.33 - 0.02) * (x - 102) / 5;
   }
   return natH(x, z);
 }

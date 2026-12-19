@@ -8,6 +8,8 @@ import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buil
 import { buildRides } from './rides.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
+import { createDog } from './dog.js';
+import { createFountain } from './fountain.js';
 import { createAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,9 +22,54 @@ const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches ||
 document.body.classList.toggle('touch', isTouch);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
-renderer.setPixelRatio(PIXEL_RATIO);
-renderer.setSize(window.innerWidth, window.innerHeight);
+// Adaptive pixel ratio. Phones are usually DPR 3 (or 2.625/3.5): the old touch cap of 1.5 rendered at half
+// resolution and looked blurry. Start sharp (touch: min(dpr, 2.25), desktop: min(dpr, 2)) and let the tuner
+// step down ×0.8 after 2 low-fps samples (< 42) / back up ×1.15 after 2 high-fps samples (> 55), never below
+// 1.5 and never above min(dpr, 3) on touch / min(dpr, 2) on desktop. ?dpr= or __park.setPixelRatio() overrides.
+const DPR_RAW = window.devicePixelRatio || 1;
+const PR_MAX = Math.max(1, Math.min(DPR_RAW, isTouch ? 3 : 2));
+const PR_MIN = Math.min(PR_MAX, 1.5);
+const PR_INIT = Math.min(DPR_RAW, isTouch ? 2.25 : 2);
+const PR_LOW_FPS = 42, PR_HIGH_FPS = 55, PR_DOWN = 0.8, PR_UP = 1.15;
+let pixelRatio = PR_INIT;
+let prManual = false;        // ?dpr= / __park.setPixelRatio() debug override pauses the auto tuner
+let prLowStreak = 0, prHighStreak = 0, prCooldown = 0, prSampleT = performance.now();
+let fpsOverride = null;      // test hook: __park.setFpsOverride(v) feeds a synthetic fps into the tuner
+function applyPixelRatio(pr, { manual = false, settle = true } = {}) {
+  const next = clamp(pr, PR_MIN, PR_MAX);
+  if (manual) prManual = true;
+  if (settle) { prLowStreak = 0; prHighStreak = 0; }
+  if (Math.abs(next - pixelRatio) > 1e-3) {
+    const dropped = next < pixelRatio;
+    pixelRatio = next;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight, false);   // CSS size stays 100% (no inline style)
+    if (settle) prCooldown = dropped ? 1 : 0;                        // extra hysteresis after a downgrade
+  }
+  return pixelRatio;
+}
+function tunePixelRatio() {
+  if (prManual || document.hidden) { prLowStreak = 0; prHighStreak = 0; return; }
+  if (prCooldown > 0) { prCooldown -= 1; return; }
+  const fps = fpsOverride != null ? fpsOverride : game.fpsAvg;
+  if (fps < PR_LOW_FPS) { prLowStreak += 1; prHighStreak = 0; }
+  else if (fps > PR_HIGH_FPS) { prHighStreak += 1; prLowStreak = 0; }
+  else { prLowStreak = 0; prHighStreak = 0; }
+  if (prLowStreak >= 2 && pixelRatio > PR_MIN + 1e-3) applyPixelRatio(pixelRatio * PR_DOWN);
+  else if (prHighStreak >= 2 && pixelRatio < PR_MAX - 1e-3) applyPixelRatio(Math.min(PR_MAX, pixelRatio * PR_UP));
+}
+function resizeRenderer() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight, false);   // keeps the current pixel-ratio tier
+}
+{
+  const dprParam = parseFloat(new URLSearchParams(window.location.search).get('dpr'));
+  if (Number.isFinite(dprParam) && dprParam > 0) { pixelRatio = dprParam; prManual = true; }
+  pixelRatio = clamp(pixelRatio, PR_MIN, PR_MAX);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+}
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -43,6 +90,7 @@ buildPark(ctx);
 const rides = buildRides(ctx);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
+const fountain = createFountain(scene);
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
@@ -75,8 +123,10 @@ const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
 });
 
 const audio = createAudio();
+ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
+const dog = createDog(scene, col, player);
 
 // ---------------------------------------------------------------- game state
 const game = {
@@ -121,7 +171,7 @@ let jumpQueued = false;
 let sprintToggle = false;   // touch: 「跑」按钮点按切换
 const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
 
-function queueJump() { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
+function queueJump() { jumpQueued = true; if (game.mode === 'walk' && !player.resting) audio.jump(); }
 // keys that drive the character: ignored while a map panel (zoomed big map or 1× destination popup) is open
 const MAP_BLOCKED_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyR']);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
@@ -166,7 +216,7 @@ function readInput() {
   inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (sprintToggle && isTouch);
   if (joy.id !== null && joy.mag > 0.12) {
     inp.mf = -joy.ny; inp.ms = joy.nx;            // analog: joystick up = forward
-    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint
+    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint (still works alongside the 跑 toggle)
   } else { inp.mf = undefined; inp.ms = undefined; }
   inp.jump = jumpQueued; jumpQueued = false;
 }
@@ -232,7 +282,19 @@ window.addEventListener('pointercancel', (e) => {
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+// single viewport-size sync for resize / orientationchange / fullscreenchange / screen.orientation
+// (camera aspect + renderer size keeping the current pixel-ratio tier + map zoom re-snap)
+function syncViewportSize() {
+  resizeRenderer();
+  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
+  applyMapZoom();
+}
+window.addEventListener('resize', syncViewportSize);
+window.addEventListener('orientationchange', syncViewportSize);
+try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', syncViewportSize); } catch (_) { /* ignore */ }
+document.addEventListener('visibilitychange', () => {
+  prLowStreak = 0; prHighStreak = 0; prCooldown = 0; prSampleT = performance.now();
+});
 
 // touch controls: virtual joystick (bottom-left), action buttons (bottom-right), tappable prompt
 const joyEl = $('joy'), joyKnob = $('joy-knob');
@@ -303,6 +365,88 @@ helpBtn.setAttribute('aria-expanded', 'false');
 helpBtn.addEventListener('click', () => toggleHelp());
 helpCloseBtn.addEventListener('click', () => closeHelp());
 
+// ---------------------------------------------------------------- fullscreen (mobile app-like)
+// Fullscreen API with webkit fallback; the browser hides the status bar / URL bar, HUD re-flows via syncViewportSize().
+// iPhone Safari has no element fullscreen → the button shows a graceful hint (toast) instead of throwing.
+const fsBtn = $('btn-fullscreen');
+const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
+let fsAutoTried = false;   // touch: auto-request fullscreen at most once inside a user gesture
+let fsWasOn = false;       // last synced fullscreen state (lock/unlock only on transitions)
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function isFullscreen() { return !!fsElement(); }
+function syncFullscreenUi() {
+  const on = isFullscreen();
+  const changed = on !== fsWasOn;
+  fsWasOn = on;
+  document.documentElement.classList.toggle('fullscreen', on);
+  document.body.classList.toggle('fullscreen', on);
+  fsBtn.classList.toggle('on', on);
+  fsBtn.setAttribute('aria-pressed', String(on));
+  const label = on ? '退出全屏' : '进入全屏';
+  if (fsBtn.getAttribute('aria-label') !== label) fsBtn.setAttribute('aria-label', label);
+  const tip = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
+  if (fsBtn.title !== tip) fsBtn.title = tip;
+  if (changed && on) {
+    // best effort: lock landscape in fullscreen on touch devices (rejects on desktop / unsupported browsers)
+    if (isTouch) {
+      try {
+        const o = screen.orientation;
+        const p = o && o.lock && o.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) { /* ignore */ }
+    }
+  } else if (changed && !on) {
+    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) { /* ignore */ }
+  }
+  syncViewportSize();
+}
+// `quiet` = auto-request from a gesture: a rejection is swallowed (no toast, never blocks the game)
+function attemptFullscreen(quiet) {
+  if (isFullscreen()) return true;
+  const el = document.documentElement;
+  try {
+    let p = null;
+    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
+    else { if (!quiet) toast('fs-unsupported', 5200); return false; }
+    if (p && typeof p.then === 'function') p.then(syncFullscreenUi, () => { if (!quiet && !isFullscreen()) toast('fs-unsupported', 5200); });
+    return true;
+  } catch (_) {
+    if (!quiet) toast('fs-unsupported', 5200);
+    return false;
+  }
+}
+function exitFullscreenSafe() {
+  if (!isFullscreen()) return;
+  try {
+    const fn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (fn) {
+      const p = fn.call(document);
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (_) { /* ignore */ }
+}
+function toggleFullscreen() {
+  audio.unlock();
+  if (isFullscreen()) exitFullscreenSafe();
+  else attemptFullscreen(false);
+}
+fsBtn.addEventListener('click', () => toggleFullscreen());
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
+// touch onboarding: closing the how-to-play card (「开始游玩」, a real click gesture) auto-enters fullscreen once
+helpCloseBtn.addEventListener('click', () => {
+  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen()) return;
+  fsAutoTried = true;
+  attemptFullscreen(true);
+});
+// first tap anywhere else after onboarding also tries once (skips buttons/links — they handle their own gesture)
+window.addEventListener('click', (e) => {
+  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen() || isHelpOpen()) return;
+  if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
+  fsAutoTried = true;
+  attemptFullscreen(true);
+}, true);
+
 const btnMute = $('btn-mute');
 // mute button: two static labels, only the button class flips (no textContent rebuild → translation survives)
 function refreshMute() { btnMute.classList.toggle('off', audio.muted); }
@@ -327,7 +471,7 @@ function setTime(idx) {
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
-function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
@@ -341,6 +485,7 @@ function findNearestInteractable() {
   return best;
 }
 function boardRide(ride) {
+  if (player.resting) player.endResting();
   game.mode = 'riding'; game.activeRide = ride;
   rideLook.yaw = 0; rideLook.pitch = 0;
   audio.unlock(); audio.rideStart(ride.id);
@@ -402,10 +547,40 @@ function addDrinkToTable(type) {
   tableDrinks.push({ type, slot, group: g });
 }
 
+// ---- resting on benches ('sit') / beach sun loungers ('lie') ----
+// Interactable ids are 'benchN' / 'loungeN'; the prompt pool only carries one template each ('bench' / 'lounge').
+function interactPromptKey(it) {
+  if (!it) return '';
+  if (it.id.startsWith('bench')) return 'bench';
+  if (it.id.startsWith('lounge')) return 'lounge';
+  return it.id;
+}
+function startRest(it) {
+  const kind = it.kind === 'lie' ? 'lie' : 'sit';
+  player.setResting({ id: it.id, kind, x: it.seat.x, y: it.seat.y, z: it.seat.z, heading: it.seat.heading, exit: it.exit });
+  keys.clear(); jumpQueued = false;
+  hideInfo();
+  audio.click();
+  toast(kind === 'lie' ? 'rest-lie' : 'rest-sit', 2600);
+}
+// Stand the character back up next to the bench / lounger (front side, resolved out of any collider).
+function standUp() {
+  const r = player.resting; if (!r) return false;
+  const ex = r.exit;
+  player.endResting();
+  const cand = { x: ex.x, z: ex.z };
+  const feetY = walkH(cand.x, cand.z);
+  col.resolve(cand, player.radius, feetY, player.stepUp);
+  player.teleport(cand.x, cand.z, ex.heading);
+  audio.click();
+  toast('rest-up', 1400);
+  return true;
+}
 function tryInteract() {
   const now = performance.now();
   if (now < game.eCooldown) return;
   game.eCooldown = now + 350;
+  if (player.resting) { standUp(); return; }
   if (game.mode === 'cruise') { setCruise(false); audio.click(); return; }
   if (game.mode === 'riding') {
     const r = game.activeRide;
@@ -435,6 +610,7 @@ function tryInteract() {
       toast('juice');
       break;
     default: {
+      if (it.kind === 'sit' || it.kind === 'lie') { startRest(it); break; }   // benches / sun loungers
       const ride = rides[it.id];
       if (!ride) break;
       // 第五轮：取消买票门槛——所有设施免费直接乘坐，不检查也不扣通票
@@ -445,7 +621,7 @@ function tryInteract() {
       else if (it.id === 'ferry') toast('ferry', 2600);
       else if (it.id === 'carousel') toast('carousel', 2600);
       else if (it.id === 'pendulum') toast('pendulum', 2600);
-      else if (it.id === 'bumper') toast('bumper', 2600);
+      else if (it.id === 'bumper') toast(isTouch ? 'bumper-touch' : 'bumper', 3200);
     }
   }
 }
@@ -476,6 +652,7 @@ let cruiseT = 0;
 function setCruise(on) {
   if (on) {
     if (game.mode === 'riding') return;
+    if (player.resting) standUp();   // end any bench / lounger rest before leaving walk mode
     game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('cruise');
   } else if (game.mode === 'cruise') {
     game.mode = 'walk'; player.frozen = false; cam.yaw = player.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
@@ -660,10 +837,6 @@ function setMapZoom(z) {
 }
 mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
 mapZoomOut.addEventListener('click', () => setMapZoom(MAP_ZOOM_MIN));
-window.addEventListener('resize', () => {
-  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
-  applyMapZoom();
-});
 mini.addEventListener('wheel', (e) => {
   e.preventDefault(); e.stopPropagation();
   setMapZoom(e.deltaY < 0 ? mapZoomMax() : MAP_ZOOM_MIN);
@@ -740,14 +913,16 @@ function updateSideDistances() {
   for (const o of sideRows.values()) o.kmNum.textContent = String(Math.round(Math.hypot(o.t.ex - px, o.t.ez - pz)));
 }
 function toggleDestList(force) {
-  const show = force === undefined ? !mmList.classList.contains('open') : !!force;
   const wasOpen = mmList.classList.contains('open');
+  let show = force === undefined ? !wasOpen : !!force;
+  // touch 1× has no 目的地 button: the popup is desktop-only (destinations live in the enlarged map's sidebar)
+  if (show && isTouch && !isMapZoomed()) show = false;
   mmList.classList.toggle('open', show);
   document.body.classList.toggle('mm-list-open', show);
   mmListBtn.setAttribute('aria-expanded', String(show));
   mmListBtn.classList.toggle('on', show);
   if (show) { keys.clear(); jumpQueued = false; updateListDistances(); syncRoving(); }
-  else if (wasOpen && mmList.contains(document.activeElement)) mmListBtn.focus({ preventScroll: true });
+  else if (wasOpen && mmList.contains(document.activeElement) && !isTouch) mmListBtn.focus({ preventScroll: true });
   syncInfoUi();   // capsule stays hidden while the destination list is open
 }
 mmListBtn.addEventListener('click', () => toggleDestList());
@@ -819,13 +994,14 @@ function mapListShortcut() {
     focusMapRow(sideListBtns()[0], 'side');   // zoomed: the sidebar is the list — focus its first row
     return;
   }
+  if (isTouch) return;   // touch 1× has no destination popup: the list lives in the enlarged map's sidebar (+ / pinch / F)
   const show = !mmList.classList.contains('open');
   toggleDestList(show);
   if (show) focusMapRow(preferredRow(mmItemBtns(), mmFocusId), 'mm');
   else mmListBtn.focus({ preventScroll: true });
 }
 function handleMapEsc() {
-  if (mmList.classList.contains('open')) { toggleDestList(false); mmListBtn.focus({ preventScroll: true }); return true; }
+  if (mmList.classList.contains('open')) { toggleDestList(false); if (!isTouch) mmListBtn.focus({ preventScroll: true }); return true; }
   if (isMapZoomed()) {
     const ae = document.activeElement;
     if (ae && sideListEl.contains(ae)) {   // first Esc: step out of the list, second Esc: close the big map
@@ -1163,8 +1339,19 @@ function frame() {
   // --- gameplay ---
   // no food/drink buffs any more: player.boost / player.jumpSpeed keep their passive defaults (0 / 5.6)
   for (const st of tableSteam) { st.mesh.position.y = st.baseY + Math.sin(elapsed * 1.6 + st.phase) * 0.012; st.mesh.material.opacity = Math.max(0.06, 0.2 + 0.07 * Math.sin(elapsed * 1.1 + st.phase)); }
+  // resting on a bench / sun lounger: any movement input or the jump key stands back up. The input that
+  // woke the character is swallowed for this frame so they never move or jump while seated — normal
+  // walking resumes from the next frame if the key is still held.
+  if (player.resting) {
+    const joyMove = inp.mf !== undefined && Math.hypot(inp.mf, inp.ms || 0) > 0.15;
+    if (inp.f || inp.b || inp.l || inp.r || inp.jump || joyMove) {
+      inp.f = inp.b = inp.l = inp.r = inp.jump = inp.run = false; inp.mf = undefined; inp.ms = undefined; jumpQueued = false;
+      standUp();
+    }
+  }
+  if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
   if (game.mode === 'riding' && game.activeRide) {
-    game.activeRide.update(dt, elapsed);
+    game.activeRide.update(dt, elapsed, inp);   // bumper reads the driving input from here
     if (game.activeRide.done) exitRide();
   }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
@@ -1172,7 +1359,7 @@ function frame() {
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
-  if (game.mode === 'walk') {
+  if (game.mode === 'walk' && !player.resting) {
     const npcs = crowd.npcs;
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i]; const dx = player.pos.x - n.x, dz = player.pos.z - n.z; const rr = 0.34 + 0.3 * n.scale;
@@ -1186,26 +1373,36 @@ function frame() {
       }
     }
   }
+  // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind)
+  dog.update(dt, elapsed, game.mode);
   env.update(dt, player.pos, night, noon);
+  fountain.update(dt, elapsed, night);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
   audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
-  game.nearest = game.mode === 'walk' ? findNearestInteractable() : null;
+  const restingNow = !!player.resting;
+  game.nearest = game.mode === 'walk' && !restingNow ? findNearestInteractable() : null;
   let promptKey = '', promptName = '';
-  if (isTouch) {
+  if (restingNow) {
+    promptKey = 'rest-up';
+  } else if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
       const r = game.activeRide;
-      if (r.id === 'carousel') promptKey = 'carousel-touch'; else { promptKey = 'ride-touch'; promptName = r.name; }
+      if (r.id === 'carousel') promptKey = 'carousel-touch';
+      else if (r.id === 'bumper') promptKey = 'bumper-touch';
+      else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
-      promptKey = game.nearest.id;
+      promptKey = interactPromptKey(game.nearest);
     } else if (game.mode === 'cruise') promptKey = 'cruise-touch';
   } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide;
-    if (r.id === 'carousel') promptKey = 'carousel-desk'; else { promptKey = 'ride-desk'; promptName = r.name; }
+    if (r.id === 'carousel') promptKey = 'carousel-desk';
+    else if (r.id === 'bumper') promptKey = 'bumper-desk';
+    else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
-    promptKey = game.nearest.id;
+    promptKey = interactPromptKey(game.nearest);
   } else if (game.mode === 'cruise') promptKey = 'cruise-desk';
   if (promptKey && !promptPool.has(promptKey)) promptKey = '';
   if (promptKey !== promptShown) {
@@ -1232,7 +1429,9 @@ function frame() {
       _desiredPos.set(_desiredLook.x + Math.sin(az) * Math.cos(el) * r, _desiredLook.y + Math.sin(el) * r, _desiredLook.z + Math.cos(az) * Math.cos(el) * r);
       if (_desiredPos.y < 1.0) _desiredPos.y = 1.0;
     }
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 14 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 5 : 4.5;
+    // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
+    // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -1264,8 +1463,9 @@ function frame() {
   const a = 1 - Math.exp(-smooth * dt);
   cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
-  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58;
-  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive;
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
 
   // --- HUD (throttled to ~10 Hz) ---
   hudT += dt;
@@ -1295,6 +1495,7 @@ function frame() {
   fpsAcc += dt; fpsFrames++; fpsT += dt;
   if (fpsAcc >= 0.5) { game.fpsAvg = fpsFrames / fpsAcc; game.frameMs = (fpsAcc / fpsFrames) * 1000; fpsAcc = 0; fpsFrames = 0; }
   if (fpsT > 1) { fpsT = 0; game.lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }
+  if (nowT - prSampleT >= 1000) { prSampleT = nowT; tunePixelRatio(); }
 }
 function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
 
@@ -1308,12 +1509,13 @@ setTimeout(() => {
 toast('welcome', 5200);
 refreshNavUi();
 drawMinimap(0);
+syncFullscreenUi();
 frame();
 
 // ---------------------------------------------------------------- debug / self-test API
 window.__park = {
   ready: true,
-  player, camera, cam, scene, renderer, rides, crowd, game, col, env,
+  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env, fountain,
   facilities: ctx.facilities, interactables: ctx.interactables,
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {
@@ -1331,16 +1533,23 @@ window.__park = {
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
       distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
+      resting: player.resting ? player.resting.kind : null, restId: player.resting ? player.resting.id : null,
+      restBlend: +player.restBlend.toFixed(3), lieBlend: +player.lieBlend.toFixed(3), rootPitch: +player.root.rotation.x.toFixed(3),
     };
   },
   get stats() {
     const i = renderer.info;
     return {
       fps: +game.fpsAvg.toFixed(1), frameMs: +game.frameMs.toFixed(2), drawCalls: i.render.calls, triangles: i.render.triangles,
-      geometries: i.memory.geometries, textures: i.memory.textures, pixelRatio: PIXEL_RATIO, staticTris: Math.round(staticTris), staticMaterials: staticMeshes.length,
+      geometries: i.memory.geometries, textures: i.memory.textures, pixelRatio: +pixelRatio.toFixed(3), staticTris: Math.round(staticTris), staticMaterials: staticMeshes.length,
+      pixelRatioMin: PR_MIN, pixelRatioMax: PR_MAX, pixelRatioAuto: !prManual, dpr: DPR_RAW,
       viewport: [window.innerWidth, window.innerHeight],
     };
   },
+  get pixelRatio() { return +pixelRatio.toFixed(3); },
+  setPixelRatio(v) { return +applyPixelRatio(+v, { manual: true }).toFixed(3); },
+  resetPixelRatio() { prManual = false; prCooldown = 0; fpsOverride = null; return +applyPixelRatio(PR_INIT).toFixed(3); },
+  setFpsOverride(v) { fpsOverride = v == null ? null : +v; return fpsOverride; },
   measure: {
     parkBounds: { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: WORLD.maxZ },
     landSize: '260m × 232m (x -130..130, z -116..116 incl. beach), pier to x=160, sea rendered to x=440',
@@ -1351,13 +1560,17 @@ window.__park = {
   },
   get drinksOnTable() { return tableDrinks.map((d) => ({ type: d.type, slot: d.slot, x: +d.group.position.x.toFixed(3), y: +d.group.position.y.toFixed(3), z: +d.group.position.z.toFixed(3) })); },
   get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
-  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
+  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,
+  get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
+  enterFullscreen() { return attemptFullscreen(true); },
+  exitFullscreen() { exitFullscreenSafe(); },
+  toggleFullscreen,
   get mapZoom() { return mapZoom; },
   get mapZoomMax() { return mapZoomMax(); },
   get mapOpen() { return isMapZoomed(); },

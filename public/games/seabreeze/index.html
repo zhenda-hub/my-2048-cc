@@ -56,15 +56,16 @@
         <button id="btn-cruise" type="button" title="自动巡航 (C)">◎ 巡航 <kbd>C</kbd></button>
         <button id="btn-mute" type="button" title="静音 / 取消静音 (M)"><span class="mute-lbl"><span class="mute-i" data-m="off">🔊 声音</span><span class="mute-i" data-m="on">🔇 静音</span></span> <kbd>M</kbd></button>
         <button id="btn-help" type="button" title="操作说明 (H)">? 说明 <kbd>H</kbd></button>
+        <button id="btn-fullscreen" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤢ 退出</span></span></button>
         <span class="fps" id="fps"><span id="fps-num">--</span> fps</span>
       </div>
     </div>
 
-    <!-- 首次进入设施范围时出现的单行小胶囊，点开才展开下方介绍卡 -->
+    <!-- 首次进入设施范围时出现的单行小胶囊，点它才展开下方介绍卡 -->
     <button id="fac-tip" type="button" aria-label="查看设施介绍">
       <span class="tip-ico" aria-hidden="true">ⓘ</span>
       <span id="fac-tip-name">—</span>
-      <span class="tip-hint">点开</span>
+      <span class="tip-hint">展开</span>
     </button>
 
     <div id="infocard" role="dialog" aria-label="设施介绍">
@@ -88,16 +89,21 @@
       <span class="pr-i" data-pr="ferry">登上「海风号」出海（免费）</span>
       <span class="pr-i" data-pr="pendulum">乘坐大摆锤（免费）</span>
       <span class="pr-i" data-pr="bumper">坐进碰碰车（免费）</span>
+      <span class="pr-i" data-pr="bench">坐下休息</span>
+      <span class="pr-i" data-pr="lounge">躺下休息</span>
+      <span class="pr-i" data-pr="rest-up">起身</span>
       <span class="pr-i" data-pr="carousel-touch">下木马 · 点「互动」</span>
       <span class="pr-i" data-pr="ride-touch">「<span class="pr-name"></span>」 · 点「互动」下车</span>
       <span class="pr-i" data-pr="carousel-desk">下木马 · 拖动鼠标环视</span>
       <span class="pr-i" data-pr="ride-desk">乘坐中 · 「<span class="pr-name"></span>」 · 下车 · 拖动鼠标环视</span>
+      <span class="pr-i" data-pr="bumper-touch">推摇杆开车 · 点「互动」下车</span>
+      <span class="pr-i" data-pr="bumper-desk">开碰碰车 · W/S 前进倒车 · A/D 转向 · 下车 · 拖动鼠标环视</span>
       <span class="pr-i" data-pr="cruise-touch">点「互动」退出巡航</span>
       <span class="pr-i" data-pr="cruise-desk">退出自动巡航（按 C）</span>
     </span></div>
     <div id="toast" role="status" aria-live="polite">
       <span class="toast-i" data-k="lock">鼠标已锁定 · 移动鼠标转动视角，Esc 释放</span>
-      <span class="toast-i" data-k="sprint-on">已开启奔跑：推摇杆即跑，再点一次取消</span>
+      <span class="toast-i" data-k="sprint-on">已开启奔跑：摇杆向前推一点就全速跑，再点一次取消</span>
       <span class="toast-i" data-k="sprint-off">已取消奔跑</span>
       <span class="toast-i" data-k="mute-on">已静音 · 按 M 恢复声音</span>
       <span class="toast-i" data-k="mute-off">声音已开启</span>
@@ -118,11 +124,16 @@
       <span class="toast-i" data-k="ferry">海风号启航 · 环灯塔航线</span>
       <span class="toast-i" data-k="carousel">旋转木马开始转动 · 按 E 可随时下来</span>
       <span class="toast-i" data-k="pendulum">大摆锤启动 · 摆幅加大，按 E 可随时下来</span>
-      <span class="toast-i" data-k="bumper">碰碰车出发 · 场内自动巡游碰撞，按 E 可随时下车</span>
+      <span class="toast-i" data-k="bumper">碰碰车出发：W/S 前进倒车 · A/D 转向 · 按 E 随时下车</span>
+      <span class="toast-i" data-k="bumper-touch">碰碰车出发：推左下摇杆开车 · 点「互动」随时下车</span>
+      <span class="toast-i" data-k="rest-sit">坐下歇会儿 · 按 E、跳或移动键起身</span>
+      <span class="toast-i" data-k="rest-lie">躺在沙滩躺椅上休息 · 按 E、跳或移动键起身</span>
+      <span class="toast-i" data-k="rest-up">起身继续逛</span>
       <span class="toast-i" data-k="cruise">自动巡航中 · 镜头绕园飞行，按 C 返回角色</span>
       <span class="toast-i" data-k="nav-cancel">已取消前往「<span class="toast-name"></span>」的导航</span>
       <span class="toast-i" data-k="nav-arrive">已到达「<span class="toast-name"></span>」</span>
       <span class="toast-i" data-k="welcome">欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧</span>
+      <span class="toast-i" data-k="fs-unsupported">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span>
     </div>
     <div id="lockhint">点击画面锁定鼠标转视角 · 或按住鼠标拖动 · 滚轮缩放</div>
 
@@ -181,7 +192,7 @@
     <!-- 触屏（手机 / 平板横屏）：左下摇杆 + 右下动作键，右侧拖动转视角 -->
     <div id="joy" class="touch-ui" aria-label="移动摇杆"><div id="joy-knob" aria-hidden="true"></div></div>
     <div class="touch-actions touch-ui" aria-label="动作按钮">
-      <button id="btn-run" type="button" class="tbtn tbtn-run" aria-label="奔跑">跑</button>
+      <button id="btn-run" type="button" class="tbtn tbtn-run" aria-label="奔跑" aria-pressed="false">跑</button>
       <button id="btn-jump" type="button" class="tbtn tbtn-jump" aria-label="跳跃">跳</button>
       <button id="btn-interact" type="button" class="tbtn tbtn-interact" aria-label="互动">互动</button>
     </div>
@@ -201,19 +212,23 @@
       <div class="help-scroll">
       <h2 id="help-title">怎么玩</h2>
       <p class="help-lead">全场游乐设施、气球和小吃全部免费，直接开玩！这份说明关掉后，随时可以按 <kbd>H</kbd> 或点右上角「? 说明」再打开，按 <kbd>Esc</kbd> 也能关闭。</p>
+      <p class="help-lead">园区里还有一条一直跟着你跑的小宠物犬：你走它小跑、你跑它飞奔、你停下它就坐在旁边摇尾巴；坐游乐设施时它会在原地等你。</p>
       <div class="help-touch">
         <h3>触屏操作（手机 / 平板横屏）</h3>
         <div class="help-grid">
-          <div><kbd>左下摇杆</kbd></div><p>移动角色；把摇杆推到边缘自动奔跑，松手即停</p>
+          <div><kbd>左下摇杆</kbd></div><p>移动角色：轻推慢走，推到一半以上即全速步行，把摇杆推到边缘自动奔跑，松手即停</p>
           <div><kbd>右侧拖动</kbd></div><p>转动视角（向上拖仰望天空、向下拖俯视）；乘坐设施时拖动可以环视四周</p>
-          <div><kbd>跑</kbd></div><p>右下「跑」键：点一下切换奔跑，再点一下取消</p>
+          <div><kbd>跑</kbd></div><p>右下「跑」键：点一下开启「常跑」，之后摇杆只要向前推一点就全速奔跑（6.6 m/s），再点一下回到步行</p>
           <div><kbd>跳</kbd></div><p>右下「跳」键：跳跃（乘坐设施时无效）</p>
-          <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、在沙滩饮料站买咖啡或鲜榨果汁（饮品会摆到旁边沙滩休憩区的小桌上）、退出巡航，全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
-          <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会弹出「ⓘ 设施名 · 点开」小胶囊，点它展开完整介绍，× 关闭或 8 秒后自动收起；轻点场景里的设施也能打开介绍卡片</p>
-          <div><kbd>小地图</kbd></div><p>角落小地图右侧一排：目的地 | + − | 导航条。轻点「目的地」弹出列表；轻点地图标记或列表项开始导航，导航条用箭头指路并显示剩余距离，到达自动结束。点 + / − 或双指捏合在两档间切换：角落小地图 ↔ 带侧边栏列表的大地图</p>
-          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明；有外接键盘时 N / C / M / H 同样可用</p>
+          <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、在沙滩饮料站买咖啡或鲜榨果汁（饮品会摆到旁边沙滩休憩区的小桌上），全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
+          <div><kbd>碰碰车</kbd></div><p>乘坐后用左下摇杆开车：上下推 = 前进 / 倒车，左右推 = 转向；撞车、撞围栏会反弹并计数，点「互动」随时下车</p>
+          <div><kbd>长椅 / 躺椅</kbd></div><p>长椅 / 躺椅：靠近长椅或沙滩躺椅，点「互动」坐下 / 躺下休息；再点「互动」、按跳或推摇杆起身，休息时仍可拖动画面转视角看天</p>
+          <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会弹出「ⓘ 设施名 · 展开」小胶囊，点它展开完整介绍，× 关闭或 8 秒后自动收起；轻点场景里的设施也能打开介绍卡片</p>
+          <div><kbd>小地图</kbd></div><p>角落小地图右边紧贴着 + / − 两个按钮：点一下或双指捏合在两档间切换——角落小地图 ↔ 带侧边栏列表的大地图。轻点小地图上的设施标记，或在大地图侧边栏里点目的地，开始导航；地图右侧的导航条用箭头指路并显示剩余距离，到达自动结束</p>
+          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明、全屏；有外接键盘时 N / C / M / H 同样可用</p>
+          <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。关闭开局说明时也会自动请求一次全屏。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>
-          <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
+          <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 在地图打开时聚焦侧边栏列表第一行</p>
           <div><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Esc</kbd></div><p>地图打开时：↑↓ / Home / End 移动列表高亮，Enter 前往 / 取消导航，Esc 依次关闭列表、大地图（不退出游戏）</p>
         </div>
         <p class="help-touch-note">外接键盘同样可用：WASD / 方向键移动、Shift 奔跑、Space 跳跃、E 互动、鼠标左键 / 拖动转视角、滚轮缩放、R 回入口；再按 H 可随时重新打开本说明。</p>
@@ -224,8 +239,10 @@
         <div><kbd>Space</kbd></div><p>跳跃（乘坐设施时无效）</p>
         <div><kbd>鼠标左键</kbd> / 拖动</div><p>点击画面锁定指针并转动视角，Esc 释放；不锁定时按住鼠标拖动也可以，乘坐时拖动环视；向上拖仰望天空、向下拖俯视</p>
         <div><kbd>滚轮</kbd></div><p>第三人称镜头拉近 / 拉远（2.4–14 m）</p>
-        <div><kbd>E</kbd></div><p>靠近提示处互动：所有游乐设施都免费可玩——摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球小铺领气球、海风小吃吃铁板鱿鱼、沙滩饮料站买咖啡 / 鲜榨果汁（咖啡和果汁会摆到旁边沙滩休憩区的小桌上，两张躺椅可以歇脚看海）也全部免费；乘坐中再按 E 下车（运行中需等停稳）</p>
-        <div><kbd>设施介绍</kbd></div><p>第一次走到设施附近会弹出「ⓘ 设施名 · 点开」小胶囊，点开看完整介绍（× 关闭或 8 秒后自动收起）；直接单击场景里的设施也能打开介绍卡片</p>
+        <div><kbd>E</kbd></div><p>靠近提示处互动：所有游乐设施都免费可玩——摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球小铺领气球、海风小吃吃铁板鱿鱼、沙滩饮料站买咖啡 / 鲜榨果汁（饮品摆到旁边沙滩休憩区的小桌上，两张躺椅歇脚看海）也全部免费；乘坐中再按 E 下车（运行中需等停稳）</p>
+        <div><kbd>碰碰车</kbd></div><p>坐进碰碰车后：<kbd>W</kbd> / <kbd>S</kbd>（或 ↑ / ↓）前进 / 倒车，<kbd>A</kbd> / <kbd>D</kbd>（或 ← / →）转向；撞车、撞围栏会反弹并计入碰撞次数，再按 <kbd>E</kbd> 下车（约 25 秒自动结束）</p>
+        <div><kbd>E</kbd> 长椅 / 躺椅</div><p>长椅 / 躺椅：靠近长椅或沙滩躺椅按 E 坐下 / 躺下休息，再按 E、按 Space 或按移动键起身；休息时仍可拖动鼠标转视角看天</p>
+        <div><kbd>设施介绍</kbd></div><p>第一次走到设施附近会弹出「ⓘ 设施名 · 展开」小胶囊，点它展开完整介绍（× 关闭或 8 秒后自动收起）；直接单击场景里的设施也能打开介绍卡片</p>
         <div><kbd>小地图</kbd></div><p>地图下方按钮栏：目的地（L）/ 地图（F，放大到带侧边栏的大地图）/ + −，或在小地图上滚轮；鼠标悬停标记会高亮并显示名称；点设施标记、目的地按钮或侧边栏列表开始导航：地图画出步行路线，导航条箭头按相对镜头朝向指路并显示实时距离，到达自动结束</p>
         <div><kbd>F</kbd></div><p>放大园区导览大地图，焦点直接落到侧边栏目的地列表（优先当前选中项，否则第一行）；再按 F 收起并把焦点还给「地图」按钮。打开地图时会先释放锁定的鼠标指针</p>
         <div><kbd>L</kbd></div><p>开关小地图下方「目的地」弹窗（同按钮）；大地图打开时把焦点移到侧边栏列表第一行</p>
@@ -234,9 +251,10 @@
         <div><kbd>Esc</kbd></div><p>依次关闭：目的地弹窗 → 列表焦点 → 大地图（不退出游戏）；地图打开期间角色移动 / 奔跑 / 跳跃 / 互动 / 回入口暂停，N / C / M / H 仍可用</p>
         <div><kbd>N</kbd></div><p>时段三态循环：黄昏 → 夜晚（路灯、广场、摩天轮、灯塔点光源与灯泡亮起）→ 正午（阳光高照、园灯全灭）</p>
         <div><kbd>C</kbd></div><p>自动巡航：镜头沿高空航线绕园飞行，再按 C（或 E）返回角色</p>
-        <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、大摆锤与碰碰车启动音、气球/小吃/跳跃落地等反馈音</p>
+        <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、大摆锤与碰碰车启动音 / 碰撞音、气球/小吃/跳跃落地等反馈音</p>
         <div><kbd>R</kbd></div><p>回到入口广场</p>
         <div><kbd>H</kbd></div><p>打开 / 关闭这份操作说明（右上角「? 说明」按钮同效，Esc 也能关闭）</p>
+        <div><kbd>全屏</kbd></div><p>右上角「⛶ 全屏」按钮进入 / 退出全屏（隐藏浏览器地址栏与标签栏，画面按窗口尺寸重排）；全屏时按钮显示「⤢ 退出」，按 Esc 同样退出全屏</p>
       </div>
       <h3>推荐路线</h3>
       <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩；气球小铺就在前庭）→ 市集主街逛摊位（海风小吃等）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩（木栈道旁的海风饮料站，咖啡 / 鲜榨果汁免费，买完会摆到旁边沙滩休憩区的小桌上）→ 海风码头乘摆渡船环灯塔。</p>

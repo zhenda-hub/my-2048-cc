@@ -72,7 +72,7 @@ const RAW_NODES = [
   // mechanical attractions (spokes from the ring road to their entrance / interactable anchors)
   ['ferris_e', -41, 6], ['ferris_se', -45, 20.5], ['ferris_queue', -62, 23], ['ferris_pt', -62, 19.4],
   ['coaster_pt', -104, -28.4], ['drop_pt', -108, 56.6], ['pend_pt', -78, 58.2], ['carousel_pt', -48, 58.4],
-  ['bumper_pt', -104, -2],
+  ['bumper_pt', -102, 0],
 ];
 
 const RAW_EDGES = [

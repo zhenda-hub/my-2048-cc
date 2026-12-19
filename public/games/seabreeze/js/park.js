@@ -64,6 +64,24 @@ export function bench(B, col, x, z, ry, o = {}) {
   if (col) col.addBox(x, z, 0.95, 0.34, ry, 'bench', y0 + 0.5);
 }
 
+// Beach sun lounger (interactive: lie down and rest). Local frame: foot end at +z, tilted backrest at -z.
+export function sunLounger(B, col, x, z, ry, o = {}) {
+  const y0 = o.y || 0, frame = 'steelWhite', pad = o.pad || 'fabricCoral';
+  B.pushFrame(x, y0, z, ry);
+  for (const sx of [-0.32, 0.32]) {
+    B.box(frame, 0.06, 0.06, 1.55, sx, 0.3, 0.08);
+    for (const lz of [-0.45, 0.34, 0.8]) B.box(frame, 0.07, 0.3, 0.07, sx, 0.15, lz);
+  }
+  B.box('planks', 0.68, 0.06, 1.05, 0, 0.34, 0.38);                        // flat bed
+  B.box('planks', 0.68, 0.06, 0.72, 0, 0.52, -0.62, 0, 0.62);              // tilted backrest
+  B.box(pad, 0.62, 0.05, 0.98, 0, 0.395, 0.38);                            // cushion
+  B.box(pad, 0.62, 0.05, 0.66, 0, 0.575, -0.615, 0, 0.62);
+  B.box('fabricTeal', 0.42, 0.03, 0.22, 0.08, 0.44, 0.8);                  // folded towel
+  B.box('canvasCream', 0.4, 0.07, 0.2, 0, 0.74, -0.86, 0, 0.62);           // head pillow
+  B.popFrame();
+  if (col) col.addBox(x, z, 0.45, 0.95, ry, 'lounger', y0 + 0.42);
+}
+
 export function bin(B, col, x, z, o = {}) {
   const y0 = o.y || 0, m = o.mat || 'steelTeal';
   B.cylB('steelDark', 0.3, 0.26, 0.08, x, y0, z, { seg: 10 });
@@ -195,6 +213,28 @@ export function buildPark(ctx) {
   const fac = ctx.facilities, inter = ctx.interactables;
   const addFac = (f) => { fac.push(f); return f; };
   stallMarks.length = 0;
+  // Interactive rest spots: benches ('sit') and EVERY beach sun lounger ('lie' — the decorative loungers under
+  // the umbrellas plus the 3 fixed loungers built with sunLounger()). Each pushes an interactable whose id
+  // prefix maps to the prompt-pool keys 'bench' / 'lounge' (main.js interactPromptKey); while resting the
+  // prompt switches to 'rest-up'. `seat` is where the player root (feet) is parked: for a lounger the root
+  // sits at the foot end (local +z 0.82) and the rig lies flat towards the backrest (local -z), with the
+  // pelvis on the flat bed and the torso propped up on the tilted backrest. `exit` is where they stand up.
+  const restCount = { bench: 0, lounge: 0 };
+  const addRestPoint = (kind, x, z, ry, y0, o = {}) => {
+    const isLie = kind === 'lie';
+    const prefix = isLie ? 'lounge' : 'bench';
+    const id = prefix + (++restCount[prefix]);
+    const outZ = isLie ? 1.5 : 0.92;                 // exit spot in front of the furniture (clear of its collider)
+    const seatTop = o.seatTop !== undefined ? o.seatTop : 0.355;   // top of the flat bed, local y above the furniture base
+    const seat = isLie
+      ? { x: x + Math.sin(ry) * 0.82, y: y0 + seatTop + 0.125, z: z + Math.cos(ry) * 0.82, heading: ry }
+      : { x, y: y0 + 0.025, z, heading: ry };
+    inter.push({
+      id, kind, name: isLie ? '沙滩躺椅' : '长椅', prompt: isLie ? '躺下休息' : '坐下休息',
+      x, z, y: y0, r: isLie ? 2.1 : 2.2, iy: 1.0,
+      seat, exit: { x: x + Math.sin(ry) * outZ, z: z + Math.cos(ry) * outZ, heading: ry },
+    });
+  };
 
   // ---------------- A. Grounds: roads & plazas ----------------
   // Forecourt (south of entrance)
@@ -334,6 +374,7 @@ export function buildPark(ctx) {
     planter(B, col, sx * 23, 109.0, 2.6, 2.6, -0.3, { y: 0.66, shrub: true, seed: 9 + sx });
     planter(B, col, sx * 14.6, 107.5, 1.6, 5.0, 0, { y: 0.66, seed: 21 + sx });
     bench(B, col, sx * 12.5, 104.0, sx * -Math.PI / 2, { y: 0.6 });
+    addRestPoint('sit', sx * 12.5, 104.0, sx * -Math.PI / 2, 0.6);
     bin(B, col, sx * 12.6, 106.2, { y: 0.6 });
     lamp(B, col, fx, sx * 26.4, 99.5, { y: 0.6, double: true, banner: false, h: 4.6 });
     lamp(B, col, fx, sx * 26.4, 108.5, { y: 0.6, double: true, banner: false, h: 4.6 });
@@ -345,6 +386,7 @@ export function buildPark(ctx) {
     planter(B, col, sx * 30, 124.6, 5.0, 1.6, 0, { shrub: true, seed: 31 + sx });
     planter(B, col, sx * 12, 124.8, 4.0, 1.6, 0, { seed: 33 + sx });
     bench(B, col, sx * 24, 123.8, Math.PI, {});
+    addRestPoint('sit', sx * 24, 123.8, Math.PI, 0);
     bin(B, col, sx * 21.5, 124.2, {});
   }
   // Forecourt signs & entrance direction sign
@@ -533,6 +575,7 @@ export function buildPark(ctx) {
       B.cylB('fabricCoral', 0.085, 0.085, 0.46, 0.12, 0.36, 0.55, { seg: 8, rz: Math.PI / 2 });   // rolled towel
       B.popFrame();
       col.addBox(lx, lz, 0.42, 1.14, Math.PI / 2, 'lounger');
+      addRestPoint('lie', lx, lz, Math.PI / 2, y, { seatTop: 0.35 });   // interactive: lie down & rest (cushion plane top 0.35)
     };
     lounger(66.2, 3.3); lounger(66.2, 6.7);
     // round wooden table on a pedestal
@@ -595,8 +638,11 @@ export function buildPark(ctx) {
     B.boxB('paving', 55, 0.05, 4.2, 2.5, 0, -18);               // east-west promenade at z=-18
     // fountain structure
     B.cylB('concrete', 8.15, 8.45, 0.72, fx0, 0, fz0, { seg: 36 });
-    B.cyl('curb', 8.3, 8.3, 0.12, fx0, 0.72, fz0, { seg: 36 });
-    B.cyl('pool', 7.8, 7.8, 0.06, fx0, 0.67, fz0, { seg: 36 });
+    // stone rim = open side ring + round torus lip (a solid capped curb disc at y 0.78 would cover the
+    // basin top and hide the water surface below it); outer water plane sits at y 0.73 (radius 8.0)
+    B.cyl('curb', 8.3, 8.3, 0.14, fx0, 0.72, fz0, { seg: 36, open: true });
+    B.torus('curb', 8.15, 0.16, fx0, 0.86, fz0, { rx: Math.PI / 2, ts: 36, rs: 8 });
+    B.cyl('pool', 8.0, 8.0, 0.04, fx0, 0.71, fz0, { seg: 36 });
     B.cylB('concrete', 2.3, 2.7, 1.5, fx0, 0.5, fz0, { seg: 20 });
     B.cyl('terracotta', 3.5, 2.6, 0.5, fx0, 1.95, fz0, { seg: 24 });
     B.cyl('pool', 3.2, 3.2, 0.06, fx0, 2.2, fz0, { seg: 24 });
@@ -606,6 +652,28 @@ export function buildPark(ctx) {
     B.sphere('brass', 0.3, fx0, 5.45, fz0, { seg: 10 });
     // 8 decorative fish/urn spouts around the basin
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.39; B.sphere('terracotta', 0.34, fx0 + Math.cos(a) * 8.25, 0.86, fz0 + Math.sin(a) * 8.25, { seg: 8, sx: 0.8, sy: 1.2 }); }
+    // ---- fountain sculpture: stone base ring, gilt bowl trims, shell scallops and a brass "breeze" swirl ----
+    B.torus('stuccoCream', 2.86, 0.14, fx0, 0.82, fz0, { rx: Math.PI / 2, ts: 28, rs: 6 });
+    B.torus('brass', 3.46, 0.085, fx0, 2.24, fz0, { rx: Math.PI / 2, ts: 36, rs: 6 });
+    B.torus('brass', 1.28, 0.06, fx0, 4.12, fz0, { rx: Math.PI / 2, ts: 24, rs: 5 });
+    // 16 scallop shells set on the outer rim, halfway between the 8 urn spouts
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2 + 0.39 + Math.PI / 16;
+      B.geo(i % 2 ? 'stuccoCream' : 'terracotta', new THREE.SphereGeometry(1, 8, 6), fx0 + Math.cos(a) * 8.2, 0.93, fz0 + Math.sin(a) * 8.2, 0.34, Math.PI / 2 - a, 0, 0.38, 0.28, 0.2);
+    }
+    // 12 shell petals tucked under the middle bowl (flower-skirt silhouette)
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + 0.13;
+      B.geo(i % 2 ? 'stuccoCream' : 'terracotta', new THREE.SphereGeometry(1, 8, 6), fx0 + Math.cos(a) * 3.02, 1.86, fz0 + Math.sin(a) * 3.02, 0.5, Math.PI / 2 - a, 0, 0.44, 0.16, 0.3);
+    }
+    // brass "sea-breeze" swirl: three tilted open arcs spiralling around the central jet
+    for (let i = 0; i < 3; i++) {
+      B.geo('brass', new THREE.TorusGeometry(0.66 + i * 0.2, 0.048, 6, 24, Math.PI * 1.25), fx0, 4.58 + i * 0.5, fz0, 0.62 + i * 0.08, i * 2.1, 0.42);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.9 + 0.6;
+      B.sphere('chrome', 0.12, fx0 + Math.cos(a) * (0.78 + (i % 2) * 0.28), 4.95 + (i % 2) * 0.5, fz0 + Math.sin(a) * (0.78 + (i % 2) * 0.28), { seg: 8 });
+    }
     col.addCircle(fx0, fz0, 8.55, 'fountain');
     addFac({ id: 'fountain', name: '海风喷泉', en: 'Breeze Fountain', desc: '中央花园的三层喷泉，夜晚水柱被灯光染色。', x: fx0, z: fz0, icon: 'fountain', kind: 'landmark', r: 15 });
     // hedge arcs + flower beds ring at r≈17.3 (leave four openings for paths)
@@ -630,7 +698,9 @@ export function buildPark(ctx) {
     // benches around the fountain facing it
     for (const deg of [30, 60, 120, 150, 210, 240, 300, 330]) {
       const a = deg * Math.PI / 180, r = 15.2;
-      bench(B, col, fx0 + Math.cos(a) * r, fz0 + Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a)));
+      const bx = fx0 + Math.cos(a) * r, bz = fz0 + Math.sin(a) * r, bry = Math.atan2(-Math.cos(a), -Math.sin(a));
+      bench(B, col, bx, bz, bry);
+      addRestPoint('sit', bx, bz, bry, 0);
     }
     // lamps along the paths
     for (const [lx, lz] of [[-3.2, -24], [7.2, -24], [-3.2, -36], [7.2, -36], [-3.0, -62], [7.0, -62], [-3.0, -78], [7.0, -78], [-3.0, -94], [7.0, -94], [-24.5, -42.4], [-16, -42.4], [-24.5, -47.6], [20, -42.4], [30, -42.4], [20, -47.6], [-20, -15.2], [-8, -20.8], [14, -15.2], [26, -20.8]]) {
@@ -661,7 +731,8 @@ export function buildPark(ctx) {
       B.beam('steelWhite', [-1.3, 2.95, z], [5.3, 2.95, z], 0.12, 0.16);
       B.beam('steelWhite', [-1.3, 3.25, z], [5.3, 3.25, z], 0.1, 0.12);
     }
-    for (let i = 0; i < 12; i++) { const z = -63 - i * 3; B.beam('planks', [-1.5, 3.34, z], [-1.5, 3.34, z - 0.5], 0.08, 3.6); }
+    // pergola roof slats: horizontal planks lying across the cross beams (x -1.5 → 5.3, bottom rests on the y=3.30 beam top)
+    for (let z = -63.8; z >= -96.2; z -= 0.9) B.box('planks', 6.8, 0.08, 0.5, 1.9, 3.35, z - 0.25);
     // North lookout at (2,-105)
     circ('plaza', 6.5, 2, -105, 0.03);
     fenceArc(B, col, 2, -105, 6.2, Math.PI * 0.98, Math.PI * 2.02, { h: 1.0, mat: 'steelWhite' });
@@ -705,6 +776,8 @@ export function buildPark(ctx) {
     for (let z = -100; z <= 100; z += 20) {
       bench(B, col, 32.2, z, Math.PI / 2);
       bench(B, col, 34.6, z + 10, -Math.PI / 2, { y: 0 });
+      if (z === -40 || z === 0 || z === 40) addRestPoint('sit', 32.2, z, Math.PI / 2, 0);
+      if (z === 0 || z === 40) addRestPoint('sit', 34.6, z + 10, -Math.PI / 2, 0);
       bin(B, col, 31.0, z + 3, { mat: 'steelTeal' });
       planter(B, col, 34.4, z + 5, 2.4, 1.4, 0, { seed: 300 + z, shrub: true });
     }
@@ -712,12 +785,25 @@ export function buildPark(ctx) {
     for (let z = -104; z <= 104; z += 13) palm(B, col, 31.6, z + 2, 1.0 + ((z + 200) % 3) * 0.08, (z % 2) * 1.4 + 0.3);
     // railings on the boardwalk seaward edge (leave gaps at access ramps)
     for (const [a, b] of [[-110, -82], [-78, -42], [-38, -2], [2, 38], [42, 78], [82, 110]]) fence(B, col, 51.8, a, 51.8, b, { h: 1.0, y: 0.38, mat: 'steelWhite', step: 2.0 });
-    // Pier: ramp x 102→107, deck x 107→160 at y=1.2, width 6 (z 17..23)
+    // Pier: ramp x 102→107 (top face 0.02→1.33), deck x 107→160.5 (top face y=1.33), width 6 (z 17..23).
+    // Numbers mirror walkH() in world.js — keep them in sync or the player floats/sinks.
     B.pushFrame(0, 0, 20, 0);
-    B.geo('planks', new THREE.BoxGeometry(5.2, 0.1, 6), 104.5, 0.62, 0, 0, 0, -0.2155);
-    B.box('planks', 54, 0.22, 6.4, 133.5, 1.22, 0);
+    {
+      const RX0 = 102, RX1 = 107, RY0 = 0.02, RY1 = 1.33, RT = 0.1;
+      const len = Math.hypot(RX1 - RX0, RY1 - RY0), ang = Math.atan2(RY1 - RY0, RX1 - RX0);
+      // Rotated box (+ang tilts +x end up): centre sits RT/2 below the top-face midpoint along the normal,
+      // so the visible top surface runs exactly (RX0, RY0) → (RX1, RY1). B.box() also scales plank UVs.
+      B.box('planks', len, RT, 6, (RX0 + RX1) / 2 + Math.sin(ang) * RT / 2, (RY0 + RY1) / 2 - Math.cos(ang) * RT / 2, 0, 0, 0, ang);
+      // side stringers + piles so the ramp reads as a supported wooden gangway (no floating edge)
+      for (const sz of [-2.85, 2.85]) B.beam('bark', [RX0, RY0 - 0.14, sz], [RX1, RY1 - 0.14, sz], 0.16, 0.22);
+      for (const sx of [105.2, 106.6]) for (const sz of [-2.6, 2.6]) {
+        const g = natH(sx, 20 + sz), top = RY0 + (RY1 - RY0) * (sx - RX0) / (RX1 - RX0) - 0.16;
+        B.cylB('bark', 0.16, 0.2, top - g, sx, g, sz, { seg: 7 });
+      }
+    }
+    B.box('planks', 53.5, 0.22, 6.4, 133.75, 1.22, 0);   // x 107..160.5, top surface y=1.33 (meets ramp edge exactly)
     for (const sz of [-3.0, 3.0]) {
-      B.box('bark', 54, 0.28, 0.22, 133.5, 1.0, sz);
+      B.box('bark', 53.5, 0.28, 0.22, 133.75, 1.0, sz);
       fence(B, col, 107, sz, 133.6, sz, { h: 1.05, y: 1.33, mat: 'steelWhite', step: 2.6 });
     }
     // pier piles down into the seabed
@@ -777,7 +863,7 @@ export function buildPark(ctx) {
       B.cyl(ci, 2.3, 2.25, 0.12, x, y + 2.36, z, { seg: 12, open: true });
       B.sphere('brass', 0.09, x, y + 3.05, z, { seg: 6 });
       col.addCircle(x, z, 0.18, 'umbrella');
-      // loungers
+      // loungers (both are registered as lie-down rest spots below)
       for (const [ox, oz, ry] of [[1.5, 0.4, 0.4], [-1.4, -0.7, -0.5]]) {
         const lx = x + ox, lz = z + oz, ly = natH(lx, lz);
         B.pushFrame(lx, ly, lz, ry);
@@ -786,7 +872,15 @@ export function buildPark(ctx) {
         B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, 0.82); B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, -0.2);
         B.plane(umbrellaCols[(i + 1) % 4], 0.62, 0.9, 0, 0.37, 0.25, -Math.PI / 2, 0, 0);
         B.popFrame();
+        addRestPoint('lie', lx, lz, ry, ly, { seatTop: 0.355 });   // flat bed top: planks centre 0.32 + half thickness 0.035
       }
+    }
+    // Interactive sun loungers on the open sand between the boardwalk ramps and the umbrella rows
+    // (fixed spots at x≈58, well clear of the random umbrellas which start at x≥61, and the rocks).
+    for (const [lz, pad] of [[68, 'fabricCoral'], [73, 'fabricTeal'], [78, 'fabricYellow']]) {
+      const lx = 58.0, ly = natH(lx, lz);
+      sunLounger(B, col, lx, lz, Math.PI / 2, { y: ly, pad });   // facing the sea (+x): foot end towards the water, head towards land
+      addRestPoint('lie', lx, lz, Math.PI / 2, ly, { seatTop: 0.42 });   // cushion top: centre 0.395 + half height 0.025
     }
     // lifeguard tower at (76, 14)
     {
@@ -800,8 +894,10 @@ export function buildPark(ctx) {
       B.geo('roofRed', new THREE.CylinderGeometry(0.05, 1.0, 1.0, 4, 1), 0, 5.25, 0, 0, Math.PI / 4, 0, 2.9, 1.0, 2.7);
       B.box('stuccoCoral', 3.2, 0.3, 3.2, 0, 2.3, 0);
       B.sign('救生站', { bg: '#b8482f', fg: '#fff6e0', accent: '#ffd98a', sub: 'LIFEGUARD' }, 2.3, 0.6, 0, 4.05, 1.05, 0);
-      // ramp down to sand
-      B.box('planks', 1.3, 0.08, 4.4, 0, 1.2, 3.4, 0, -0.62);
+      // ramp down to sand: top edge flush with the deck lip (z 1.55, top y 2.45), foot buried 4cm into the sand at z 5.35
+      // (local sand height there is -0.016, i.e. natH at the world foot 0.151 minus the frame base 0.167).
+      // rx > 0 lowers the +z end (rx < 0 raised it into the air and buried the tower end under the sand)
+      B.box('planks', 1.3, 0.08, 4.51, 0, 1.197, 3.45, 0, 0.5684);
       B.popFrame();
       col.addBox(lx, lz, 1.9, 1.9, 0.5, 'lifeguard');
     }
@@ -826,11 +922,17 @@ export function buildPark(ctx) {
       B.pushFrame(sx, y, sz, 0.15);
       B.boxB('planks', 9, 0.9, 6, 0, 0, 0);
       B.boxB('steelDark', 9.3, 0.12, 6.3, 0, 0.9, 0);
-      for (const px of [-4.3, 4.3]) for (const pz of [-2.8, 2.8]) B.boxB('steelDark', 0.16, 4.8, 0.16, px, 0.9, pz);
-      B.box('steelDark', 9.0, 0.16, 0.16, 0, 5.7, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 4.6, -2.8);
-      B.geo('fabricCoral', new THREE.PlaneGeometry(9.4, 5.2).toNonIndexed(), 0, 3.4, -2.9, 0, 0, 0);
-      B.geo('canvasCream', new THREE.PlaneGeometry(9.6, 3.4).toNonIndexed(), 0, 3.5, 2.4, -0.9, 0, 0);
+      // back posts (z -2.8) reach the roof header at y 6.2, front posts (z 2.9) the front header at y 5.54
+      for (const px of [-4.3, 4.3]) for (const pz of [-2.8, 2.8]) B.boxB('steelDark', 0.16, pz < 0 ? 5.2 : 4.6, 0.16, px, 0.9, pz);
+      B.box('steelDark', 9.0, 0.16, 0.16, 0, 6.12, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 5.7, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 4.6, -2.8);
       for (const px of [-4.6, 4.6]) B.boxB('steelDark', 0.1, 4.6, 0.1, px, 0.9, 2.9);
+      B.box('steelDark', 9.4, 0.16, 0.16, 0, 5.46, 2.9);   // front header tying the front posts, carries the canopy's front edge
+      for (const px of [-4.3, 4.3]) B.beam('steelDark', [px, 6.12, -2.8], [px > 0 ? 4.6 : -4.6, 5.46, 2.9], 0.12, 0.12);   // side rafters
+      B.geo('fabricCoral', new THREE.PlaneGeometry(9.4, 5.2).toNonIndexed(), 0, 3.4, -2.9, 0, 0, 0);
+      // canopy roof: one sheet over the whole deck (x ±4.9, z -3.15..3.35), falling 0.75m from back to front.
+      // back edge y 6.24 clears the backdrop (top y 6.0) and the back lights (top y 6.12); front edge y 5.49 rests on the front header (top 5.54).
+      // rx = -(π/2 - 0.1153) lays the plane near-horizontal with its top edge toward -z and its face up (was -0.9 → a 52° flap hanging in front of the stage).
+      B.geo('canvasCream', new THREE.PlaneGeometry(9.8, 6.54).toNonIndexed(), 0, 5.86, 0.1, -1.4555, 0, 0);
       B.sign('海滨舞台', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'BEACH STAGE · 日落乐队 19:30' }, 6.4, 1.2, 0, 5.1, -2.74, 0);
       for (const px of [-3.2, -1.6, 0, 1.6, 3.2]) { B.cyl('steelDark', 0.16, 0.2, 0.2, px, 5.9, -2.4, { seg: 8, rx: 1.2 }); B.sphere('neonPink', 0.13, px, 5.82, -2.25, { seg: 6 }); fx.bulbs.push(...B.pt(px, 5.82, -2.25)); }
       for (const px of [-3.9, 3.9]) { B.boxB('rubber', 0.9, 1.5, 0.8, px, 1.02, 1.9); B.cyl('steelDark', 0.28, 0.28, 0.1, px, 1.6, 2.32, { seg: 10, rx: Math.PI / 2 }); }
@@ -925,7 +1027,7 @@ export function buildPark(ctx) {
     B.boxB('paving', 4.6, 0.05, 6.4, -108, 0, 58.0);              // -> ring south leg
     B.boxB('plaza', 30, 0.045, 13.4, -78, 0, 52.4);               // pendulum pad
     disc('paving', 12.2, -48, 47, 0.04);                          // carousel pad
-    B.boxB('plaza', 20, 0.05, 14, -104, 0, -2);                   // bumper cars pad
+    B.boxB('plaza', 27.6, 0.05, 18.6, -102, 0, 0.2);              // bumper cars pad (25.2 × 16.4 m rink)
     B.boxB('paving', 5.2, 0.05, 11.4, -104, 0, -14.4);            // -> ring north leg
     B.boxB('plaza', 12.5, 0.05, 13.4, -104, 0, -25.7);            // coaster queue forecourt
     // lawn trees & seating inside the mechanical zone
@@ -995,7 +1097,7 @@ export function drawParkMap(c, size, opts = {}) {
   // other rides
   // landmark dots only — no text labels on the map (the HUD sidebar carries the names)
   const dot = (wx, wz, r, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); };
-  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-104, -2, 9, '#2f6f8a');
+  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-102, 0, 11.5, '#2f6f8a');
   dot(92, -92, 6.5, '#c0392b'); dot(2, -45, 8.5, '#2f9ac4'); dot(73, -62, 5, '#7a2f4f'); dot(19, -98, 5, '#e88fb0');
   dot(2, -105, 5.5, '#1f8a86'); dot(66.4, 5, 3.4, '#1f8a86');
   // stalls + drink kiosk (registered by buildPark() in stallMarks; rotated to match their facing)
