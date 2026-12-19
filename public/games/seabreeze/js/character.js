@@ -52,9 +52,14 @@ export function createPlayer(scene, col) {
   const mkLeg = (sx) => {
     const leg = new THREE.Group(); leg.position.set(sx * 0.105, 0.88, 0); body.add(leg);
     add(leg, B(0.155, 0.3, 0.17), mShorts, 0, -0.12, 0);
-    add(leg, B(0.125, 0.1, 0.14), mSkin, 0, -0.3, 0);
+    // lower thigh reaches down to the knee pivot (+0.04 above it) so the knee cap sphere overlaps it
+    add(leg, B(0.125, 0.13, 0.14), mSkin, 0, -0.315, 0);
     const knee = new THREE.Group(); knee.position.set(0, -0.42, 0); leg.add(knee);
-    add(knee, B(0.115, 0.36, 0.125), mSkin, 0, -0.19, 0);
+    // knee joint filler: sphere centred on the knee pivot. It belongs to the knee group and is rotation-invariant
+    // about the pivot, so it always bridges thigh → knee → shin at any bend angle (previously the thigh ended at
+    // y -0.35 and the shin started at -0.43, leaving an 8cm gap that opened up further when the knee bent).
+    const kneeCap = add(knee, new THREE.SphereGeometry(0.074, 12, 8), mSkin, 0, 0, 0); kneeCap.name = 'kneeCap';
+    add(knee, B(0.115, 0.37, 0.125), mSkin, 0, -0.185, 0);
     const foot = new THREE.Group(); foot.position.set(0, -0.4, 0); knee.add(foot);
     add(foot, B(0.13, 0.085, 0.27), mShoe, 0, 0.0, 0.055);
     add(foot, B(0.135, 0.03, 0.28), mSole, 0, -0.045, 0.055);
