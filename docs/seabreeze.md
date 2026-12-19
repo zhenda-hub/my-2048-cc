@@ -98,6 +98,33 @@ npm run build
 - 交互：`#minimap` 设 `pointer-events:auto; touch-action:none`，`wheel` 阻止冒泡（不带动镜头缩放）；Pointer Events 跟踪多指与位移，单指轻点（位移 <10px 且未捏合）用于点选标记。放大时缩放按钮挪到地图左下角（`.minimap-wrap.zoomed .map-zoom-ctl`，距左/下 0.6`--s`），远离右侧侧边栏；放大时「目的地」弹窗按钮和 `#mm-list` 隐藏（侧边栏列表接替）。触屏 1× 时 `目的地` 按钮（固定 5.9`--s` 宽）、`+ / −`（横向一行）和导航条（宽 20`--s`）排在角落小地图右侧一行；触屏导航时 `#infocard` 下移到 13.9`--s`，toast 在触屏下 `bottom` 为 10.4`--s`。
 - 调试：`__park.mapZoom / mapZoomMax / setMapZoom(z)`、`__park.map.{state, worldToScreen, screenToWorld, facilityScreen, targetScreen}`、`__park.nav.{state, targets(), select(id), cancel()}`；另保留 `selectedFacility / selectFacility(id) / clearSelection() / destScreenPos(id) / facilityScreenPos(id) / pickDestAt`。
 
+## 设施可玩性（8 个设施全部可乘 + 常驻动画）
+
+- **7 个可乘设施**：摩天轮 `ferris`、过山车 `coaster`、跳楼机 `drop`、大摆锤 `pendulum`、旋转木马 `carousel`、碰碰车 `bumper`、摆渡船 `ferry`。每个 ride 都实现 `board() / canExit() / exit() / update(dt,t) / camera(pos,look)`，并在 `interactables` 里有一个互动锚点（`main.js` 的 `tryInteract` 通过 `rides[it.id]` 派发，提示条按 `RIDE_GET_OFF` 表显示「下木马 / 下摆锤 / 下碰碰车」）。
+- **大摆锤 `pendulum`**（`-78, 52`，A 字支架 31m / 臂长 22m）：吊舱 12 个座位（`makeSeat` 挂 `gond`），乘坐取南侧 3 号座；环境摆幅 ±62°（`amp = 1.08`），乘坐时 `amp` 平滑升到 1.38（±79°），频率不变（`sin(t*0.78)`；只改振幅不改频率，避免相位跳变）。乘坐 60s 自动 `done`，也可随时按 E 下车；`exit()` 回南侧门洞外 `(PX, PZ+7.0)`（围栏缺口 ±2.4、拱门柱在 ±3.0，不在碰撞体内），互动点 `(-78, 59.0) r 3.0`。相机在围栏外南侧随摆锤按 0.5 倍跟摆，视线越过入口拱门（实测拱门上方最小净空 ≈1.1m）。
+- **碰碰车 `bumper`**（`-104, -2`，大棚 17.6×11.6m）：`cars[0]` 作为载人车，座位挂在车身上（y≈1.04）；乘坐时该车自动巡游（4.6m/s，慢摆动转向 + 撞大棚四壁/其他车反弹，`BX 7.5 / BZ 4.5` 内），其余 7 辆保持环境巡游。乘坐 25s 自动 `done`，也可按 E 提前下车；`exit()` 回南侧围栏外 `(PX, PZ+8.5)`，互动点 `(-104, 5.2) r 3.2`。场内追尾相机固定高度 2.9m（大棚梁底约 4.4m，不穿顶），水平位置夹在 `PX±8 / PZ±4.7`。
+- **常驻 update**：`rides.list` 现含 `[ferris, coaster, drop, carousel, pendulum, bumper, ferry, lighthouseBeam]`（除灯塔光束外的 7 个设施），不乘坐时也会转：摩天轮 66s 一圈、旋转木马 0.42 rad/s、大摆锤环境摆动、摆渡船泊位起伏、碰碰车 8 辆环境巡游。**`main.js` 主循环的 `rides.list` 循环会跳过 `game.activeRide`** —— 乘坐中的 ride 已由 `game.activeRide.update` 步进一次，不跳过会同一帧双步进（摩天轮 / 摆渡船 = 速度翻倍，过山车 / 跳楼机推进两次）。改这里时两边要一起看。
+- **音频**：`audio.rideStart` 给 `pendulum`（三音下行的摆锤启动音）和 `bumper`（两声上滑方波）各补了启动音，全部走 `sfx` 总线（不直连 destination）。
+- 14 个摊位仍是纯装饰（不互动），不在可玩设施列表内。
+
+## 跳楼机运动与相机（`rides.drop`）
+
+时间线（`t` 为乘坐后的秒数）：
+
+| 段 | 时间 | 运动 |
+|---|---|---|
+| 待机 | 0–0.9s | 停在站台 `Y0 = 1.05` |
+| 提升 | 0.9–5.4s | `smooth()` 缓动升到 `YTOP = 33.2` |
+| 顶部停留 | 5.4–7.3s | 停在 33.2 |
+| 自由落体 | 7.3–`T_LAND`（≈8.95s） | `y = YTOP - ½·21·(t-7.3)²`，单调下降，落到底部 `YLAND = 4.6` |
+| 触底减震 | `T_LAND`–`T_LAND+0.15s` 起 | **单次**阻尼压缩 `YLAND - 0.3·u·e^(1-u)`（`u=(t-T_LAND)/0.12`）：0 → 下沉 0.3m → 回 0，无周期弹跳；缓降在 `T_LAND+0.15s` 开始，持续 2.4s 回 `Y0` |
+| 结束 | ≈11.5s | 回站台，`done = true` 自动下车 |
+
+- 旧实现（已删，别改回去）：触底后在 4.6m 静止 0.55s，再 `4.6 + 9·e^(-3.2tt)·|sin(8.5tt)|` 周期弹跳（振幅 9m、8.5rad/s 尖角反向 = 约 1.35Hz 的抖动），再加上相机在 t≈7.45s 从环绕机位**切到**固定机位（下坠中段水平阶跃约 7m 甩镜），座椅 y 直进相机、`smooth=12` 压不住 → 用户反馈「下降之后明显抖动」。
+- 相机现在**全程同一套机位**（南侧 `TX+2.0`、`TZ+9.0`，带 `sin(t*0.22)*0.5` 轻微横摆），没有切点；垂直跟随由 `ride.update` 里的 `camY` 做：提升段 1:1 跟随，自由落体 + 落地段 `soft = YTOP - 0.66·(YTOP - y)`（0.66 倍跟随）经 `exp(-9dt)` 平滑，落地后 2.0s 内权重线性回落到 1:1，缓降段重新跟住车。`main.js` 对 drop 的相机 `smooth` 由 12 提到 14。
+- 实测（Playwright 逐帧）：自由落体 220 帧 y 单调下降；触底后方向反向 2 次、最大下沉 0.300m、回弹幅度（相对局部最低点）0.101m；相机主体段水平每帧最大位移 0.0009m、垂直每帧最大 0.159m、垂直二阶差最大 0.022m/帧²（落地窗口 0.139m/帧²，约为旧弹跳段座椅速度 76m/s 的量级以下）。整程约 11.5s 自动结束回 `walk`。
+- 音频：风噪窗口对齐 `7.25s–T_LAND+0.1s`（峰值在 8.15s 附近），`audio.js` 里 `DROP_FALL_T / DROP_LAND_T` 常量需与 `rides.js` 的 `T_FALL / T_LAND` 保持一致；`tNow` 越过 `DROP_LAND_T` 时在 `sfx` 总线上补一次低频落地音（sine 96→38Hz + 低通噪声，不直连 destination）。
+
 ## 已知取舍
 
 - 触屏不提供镜头距离缩放（小地图有双指捏合）；镜头距离用默认 7.2 m。

@@ -4,7 +4,9 @@ export function createAudio() {
   let ctx = null, master = null, sfx = null, amb = null, music = null;
   let muted = false, unlocked = false, noiseBuf = null;
   let nextGull = 4, nextBox = 0, nextBeep = 0, step = 0;
-  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null };
+  // Drop tower timeline, kept in sync with rides.js: free fall starts at 7.3 s and the carriage hits the catch at 8.95 s.
+  const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
+  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0 };
 
   // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest.
   const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
@@ -90,12 +92,14 @@ export function createAudio() {
       }
     },
     rideStart(id) {
-      if (!ok()) return; state.rideId = id; const t = ctx.currentTime; nextBeep = 0; step = 0;
+      if (!ok()) return; state.rideId = id; state.lastDropT = 0; const t = ctx.currentTime; nextBeep = 0; step = 0;
       if (id === 'coaster') { tone('triangle', 392, 392, t, 0.12, 0.14); tone('triangle', 523.3, 523.3, t + 0.14, 0.12, 0.14); tone('triangle', 784, 784, t + 0.28, 0.3, 0.16); }
       else if (id === 'drop') { tone('square', 880, 880, t, 0.1, 0.07); }
       else if (id === 'ferry') api.horn();
       else if (id === 'ferris') { tone('sine', 659.3, 659.3, t, 0.4, 0.14); tone('sine', 987.8, 987.8, t + 0.12, 0.5, 0.12); }
       else if (id === 'carousel') { tone('sine', 784, 784, t, 0.3, 0.12); }
+      else if (id === 'pendulum') { tone('triangle', 220, 220, t, 0.18, 0.15); tone('triangle', 293.7, 293.7, t + 0.2, 0.22, 0.13); tone('sine', 196, 196, t + 0.42, 0.34, 0.12); }
+      else if (id === 'bumper') { tone('square', 147, 196, t, 0.12, 0.08); tone('square', 196, 262, t + 0.14, 0.16, 0.08); }
     },
     rideStop() { if (!ctx) return; state.rideId = null; if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); },
     // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}
@@ -123,14 +127,22 @@ export function createAudio() {
         state.coasterGain.gain.setTargetAtTime(0.03 + sp * 0.32, t, 0.08);
         state.coasterFilter.frequency.setTargetAtTime(260 + sp * 480, t, 0.08);
       } else if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, t, 0.12);
-      // drop tower: countdown beeps on the way up, rushing air during the fall
+      // drop tower: countdown beeps on the way up, rushing air during the fall, one low thump at the catch
       if (on && state.rideId === 'drop' && state.dropGain) {
         const tt = pos.dropT || 0; let dgv = 0;
         if (tt > 0.9 && tt < 5.4) { if (t >= nextBeep) { nextBeep = t + 0.55; tone('square', 880, 880, t, 0.09, 0.07); } dgv = 0.05; }
-        else if (tt >= 7.25 && tt < 9.7) dgv = 0.36 * Math.max(0.15, 1 - Math.abs(tt - 8.4) / 1.1);
+        else if (tt >= DROP_FALL_T - 0.05 && tt < DROP_LAND_T + 0.1) dgv = 0.36 * Math.max(0.12, 1 - Math.abs(tt - 8.15) / 1.0);
         state.dropGain.gain.setTargetAtTime(dgv, t, 0.05);
         state.dropFilter.frequency.setTargetAtTime(500 + dgv * 1400, t, 0.06);
-      } else if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, t, 0.1);
+        // landing thump: fire once when tNow crosses DROP_LAND_T (skip if the tab resumed mid-ride)
+        if (state.lastDropT < DROP_LAND_T && tt >= DROP_LAND_T && tt < DROP_LAND_T + 0.6) {
+          tone('sine', 96, 38, t, 0.36, 0.42, sfx, 0.008);
+          const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+          f.type = 'lowpass'; f.frequency.value = 320; env(g, t, 0.006, 0.22, 0.22);
+          n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.3);
+        }
+        state.lastDropT = tt;
+      } else { if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, t, 0.1); state.lastDropT = 0; }
     },
   };
   return api;

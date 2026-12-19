@@ -429,12 +429,18 @@ export function buildRides(ctx) {
     }
     // use the south-facing seat (a = 0) for boarding
     let t = 0, riding = false;
-    const Y0 = 1.05, YTOP = 33.2;
+    const Y0 = 1.05, YTOP = 33.2, YLAND = 4.6, GRAV = 21;
+    const T_FALL = 7.3;                                          // free-fall release
+    const T_LAND = T_FALL + Math.sqrt(2 * (YTOP - YLAND) / GRAV); // ≈ 8.95 s: the catch at the bottom
+    const T_DESC = T_LAND + 0.15, DESC_DUR = 2.4;                 // slow lowering back to the platform
+    const SINK = 0.3, SINK_TAU = 0.12;                            // one damped compression (no periodic bounce)
     const smooth = (x) => x * x * (3 - 2 * x);
+    let camY = Y0;                                                // camera vertical reference (softened through the fall)
     const ride = {
-      id: 'drop', name: '海天极速 · 跳楼机', done: false, seat: null, 
-      stat: '塔高 40m · 提升 32m · 自由落体 2.1s',
-      board() { t = 0; riding = true; this.done = false; this.seat = seats[0]; return seats[0]; },
+      id: 'drop', name: '海天极速 · 跳楼机', done: false, seat: null,
+      stat: '塔高 40m · 提升 32m · 自由落体 1.65s',
+      tLand: T_LAND,
+      board() { t = 0; riding = true; camY = Y0; this.done = false; this.seat = seats[0]; return seats[0]; },
       canExit() { return riding; },   // [E] bails out safely to the boarding gate
       exit() { riding = false; this.seat = null; return { x: TX, z: TZ + 11.2, heading: 0 }; },
       update(dt) {
@@ -442,23 +448,35 @@ export function buildRides(ctx) {
         let y = Y0;
         if (t < 0.9) y = Y0;
         else if (t < 5.4) y = Y0 + (YTOP - Y0) * smooth((t - 0.9) / 4.5);
-        else if (t < 7.3) y = YTOP;
-        else if (t < 9.5) { const tt = t - 7.3; y = YTOP - 0.5 * 21 * tt * tt; if (y < 4.6) y = 4.6; }
-        else if (t < 11.6) { const tt = t - 9.5; y = 4.6 + 9 * Math.exp(-tt * 3.2) * Math.abs(Math.sin(tt * 8.5)); }
-        else if (t < 14.2) y = 4.6 + (Y0 - 4.6) * smooth((t - 11.6) / 2.6);
-        else { y = Y0; if (riding) this.done = true; }
-        car.position.set(TX, y, TZ); this.tNow = t;
+        else if (t < T_FALL) y = YTOP;
+        else if (t < T_LAND) { const tt = t - T_FALL; y = YTOP - 0.5 * GRAV * tt * tt; }      // free fall (monotonic)
+        else if (t < T_DESC + DESC_DUR) {
+          const u = (t - T_LAND) / SINK_TAU;
+          const sink = SINK * u * Math.exp(1 - u);                   // 0 → 0.3 m → 0: one single dip, no ringing
+          y = YLAND - sink + (Y0 - YLAND) * smooth(clamp((t - T_DESC) / DESC_DUR, 0, 1));
+        } else { y = Y0; if (riding) this.done = true; }
+        car.position.set(TX, y, TZ); this.tNow = t; this.yNow = y;
+        // camera anchor: full follow on the lift; 0.66× follow through the fall + landing; settle back to full follow during the lowering
+        let tgt = y;
+        if (t >= T_FALL && t < T_DESC + DESC_DUR) {
+          const soft = YTOP - 0.66 * (YTOP - y);
+          const wIn = Math.min(1, (t - T_FALL) / 0.25);
+          const wOut = t < T_LAND ? 1 : Math.max(0, 1 - (t - T_LAND) / 2.0);
+          tgt = y + (soft - y) * Math.min(wIn, wOut);
+        }
+        camY += (tgt - camY) * (1 - Math.exp(-dt * (t < T_FALL ? 40 : 9)));
+        this.camY = camY;
       },
       camera(pos, look) {
-        const y = car.position.y;
-        if (t > 5.0 && t < 7.45) { const o = 0.6 + (t - 5.0) * 0.55; pos.set(TX + Math.sin(o) * 9.5, y + 1.6, TZ + 8.5 + Math.cos(o) * 2.0); look.set(TX * 0.35, y + 2.5, TZ * 0.35); }
-        else { pos.set(TX + 2.0, y + 1.6, TZ + 9.0); look.set(TX, y + 0.4, TZ); }
+        // one rig for the whole ride (no mid-fall cut): a slightly swaying shot from the south gate side
+        pos.set(TX + 2.0 + Math.sin(t * 0.22) * 0.5, camY + 1.6, TZ + 9.0 + Math.cos(t * 0.18) * 0.35);
+        look.set(TX, camY + 0.4, TZ);
         if (pos.y < 2.0) pos.y = 2.0;
       },
     };
     rides.drop = ride;
     inter.push({ id: 'drop', name: ride.name, prompt: '乘坐跳楼机（免费）', x: TX, z: TZ + 8.6, r: 3.2, y: 0, iy: 2.4 });
-    fac.push({ id: 'drop', name: ride.name, en: 'Sky Drop Tower', desc: '40m 高的钢桁架跳楼机，升至 33m 高空停留后自由落体，再弹跳缓降。', x: TX, z: TZ, icon: 'drop', kind: 'ride', r: 16 });
+    fac.push({ id: 'drop', name: ride.name, en: 'Sky Drop Tower', desc: '40m 高的钢桁架跳楼机，升至 33m 高空停留后自由落体 1.65 秒，触底一次减震下沉后缓缓降回站台。', x: TX, z: TZ, icon: 'drop', kind: 'ride', r: 16 });
   }
 
   // =====================================================================
@@ -515,14 +533,37 @@ export function buildRides(ctx) {
       }
       gb.finalize(gond);
     }
+    const seats = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU, sc = Math.cos(a) * 2.75, ss = Math.sin(a) * 2.75;
+      seats.push(makeSeat(gond, sc, 0.72, ss, Math.atan2(-sc, -ss)));
+    }
+    const RIDER_SEAT = 3;                 // the south-facing chair (a = π/2), nearest the gate
+    const AMBIENT_AMP = 1.08, RIDE_AMP = 1.38, RIDE_LEN = 60;
+    let riding = false, riderSeat = -1, rideT = 0, amp = AMBIENT_AMP, orbit = 0.6;
+    // arm.rotation.z = amp * sin(t * 0.78): the gondola swings in the x-y plane through (PX, PY, PZ).
     const ride = {
-      id: 'pendulum', name: '怒海摆锤', update(dt, t) {
-        const th = 1.08 * Math.sin(t * 0.78);
-        arm.rotation.z = th; gond.rotation.y = t * 1.1;
+      id: 'pendulum', name: '怒海摆锤', done: false, seat: null,
+      stat: 'A 字支架高 31m · 臂长 22m · 摆角 ±62°（乘坐时加大到 ±79°）· 座舱自转',
+      board() { riding = true; riderSeat = RIDER_SEAT; rideT = 0; orbit = 0.6; this.done = false; this.seat = seats[RIDER_SEAT]; return this.seat; },
+      canExit() { return riding; },
+      exit() { riding = false; riderSeat = -1; this.seat = null; return { x: PX, z: PZ + 7.0, heading: 0 }; },
+      update(dt, t) {
+        if (riding) { rideT += dt; orbit += dt * 0.14; if (rideT >= RIDE_LEN) this.done = true; }
+        amp += ((riding ? RIDE_AMP : AMBIENT_AMP) - amp) * Math.min(1, dt * 0.7);
+        arm.rotation.z = amp * Math.sin(t * 0.78);
+        gond.rotation.y = t * 1.1;
+      },
+      camera(pos, look) {
+        const th = arm.rotation.z, s = Math.sin(th), c = Math.cos(th);
+        const gx = PX + s * ARM, gy = PY - c * ARM;      // gondola centre (arm swings in the x-y plane)
+        pos.set(PX + s * ARM * 0.5 + Math.sin(orbit) * 5.5, Math.max(3.2, gy * 0.55 + 9.5), PZ + 16 + Math.cos(orbit) * 2.5);
+        look.set(PX + s * ARM * 0.45, gy + 0.4, PZ);
       },
     };
     rides.pendulum = ride;
-    fac.push({ id: 'pendulum', name: '怒海摆锤', en: 'Pendulum', desc: '31m 高的 A 字支架大摆锤，以 ±62° 摆角来回呼啸，座舱同时自转。', x: PX, z: PZ, icon: 'pendulum', kind: 'ride', r: 16 });
+    inter.push({ id: 'pendulum', name: ride.name, prompt: '乘坐大摆锤（免费）', x: PX, z: PZ + 7.0, r: 3.0, y: 0, iy: 2.2 });
+    fac.push({ id: 'pendulum', name: '怒海摆锤', en: 'Pendulum', desc: '31m 高的 A 字支架大摆锤，以 ±62° 摆角来回呼啸，座舱同时自转；坐上去摆幅会加大到 ±79°。', x: PX, z: PZ, icon: 'pendulum', kind: 'ride', r: 16 });
   }
 
   // =====================================================================
@@ -626,17 +667,61 @@ export function buildRides(ctx) {
       gb.finalize(c);
       scene.add(c); cars.push(c);
     }
+    const seat = makeSeat(cars[0], 0, 1.04, -0.16, 0);
+    const RIDE_LEN = 25, BX = 7.5, BZ = 4.5;   // car centre stays inside the 8.8 × 5.8 m rink (fence / posts clear)
+    const rv = new THREE.Vector2(0, -1);        // rider car heading as (x, z) unit vector
+    let riding = false, rideT = 0;
     rides.bumper = {
-      id: 'bumper', name: '碰碰车', update(dt, t) {
-        for (let i = 0; i < 8; i++) {
+      id: 'bumper', name: '碰碰车', done: false, seat: null,
+      stat: '电玩馆大棚 17.6 × 11.6m · 8 辆碰碰车 · 乘坐约 25 秒',
+      board() {
+        riding = true; rideT = 0; this.done = false; this.seat = seat;
+        cars[0].position.set(PX, 0.12, PZ + 3.4); rv.set(0, -1);
+        cars[0].rotation.y = Math.atan2(rv.x, rv.y);
+        return seat;
+      },
+      canExit() { return riding; },
+      exit() { riding = false; this.seat = null; return { x: PX, z: PZ + 8.5, heading: 0 }; },
+      update(dt, t) {
+        if (riding) {
+          rideT += dt; if (rideT >= RIDE_LEN) this.done = true;
+          // auto-cruise: slow wobble steering + bounce off the rink walls and the other cars
+          let a = Math.atan2(rv.x, rv.y) + Math.sin(t * 0.83 + 0.6) * 1.5 * dt;
+          rv.set(Math.sin(a), Math.cos(a));
+          const sp = 4.6;
+          let x = cars[0].position.x + rv.x * sp * dt, z = cars[0].position.z + rv.y * sp * dt;
+          if (x < PX - BX) { x = PX - BX; rv.x = Math.abs(rv.x); }
+          if (x > PX + BX) { x = PX + BX; rv.x = -Math.abs(rv.x); }
+          if (z < PZ - BZ) { z = PZ - BZ; rv.y = Math.abs(rv.y); }
+          if (z > PZ + BZ) { z = PZ + BZ; rv.y = -Math.abs(rv.y); }
+          for (let i = 1; i < 8; i++) {
+            const dx = x - cars[i].position.x, dz = z - cars[i].position.z, d = Math.hypot(dx, dz);
+            if (d > 1e-3 && d < 1.75) {
+              const nx = dx / d, nz = dz / d, dot = rv.x * nx + rv.y * nz;
+              if (dot < 0) { rv.x -= 2 * dot * nx; rv.y -= 2 * dot * nz; }
+              x = clamp(cars[i].position.x + nx * 1.75, PX - BX, PX + BX);
+              z = clamp(cars[i].position.z + nz * 1.75, PZ - BZ, PZ + BZ);
+            }
+          }
+          cars[0].position.set(x, 0.12, z);
+          cars[0].rotation.y = Math.atan2(rv.x, rv.y);
+        }
+        for (let i = riding ? 1 : 0; i < 8; i++) {
           const a = t * (0.42 + (i % 3) * 0.12) + i * 0.9, rr = 3.2 + (i % 4) * 1.15;
           const x = PX + Math.cos(a) * rr * 1.22, z = PZ + Math.sin(a * 1.0 + i) * rr * 0.52;
           cars[i].position.set(x, 0.12, z);
           cars[i].rotation.y = a * 1.0 + 1.2 + Math.sin(t * 2.1 + i) * 0.6;
         }
       },
+      camera(pos, look) {
+        const c = cars[0].position, ry = cars[0].rotation.y;
+        const fx = Math.sin(ry), fz = Math.cos(ry);
+        pos.set(clamp(c.x - fx * 4.2, PX - 8.0, PX + 8.0), 2.9, clamp(c.z - fz * 4.2, PZ - 4.7, PZ + 4.7));   // high enough to see over the other cars, low enough to clear the 4.4m roof beams
+        look.set(c.x + fx * 1.2, 1.15, c.z + fz * 1.2);
+      },
     };
-    fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里的碰碰车大棚，8 辆小车在场内追逐碰撞。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 13 });
+    inter.push({ id: 'bumper', name: '碰碰车', prompt: '坐进碰碰车（免费）', x: PX, z: PZ + 7.2, r: 3.2, y: 0, iy: 2.0 });
+    fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里的碰碰车大棚，8 辆小车在场内追逐碰撞；坐进去就会自动巡游撞车，可按 E 提前下车。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 13 });
   }
 
   // =====================================================================
@@ -744,6 +829,7 @@ export function buildRides(ctx) {
     rides.lighthouseBeam = { id: 'lhbeam', update(dt, t, night) { bg.rotation.y = t * 0.55; beamMat.opacity = 0.14 * night; } };
   }
 
-  rides.list = [rides.pendulum, rides.bumper, rides.lighthouseBeam];
+  // Always-updated rides (main.js skips the active ride here — it is stepped once by the riding branch instead).
+  rides.list = [rides.ferris, rides.coaster, rides.drop, rides.carousel, rides.pendulum, rides.bumper, rides.ferry, rides.lighthouseBeam];
   return rides;
 }
