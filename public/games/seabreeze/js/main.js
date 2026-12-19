@@ -554,6 +554,30 @@ function refreshNavUi() {
   if (!mmList.hidden) updateListDistances();
   if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
 }
+const _navDir = new THREE.Vector3();
+const NAV_LOOKAHEAD = 6;   // metres along the path the arrow points at (smooth, never points backwards)
+// drop leading route nodes that sit behind the player (going via them would be a detour)
+function trimRouteFrom(wp, px, pz) {
+  let i = 0;
+  while (i + 1 < wp.length) {
+    const a = wp[i], b = wp[i + 1];
+    const viaA = Math.hypot(px - a[0], pz - a[1]) + Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (viaA > Math.hypot(px - b[0], pz - b[1]) + 1.0) i += 1;
+    else break;
+  }
+  return i > 0 ? wp.slice(i) : wp;
+}
+// point on the player → waypoints polyline about NAV_LOOKAHEAD metres ahead of the player
+function lookaheadPoint(wp, px, pz) {
+  let rem = NAV_LOOKAHEAD, ax = px, az = pz;
+  for (const q of wp) {
+    const seg = Math.hypot(q[0] - ax, q[1] - az);
+    if (seg < 1e-4) { ax = q[0]; az = q[1]; continue; }
+    if (seg >= rem) { const f = rem / seg; return [ax + (q[0] - ax) * f, az + (q[1] - az) * f]; }
+    rem -= seg; ax = q[0]; az = q[1];
+  }
+  return [ax, az];
+}
 function updateNav(t, force = false) {
   if (!nav.target) return;
   const px = player.pos.x, pz = player.pos.z;
@@ -563,16 +587,24 @@ function updateNav(t, force = false) {
   const moved = !nav.routeFrom || Math.hypot(px - nav.routeFrom.x, pz - nav.routeFrom.z) > 2.5;
   if (force || !nav.waypoints || moved || t - nav.routeAt > 0.9) {
     const r = buildRoute(px, pz, nav.endpoint.x, nav.endpoint.z);
-    nav.waypoints = r.waypoints; nav.routeFrom = { x: px, z: pz }; nav.routeAt = t;
+    nav.routeFrom = { x: px, z: pz }; nav.routeAt = t;
+    nav.waypoints = trimRouteFrom(r.waypoints, px, pz);
+  } else {
+    nav.waypoints = trimRouteFrom(nav.waypoints, px, pz);
   }
   const wp = nav.waypoints;
-  while (wp.length > 1 && Math.hypot(px - wp[0][0], pz - wp[0][1]) < 2.8) wp.shift();
-  const nxt = wp[0] || [nav.endpoint.x, nav.endpoint.z];
+  while (wp.length > 1 && Math.hypot(px - wp[0][0], pz - wp[0][1]) < 2.2) wp.shift();
+  // point the arrow at a look-ahead point on the path instead of the nearest graph node (which can sit behind the player)
+  const nxt = lookaheadPoint(wp, px, pz);
   nav.nextX = nxt[0]; nav.nextZ = nxt[1];
   const vx = nxt[0] - px, vz = nxt[1] - pz;
-  // bearing to the next route point relative to camera forward (0° = straight ahead, clockwise positive)
-  const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
-  nav.arrowDeg = Math.atan2(fx2 * vz - fz2 * vx, fx2 * vx + fz2 * vz) * 180 / Math.PI;
+  // bearing relative to the actual camera view direction (horizontal), so it also stays right while riding / cruising
+  camera.getWorldDirection(_navDir);
+  let fxv = _navDir.x, fzv = _navDir.z;
+  const fl = Math.hypot(fxv, fzv);
+  if (fl < 1e-4) { fxv = -Math.sin(cam.yaw); fzv = -Math.cos(cam.yaw); } else { fxv /= fl; fzv /= fl; }
+  // right vector = (-fz, fx); 0° = straight ahead, +90° = to the right (clockwise)
+  nav.arrowDeg = Math.atan2(-fzv * vx + fxv * vz, fxv * vx + fzv * vz) * 180 / Math.PI;
   if (!navHud.hidden) {
     const distTxt = `${Math.max(0, Math.round(nav.geomDist))} m`;
     navDistHud.textContent = distTxt;
