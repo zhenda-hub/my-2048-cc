@@ -256,7 +256,7 @@ export function buildPark(ctx) {
   booth(-17, 100.2, '游客中心');
   booth(17, 100.2, '游客中心');
   // 第五轮：取消买票门槛——游客中心不再是可互动点，全园设施免费畅玩
-  addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园、所有设施免费畅玩，无需购票；园内小吃与气球可用贝壳币随意购买。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
+  addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园：所有设施、小吃和气球全部免费畅玩，无需购票。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
 
   // Park map board on the plaza
   {
@@ -401,7 +401,7 @@ export function buildPark(ctx) {
     /* W26 */ { name: '椰子水', en: 'COCONUT WATER', fabric: 'fabricTeal', wall: 'stuccoYellow', goods: genericGoods, price: '¥10' },
     /* W14 */ { name: '遮阳帽', en: 'SUN HATS', fabric: 'fabricYellow', wall: 'stuccoNavy', goods: hatGoods, price: '¥18' },
     /* W02 */ { name: '章鱼小丸子', en: 'TAKOYAKI', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥15' },
-    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 买一束 3 只海风气球，会一路飘在你的手边。' },
+    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 领一束 3 只海风气球，会一路飘在你的手边。' },
     /* E74 */ { name: '冰淇淋', en: 'GELATO', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥12' },
     /* E62 */ { name: '海风小吃', en: 'GRILLED SQUID', fabric: 'fabricTeal', wall: 'stuccoCream', goods: snackGoods, price: '¥10', desc: '铁板鱿鱼与章鱼烧。按 E 吃一份，奔跑速度短时提升。' },
     /* E50 */ { name: '幸运套圈', en: 'RING TOSS', fabric: 'fabricYellow', wall: 'stuccoMint', goods: ringGoods, price: '¥10' },
@@ -413,8 +413,8 @@ export function buildPark(ctx) {
   // cfg index aligned with STALLS order: west 8 first then east 8
   STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i));
   // interactive stall anchors (front of stall, on the paving)
-  inter.push({ id: 'balloon', name: '气球小铺', prompt: '买一束海风气球（¥5）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
-  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（¥10）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球（免费）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（免费）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
 
   // Street furniture: lamps between stalls, banners, string lights, benches, bins, trees
   const streetLampZ = [92, 80, 68, 56, 44, 32, 20, 8];

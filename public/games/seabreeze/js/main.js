@@ -83,7 +83,7 @@ const game = {
   activeRide: null,
   night: 0, nightTarget: 0, noon: 0, noonTarget: 0, timeIdx: 0,   // 0 dusk · 1 night · 2 noon
   npcPush: 0, rideLookYaw: 0,
-  coins: 60, tickets: 0, boost: 0,   // tickets 仅为兼容旧自检 API 保留，恒为 0（第五轮起取消买票门槛）
+  coins: 0, tickets: 0, boost: 0,   // 全园免费：coins/tickets 仅保留字段以兼容旧自检 API，恒为 0
   toastText: '', toastUntil: 0,
   prompt: '', nearest: null,
   zone: '', fpsAvg: 60, frameMs: 16,
@@ -316,13 +316,11 @@ function tryInteract() {
   switch (it.id) {
     case 'balloon':
       if (player.hasBalloons) { toast('手里已经有一束海风气球了'); break; }
-      if (game.coins < 5) { toast('贝壳币不够啦（气球 ¥5）'); break; }
-      game.coins -= 5; player.setBalloons(true); audio.balloon();
+      player.setBalloons(true); audio.balloon();
       toast('获得一束 3 只海风气球！它们会一直飘在你手边');
       break;
     case 'snack':
-      if (game.coins < 10) { toast('贝壳币不够啦（小吃 ¥10）'); break; }
-      game.coins -= 10; game.boost = 14; audio.snack();
+      game.boost = 14; audio.snack();
       toast('铁板鱿鱼下肚！14 秒内奔跑速度提升 28%');
       break;
     default: {
@@ -392,19 +390,86 @@ function zoneName(x, z) {
   if (x >= 30) return '滨海步道';
   return '中央花园';
 }
-const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudCoins = $('coins'), hudTickets = $('tickets'), hudBoost = $('boost');
+const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudBoost = $('boost');
 const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudToast = $('toast'), hudInfo = $('infocard'), hudLock = $('lockhint');
 
-// minimap
+// minimap — zoom enlarges the map panel itself (1× = corner minimap, up to 2.5× = centred big map)
 const mini = $('minimap'), mctx = mini.getContext('2d');
-const MMSIZE = 440;
+const MMSIZE = 880;
+const mapWrap = mini.closest('.minimap-wrap');
 const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = MMSIZE;
 drawParkMap(mapBg, MMSIZE, { bg: '#22384f', border: '#f2b84b' });
 function mapXY(wx, wz) {
   const sc = MMSIZE / (200 - (-140));
   return { X: 140 * sc + wx * sc, Z: (MMSIZE - 253 * sc) / 2 + 125 * sc + wz * sc };
 }
-let mapFrame = 0;
+const MAP_ZOOM_MIN = 1;
+let mapZoom = 1;
+const mapZoomIn = $('map-zoom-in'), mapZoomOut = $('map-zoom-out'), mapZoomBadge = $('map-zoom-badge');
+// mirrors the CSS token --s: clamp(11.3px, 1.9vmin, 16px) and the 1× map size (12.6--s desktop / 9.8--s touch)
+function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.innerHeight) / 100, 11.3, 16); }
+// biggest panel that still fits the viewport (square map, 90% of the short side minus panel padding/border)
+function mapZoomMax() {
+  const s = mapScaleS(), base = s * (isTouch ? 9.8 : 12.6);
+  const avail = Math.min(window.innerWidth, window.innerHeight) * 0.9 - 1.4 * s - 2;
+  return clamp(avail / base, MAP_ZOOM_MIN, 6);
+}
+// only two states: 1× (corner minimap) and max (enlarged panel filling the viewport) — no in-between levels
+function applyMapZoom() {
+  mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
+  mapWrap.classList.toggle('zoomed', mapZoom > MAP_ZOOM_MIN + 0.001);
+  mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
+  mapZoomIn.disabled = mapZoom >= mapZoomMax() - 0.01;
+  mapZoomOut.disabled = mapZoom <= MAP_ZOOM_MIN + 0.001;
+}
+function setMapZoom(z) {
+  const mx = mapZoomMax();
+  const nz = (+z || 1) > (MAP_ZOOM_MIN + mx) / 2 ? mx : MAP_ZOOM_MIN;
+  if (nz === mapZoom) return;
+  mapZoom = nz;
+  applyMapZoom();
+}
+applyMapZoom();
+mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
+mapZoomOut.addEventListener('click', () => setMapZoom(MAP_ZOOM_MIN));
+window.addEventListener('resize', () => {
+  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
+  applyMapZoom();
+});
+mini.addEventListener('wheel', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  setMapZoom(e.deltaY < 0 ? mapZoomMax() : MAP_ZOOM_MIN);
+}, { passive: false });
+// pinch on the minimap toggles between the two states (touch)
+const mapPts = new Map();
+let lastPinchD = 0;
+mini.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  try { mini.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  mapPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (mapPts.size === 2) {
+    const [a, b] = [...mapPts.values()];
+    lastPinchD = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    document.body.classList.add('map-pinching');
+  }
+});
+mini.addEventListener('pointermove', (e) => {
+  if (!mapPts.has(e.pointerId)) return;
+  mapPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (mapPts.size === 2 && lastPinchD > 0) {
+    const [a, b] = [...mapPts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    if (d > lastPinchD * 1.12 && mapZoom < mapZoomMax() - 0.01) setMapZoom(mapZoomMax());
+    else if (d < lastPinchD * 0.88 && mapZoom > MAP_ZOOM_MIN + 0.001) setMapZoom(MAP_ZOOM_MIN);
+    lastPinchD = d;
+  }
+});
+const mapPtEnd = (e) => { mapPts.delete(e.pointerId); if (mapPts.size < 2) { lastPinchD = 0; document.body.classList.remove('map-pinching'); } };
+mini.addEventListener('pointerup', mapPtEnd);
+mini.addEventListener('pointercancel', mapPtEnd);
+mini.addEventListener('lostpointercapture', mapPtEnd);
+
+// always the whole park; backing store is 880px so the enlarged panel stays sharp
 function drawMinimap(t) {
   mctx.clearRect(0, 0, MMSIZE, MMSIZE);
   mctx.drawImage(mapBg, 0, 0);
@@ -412,34 +477,34 @@ function drawMinimap(t) {
   for (const f of ctx.facilities) {
     const p = mapXY(f.x, f.z);
     mctx.fillStyle = f.kind === 'ride' ? '#ff7a5c' : f.kind === 'shop' ? '#ffd166' : f.kind === 'service' ? '#ffffff' : '#4fe0d0';
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 4.2, 0, 7); mctx.fill();
-    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 1.5; mctx.stroke();
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 8.4, 0, 7); mctx.fill();
+    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 3; mctx.stroke();
   }
   // interactive anchors: pulse
   for (const it of ctx.interactables) {
     const p = mapXY(it.x, it.z), pulse = 0.5 + 0.5 * Math.sin(t * 4 + it.x);
-    mctx.strokeStyle = `rgba(255,240,180,${0.45 + 0.5 * pulse})`; mctx.lineWidth = 2.5;
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 7 + pulse * 4, 0, 7); mctx.stroke();
+    mctx.strokeStyle = `rgba(255,240,180,${0.45 + 0.5 * pulse})`; mctx.lineWidth = 5;
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 14 + pulse * 8, 0, 7); mctx.stroke();
   }
   // crowd dots
   mctx.fillStyle = 'rgba(255,255,255,0.75)';
-  for (let i = 0; i < crowd.npcs.length; i += 1) { const n = crowd.npcs[i]; const p = mapXY(n.x, n.z); mctx.fillRect(p.X - 1.5, p.Z - 1.5, 3, 3); }
+  for (let i = 0; i < crowd.npcs.length; i += 1) { const n = crowd.npcs[i]; const p = mapXY(n.x, n.z); mctx.fillRect(p.X - 3, p.Z - 3, 6, 6); }
   // player arrow + view cone
   const p = mapXY(player.pos.x, player.pos.z);
   const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
   const ang = Math.atan2(fz2, fx2);
-  const grad = mctx.createRadialGradient(p.X, p.Z, 4, p.X, p.Z, 70);
+  const grad = mctx.createRadialGradient(p.X, p.Z, 8, p.X, p.Z, 140);
   grad.addColorStop(0, 'rgba(255,220,140,0.42)'); grad.addColorStop(1, 'rgba(255,220,140,0)');
-  mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 70, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
+  mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 140, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
   mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(Math.cos(player.heading), Math.sin(player.heading)));
-  mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 3;
-  mctx.beginPath(); mctx.moveTo(13, 0); mctx.lineTo(-9, 8); mctx.lineTo(-4, 0); mctx.lineTo(-9, -8); mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 6;
+  mctx.beginPath(); mctx.moveTo(26, 0); mctx.lineTo(-18, 16); mctx.lineTo(-8, 0); mctx.lineTo(-18, -16); mctx.closePath(); mctx.fill(); mctx.stroke();
   mctx.restore();
   // frame
-  mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 6; mctx.strokeRect(3, 3, MMSIZE - 6, MMSIZE - 6);
+  mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 12; mctx.strokeRect(6, 6, MMSIZE - 12, MMSIZE - 12);
   // north marker
-  mctx.fillStyle = '#10263f'; mctx.beginPath(); mctx.arc(MMSIZE - 34, 34, 22, 0, 7); mctx.fill();
-  mctx.fillStyle = '#f2b84b'; mctx.font = '900 26px Georgia,serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', MMSIZE - 34, 35);
+  mctx.fillStyle = '#10263f'; mctx.beginPath(); mctx.arc(MMSIZE - 68, 68, 44, 0, 7); mctx.fill();
+  mctx.fillStyle = '#f2b84b'; mctx.font = '900 52px Georgia,serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', MMSIZE - 68, 70);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -571,7 +636,6 @@ function frame() {
     const z = zoneName(player.pos.x, player.pos.z);
     if (z !== game.zone) { game.zone = z; hudZone.textContent = z; }
     hudTime.textContent = nightTargetLabel();
-    hudCoins.textContent = game.coins; if (hudTickets) hudTickets.textContent = game.tickets;
     hudBoost.style.display = game.boost > 0 ? 'inline-flex' : 'none';
     if (game.boost > 0) hudBoost.textContent = `加速 ${Math.ceil(game.boost)}s`;
     hudFps.textContent = `${Math.round(game.fpsAvg)} fps`;
@@ -653,6 +717,9 @@ window.__park = {
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
+  get mapZoom() { return mapZoom; },
+  get mapZoomMax() { return mapZoomMax(); },
+  setMapZoom,
   projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },
   freeCam(px, py, pz, lx, ly, lz) { game.freeCam = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) }; },
   endFreeCam() { game.freeCam = null; },
