@@ -2,7 +2,7 @@
 // shared street furniture builders (also used by rides.js / npc.js).
 import * as THREE from './vendor/three.module.js';
 import { GeoBuilder, walkH, natH, shoreX } from './world.js';
-import { rng } from './textures.js';
+import { rng, drawSignText } from './textures.js';
 
 // ============================ shared furniture ============================
 export function lamp(B, col, fx, x, z, o = {}) {
@@ -131,13 +131,56 @@ export function palm(B, col, x, z, s = 1, ry = 0, o = {}) {
   for (let k = 0; k < 3; k++) B.sphere('bark', 0.14 * s, tx + Math.cos(k * 2.1) * 0.26 * s, ty - 0.22 * s, tz + Math.sin(k * 2.1) * 0.26 * s, { seg: 6 });
   if (col) col.addCircle(x, z, 0.3 * s, 'tree');
 }
+// English second line for every wayfinding blade (navigation signposts are bilingual like all other signage).
+const SIGNPOST_EN = {
+  '主街 · 摩天轮': 'Main Street · Ferris Wheel',
+  '游客中心 →': 'Visitor Centre →',
+  '海滨栈道 →': 'Seaside Boardwalk →',
+  '机械游乐区 ←': 'Thrill Zone ←',
+  '中央花园 ↑': 'Central Garden ↑',
+  '海滨沙滩 →': 'Beach →',
+  '主街 · 市集 ↑': 'Main Street · Market ↑',
+  '摩天轮 ←': 'Ferris Wheel ←',
+  '灯塔 →': 'Lighthouse →',
+  '喷泉广场 ↑': 'Fountain Plaza ↑',
+  '过山车 ↑': 'Coaster ↑',
+  '摩天轮 ↖': 'Ferris Wheel ↖',
+  '沙滩 · 栈道 →': 'Beach · Boardwalk →',
+  '灯塔 ↗': 'Lighthouse ↗',
+  '金湾沙滩': 'Golden Bay Beach',
+  '灯塔 · 冲浪铺 →': 'Lighthouse · Surf Shack →',
+  '海滨舞台 ↑': 'Beach Stage ↑',
+  '沙滩入口 →': 'Beach Entrance →',
+  '栈桥 · 码头 ↑': 'Pier · Wharf ↑',
+  '中央花园 ←': 'Central Garden ←',
+  '怒海狂涛 · 过山车 →': 'Raging Tide Coaster →',
+  '碰碰车 →': 'Bumper Cars →',
+  '海风之眼 ↑': 'Breeze Eye ↑',
+  '怒海狂涛 ↑': 'Raging Tide ↑',
+  '碰碰车 ↖': 'Bumper Cars ↖',
+};
+// Fallback token translator so a newly added blade still gets an English line (unknown CJK stays visible to the audit).
+const SIGNPOST_TOKENS = [
+  ['怒海狂涛', 'Raging Tide'], ['摩天轮', 'Ferris Wheel'], ['海风之眼', 'Breeze Eye'], ['游客中心', 'Visitor Centre'],
+  ['海滨栈道', 'Seaside Boardwalk'], ['机械游乐区', 'Thrill Zone'], ['中央花园', 'Central Garden'], ['喷泉广场', 'Fountain Plaza'],
+  ['海滨沙滩', 'Beach'], ['金湾沙滩', 'Golden Bay Beach'], ['海滨舞台', 'Beach Stage'], ['沙滩入口', 'Beach Entrance'],
+  ['冲浪铺', 'Surf Shack'], ['过山车', 'Coaster'], ['碰碰车', 'Bumper Cars'], ['栈桥', 'Pier'], ['码头', 'Wharf'],
+  ['主街', 'Main Street'], ['市集', 'Market'], ['灯塔', 'Lighthouse'], ['沙滩', 'Beach'], ['栈道', 'Boardwalk'],
+  [' · ', ' · '], [' ←', ' ←'], [' →', ' →'], [' ↑', ' ↑'], [' ↖', ' ↖'], [' ↗', ' ↗'],
+];
+function signpostEn(t) {
+  if (SIGNPOST_EN[t]) return SIGNPOST_EN[t];
+  let s = t;
+  for (const [zh, en] of SIGNPOST_TOKENS) s = s.split(zh).join(en);
+  return s;
+}
 export function signpost(B, col, x, z, ry, items) {
   B.cylB('steelDark', 0.055, 0.075, 3.2, x, 0, z, { seg: 8 });
   B.sphere('brass', 0.11, x, 3.25, z, { seg: 8 });
   items.forEach((it, i) => {
     const yy = 2.95 - i * 0.46, off = (i % 2 ? 1 : -1) * 0.5;
     const a = ry + off;
-    B.sign(it.t, { bg: it.bg || '#1f3556', fg: '#fff6e0', accent: it.accent || '#f2b84b' }, 1.75, 0.44, x + Math.sin(a) * 0.08, yy, z + Math.cos(a) * 0.08, a);
+    B.sign(it.t, { bg: it.bg || '#1f3556', fg: '#fff6e0', accent: it.accent || '#f2b84b', sub: it.sub || signpostEn(it.t) }, 1.75, 0.44, x + Math.sin(a) * 0.08, yy, z + Math.cos(a) * 0.08, a);
   });
   if (col) col.addCircle(x, z, 0.16, 'sign');
 }
@@ -249,7 +292,7 @@ export function buildPark(ctx) {
     B.sign(label, { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'FREE ENTRY · 免费入园' }, 3.7, 0.66, 0, 3.36, 1.6, 0);
     // hanging tariff board
     B.box('stuccoNavy', 1.3, 0.8, 0.06, 2.8, 1.9, 1.7);
-    B.sign('免费入园', { bg: '#f2b84b', fg: '#1f3556', accent: '#1f3556' }, 1.25, 0.5, 2.8, 1.9, 1.74, 0);
+    B.sign('免费入园', { bg: '#f2b84b', fg: '#1f3556', accent: '#1f3556', sub: 'FREE ENTRY' }, 1.25, 0.5, 2.8, 1.9, 1.74, 0);
     B.popFrame();
     col.addBox(bx, bz, 2.2, 1.75, 0, 'booth');
   };
@@ -883,9 +926,13 @@ function makeParkMapTexture(ctx) {
   drawParkMap(tmp, 640, { bg: '#e9efe0' });
   x.fillStyle = '#1f3556'; x.fillRect(0, 0, 768, 640);
   x.drawImage(tmp, (768 - 640) / 2, 0);
-  x.fillStyle = '#fff6e0'; x.font = '900 34px "Microsoft YaHei",sans-serif'; x.textAlign = 'center';
-  x.fillText('海风湾游乐园 导览图', 384, 44);
-  x.font = '600 20px sans-serif'; x.fillStyle = '#f2b84b'; x.fillText('SEA BREEZE BAY · PARK MAP', 384, 76);
+  // map board title: same auto-fit bilingual helper as every other sign (title + English subtitle)
+  drawSignText(x, {
+    text: '海风湾游乐园 导览图', sub: 'SEA BREEZE BAY · PARK MAP',
+    fg: '#fff6e0', accent: '#f2b84b', shadow: true,
+    box: { x0: 30, y0: 10, x1: 738, y1: 94 }, mainBase: 36, subBase: 20, gap: 4,
+    canvasW: 768, canvasH: 640, label: 'map-board',
+  });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
   return t;
 }

@@ -1,6 +1,6 @@
 // Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
 import * as THREE from './vendor/three.module.js';
-import { buildMaterials, rng } from './textures.js';
+import { buildMaterials, rng, signTextAudit } from './textures.js';
 import { GeoBuilder, Colliders, walkH, WORLD } from './world.js';
 import { createEnvironment } from './environment.js';
 import { buildPark, drawParkMap } from './park.js';
@@ -85,10 +85,10 @@ const game = {
   night: 0, nightTarget: 0, noon: 0, noonTarget: 0, timeIdx: 0,   // 0 dusk · 1 night · 2 noon
   npcPush: 0, rideLookYaw: 0,
   coins: 0, tickets: 0, boost: 0,   // 全园免费：coins/tickets 仅保留字段以兼容旧自检 API，恒为 0
-  toastText: '', toastUntil: 0,
-  prompt: '', nearest: null,
+  toastKey: '', toastUntil: 0,
+  prompt: '', promptKey: '', nearest: null,
   zone: '', fpsAvg: 60, frameMs: 16,
-  infoFac: null, infoUntil: 0,
+  infoFac: null,          // 当前展开介绍卡的设施（null = 收起）
   eCooldown: 0,
   freeCam: null,
   started: performance.now(),
@@ -97,7 +97,21 @@ const cam = { yaw: 0, pitch: 0.11, dist: 9.0, pos: new THREE.Vector3(0, 2.9, 132
 const rideLook = { yaw: 0, pitch: 0 };   // free-look offset while riding (relative to the ride camera)
 const CAM_DEFAULT = { pitch: 0.22, dist: 7.2 };
 
-function toast(msg, ms = 2800) { game.toastText = msg; game.toastUntil = performance.now() + ms; }
+// toast: fixed phrases live in #toast as a static pool (so browser translation keeps them in English);
+// only the facility-name value nodes are ever written, and the shown phrase is toggled via .on.
+const toastPool = new Map([...document.querySelectorAll('#toast .toast-i')].map((el) => [el.dataset.k, el]));
+let toastCur = null;
+function toast(key, ms = 2800, vars) {
+  const el = toastPool.get(key); if (!el) return;
+  if (toastCur && toastCur !== el) toastCur.classList.remove('on');
+  if (vars && vars.name !== undefined) { const n = el.querySelector('.toast-name'); if (n && n.textContent !== vars.name) n.textContent = vars.name; }
+  el.classList.add('on'); toastCur = el;
+  game.toastKey = key; game.toastUntil = performance.now() + ms;
+}
+function hideToast() {
+  if (toastCur) { toastCur.classList.remove('on'); toastCur = null; }
+  game.toastKey = '';
+}
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
@@ -197,7 +211,7 @@ window.addEventListener('pointercancel', (e) => {
   if (e.pointerType === 'touch') { if (touchLook && e.pointerId === touchLook.id) touchLook = null; return; }
   dragging = false;
 });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('鼠标已锁定 · 移动鼠标转动视角，Esc 释放', 2200); });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
@@ -239,7 +253,7 @@ btnRun.addEventListener('pointerdown', (e) => {
   sprintToggle = !sprintToggle;
   btnRun.classList.toggle('on', sprintToggle);
   btnRun.setAttribute('aria-pressed', String(sprintToggle));
-  toast(sprintToggle ? '已开启奔跑：推摇杆即跑，再点一次取消' : '已取消奔跑', 1600);
+  toast(sprintToggle ? 'sprint-on' : 'sprint-off', 1600);
 });
 btnInteract.addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
 $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
@@ -252,27 +266,34 @@ $('btn-help').addEventListener('click', () => $('help').classList.toggle('show')
 $('help-close').addEventListener('click', () => $('help').classList.remove('show'));
 
 const btnMute = $('btn-mute');
-function refreshMute() { btnMute.textContent = ''; btnMute.append((audio.muted ? '🔇 静音 ' : '🔊 声音 ')); const k = document.createElement('kbd'); k.textContent = 'M'; btnMute.append(k); btnMute.classList.toggle('off', audio.muted); }
-function toggleMute() { audio.unlock(); const m = audio.toggleMute(); refreshMute(); toast(m ? '已静音 · 按 M 恢复声音' : '声音已开启'); }
+// mute button: two static labels, only the button class flips (no textContent rebuild → translation survives)
+function refreshMute() { btnMute.classList.toggle('off', audio.muted); }
+function toggleMute() { audio.unlock(); const m = audio.toggleMute(); refreshMute(); toast(m ? 'mute-on' : 'mute-off'); }
 btnMute.addEventListener('click', () => toggleMute());
 
 const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
-const TIME_TOASTS = ['回到黄金时刻的黄昏', '夜幕降临 · 全园灯火与路灯点亮', '正午 · 阳光高照，园灯熄灭'];
+// #timeofday is a static pool of 3 spans: only the .on class flips, never textContent (translation survives)
+const hudTimeEls = [...document.querySelectorAll('#timeofday .time-i')];
+let timeShown = 0;
 function setTime(idx) {
   idx = ((idx % 3) + 3) % 3;
   game.timeIdx = idx;
   game.nightTarget = idx === 1 ? 1 : 0;
   game.noonTarget = idx === 2 ? 1 : 0;
-  toast(TIME_TOASTS[idx]);
+  if (timeShown !== idx && hudTimeEls[idx]) {
+    hudTimeEls[timeShown].classList.remove('on');
+    hudTimeEls[idx].classList.add('on');
+    timeShown = idx;
+  }
+  toast('time-' + idx);
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
-function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('已回到入口广场'); }
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
 // Rides whose "get off" prompt names the vehicle instead of just the ride.
-const RIDE_GET_OFF = { carousel: '下木马', pendulum: '下摆锤', bumper: '下碰碰车' };
 function findNearestInteractable() {
   let best = null, bd = 1e9;
   for (const it of ctx.interactables) {
@@ -302,7 +323,7 @@ function exitRide() {
   cam.pos.set(res.x + Math.sin(cam.yaw) * cam.dist, walkH(res.x, res.z) + 3.2, res.z + Math.cos(cam.yaw) * cam.dist);
   cam.look.set(res.x, walkH(res.x, res.z) + 1.5, res.z);
   game.activeRide = null; game.mode = 'walk'; rideLook.yaw = 0; rideLook.pitch = 0; audio.rideStop();
-  toast(`已离开「${r.name}」`);
+  toast('exit', 2800, { name: r.name });
 }
 function tryInteract() {
   const now = performance.now();
@@ -311,33 +332,33 @@ function tryInteract() {
   if (game.mode === 'cruise') { setCruise(false); audio.click(); return; }
   if (game.mode === 'riding') {
     const r = game.activeRide;
-    if (r.canExit()) exitRide(); else toast('正在运行中，稍后再按 E 下车');
+    if (r.canExit()) exitRide(); else toast('ride-busy');
     return;
   }
   const it = game.nearest;
   if (!it) { return; }
   switch (it.id) {
     case 'balloon':
-      if (player.hasBalloons) { toast('手里已经有一束海风气球了'); break; }
+      if (player.hasBalloons) { toast('balloon-have'); break; }
       player.setBalloons(true); audio.balloon();
-      toast('获得一束 3 只海风气球！它们会一直飘在你手边');
+      toast('balloon-got');
       break;
     case 'snack':
       game.boost = 14; audio.snack();
-      toast('铁板鱿鱼下肚！14 秒内奔跑速度提升 28%');
+      toast('snack');
       break;
     default: {
       const ride = rides[it.id];
       if (!ride) break;
       // 第五轮：取消买票门槛——所有设施免费直接乘坐，不检查也不扣通票
       boardRide(ride);
-      if (it.id === 'ferris') toast('轿厢缓缓上升 · 升到顶端可以俯瞰全园，到站后按 E 下轿厢', 3600);
-      else if (it.id === 'coaster') toast('过山车发车！抓紧扶手～', 2400);
-      else if (it.id === 'drop') toast('跳楼机启动：升至 33m 后自由落体', 2600);
-      else if (it.id === 'ferry') toast('海风号启航 · 环灯塔航线', 2600);
-      else if (it.id === 'carousel') toast('旋转木马开始转动 · 按 E 可随时下来', 2600);
-      else if (it.id === 'pendulum') toast('大摆锤启动 · 摆幅加大，按 E 可随时下来', 2600);
-      else if (it.id === 'bumper') toast('碰碰车出发 · 场内自动巡游碰撞，按 E 可随时下车', 2600);
+      if (it.id === 'ferris') toast('ferris', 3600);
+      else if (it.id === 'coaster') toast('coaster', 2400);
+      else if (it.id === 'drop') toast('drop', 2600);
+      else if (it.id === 'ferry') toast('ferry', 2600);
+      else if (it.id === 'carousel') toast('carousel', 2600);
+      else if (it.id === 'pendulum') toast('pendulum', 2600);
+      else if (it.id === 'bumper') toast('bumper', 2600);
     }
   }
 }
@@ -356,7 +377,7 @@ function pickFacilityAt(cx, cy) {
     const d = Math.hypot(sx - cx, sy - cy);
     if (d < bd) { bd = d; best = f; }
   }
-  if (best) { game.infoFac = best; game.infoUntil = performance.now() + 7000; }
+  if (best) showInfo(best, true);   // clicked a facility in the scene → open pinned (stays until closed)
 }
 
 // cruise camera path
@@ -368,7 +389,7 @@ let cruiseT = 0;
 function setCruise(on) {
   if (on) {
     if (game.mode === 'riding') return;
-    game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('自动巡航中 · 镜头绕园飞行，按 C 返回角色');
+    game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('cruise');
   } else if (game.mode === 'cruise') {
     game.mode = 'walk'; player.frozen = false; cam.yaw = player.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
     cam.pos.set(player.pos.x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.4, player.pos.z + Math.cos(cam.yaw) * cam.dist);
@@ -395,8 +416,99 @@ function zoneName(x, z) {
   if (x >= 30) return '滨海步道';
   return '中央花园';
 }
-const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudBoost = $('boost');
-const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudToast = $('toast'), hudInfo = $('infocard'), hudLock = $('lockhint');
+// #zone is a static pool of 15 spans (one per zoneName() result): only the .on class flips, never textContent
+const hudZonePool = [...document.querySelectorAll('#zone .zone-i')];
+const zoneIdxByText = new Map(hudZonePool.map((el, i) => [el.textContent.trim(), i]));
+let zoneShown = 0;
+const hudFpsNum = $('fps-num'), hudBoost = $('boost'), hudBoostNum = $('boost-num');
+const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('infocard'), hudLock = $('lockhint');
+// #prompt-text is a static template pool; ride templates carry facility-name value nodes that are only written on change
+const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el) => [el.dataset.pr, el]));
+const promptNames = [...hudPromptText.querySelectorAll('.pr-name')];
+let promptShown = '';
+const infoTip = $('fac-tip'), infoTipName = $('fac-tip-name'), infoClose = $('info-close');
+const infoKindEls = [...document.querySelectorAll('#info-kind .kind-i')];
+const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info-desc');
+
+// ---- facility info: capsule on first entering a facility radius → click to expand; scene click → pinned card
+const INFO_AUTO_MS = 8000;
+const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipNameFor: null };
+function infoAllowed() {
+  return game.mode === 'walk' && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
+}
+function syncInfoUi() {
+  const open = !!game.infoFac;
+  if (open) infoNote.tipVisible = false;
+  if (infoNote.tipVisible && infoNote.tipFac) {
+    if (infoNote.tipNameFor !== infoNote.tipFac) { infoNote.tipNameFor = infoNote.tipFac; infoTipName.textContent = infoNote.tipFac.name; }
+  }
+  infoTip.classList.toggle('show', infoNote.tipVisible);
+  hudInfo.classList.toggle('show', open);
+  document.body.classList.toggle('info-open', open && isTouch);
+}
+function showInfo(fac, pinned = false) {
+  if (!fac) return;
+  if (game.infoFac !== fac) {
+    game.infoFac = fac;
+    infoNameEl.textContent = fac.name;
+    infoDescEl.textContent = fac.desc || '';
+    infoEnEl.textContent = fac.en || '';
+    const k = (fac.kind === 'ride' || fac.kind === 'shop' || fac.kind === 'service') ? fac.kind : 'landmark';
+    for (const el of infoKindEls) el.classList.toggle('on', el.dataset.kind === k);
+  }
+  infoNote.pinned = !!pinned;
+  infoNote.until = pinned ? 0 : performance.now() + INFO_AUTO_MS;
+  syncInfoUi();
+}
+function hideInfo() {
+  if (!game.infoFac) return;
+  game.infoFac = null;
+  infoNote.pinned = false;
+  infoNote.until = 0;
+  syncInfoUi();
+}
+function updateInfoTick(now) {
+  // capsule: only on the first entry into a facility's radius, re-armed after leaving 1.25× radius;
+  // never during rides/cruise, navigation, the enlarged map or the destination list
+  if (game.mode !== 'walk') {
+    infoNote.tipFac = null; infoNote.tipDone = false; infoNote.tipVisible = false;
+  } else {
+    if (infoNote.tipFac) {
+      const f = infoNote.tipFac;
+      if (Math.hypot(player.pos.x - f.x, player.pos.z - f.z) > f.r * 1.25) {
+        infoNote.tipFac = null; infoNote.tipDone = false; infoNote.tipVisible = false;
+      }
+    }
+    let near = null, bd = 1e9;
+    for (const f of ctx.facilities) { const d = Math.hypot(player.pos.x - f.x, player.pos.z - f.z); if (d < f.r && d < bd) { bd = d; near = f; } }
+    if (near && near !== infoNote.tipFac) { infoNote.tipFac = near; infoNote.tipDone = false; infoNote.tipVisible = false; }
+    const allowed = infoAllowed();
+    if (!game.infoFac && infoNote.tipFac && allowed) {
+      if (!infoNote.tipDone) { infoNote.tipDone = true; infoNote.tipVisible = true; }
+    } else {
+      infoNote.tipVisible = false;
+    }
+  }
+  if (game.infoFac) {
+    if (game.mode !== 'walk') hideInfo();
+    else if (!infoNote.pinned && now >= infoNote.until) hideInfo();
+  }
+  syncInfoUi();
+}
+infoTip.addEventListener('click', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  if (!infoNote.tipFac) return;
+  audio.click();
+  showInfo(infoNote.tipFac, false);
+  infoNote.tipVisible = false;
+  syncInfoUi();
+});
+infoClose.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hideInfo(); });
+// any interaction inside the card keeps the 8s auto-collapse timer alive
+for (const ev of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) {
+  hudInfo.addEventListener(ev, () => { if (game.infoFac && !infoNote.pinned) infoNote.until = performance.now() + INFO_AUTO_MS; }, { passive: true });
+}
+hudInfo.addEventListener('scroll', () => { if (game.infoFac && !infoNote.pinned) infoNote.until = performance.now() + INFO_AUTO_MS; }, { passive: true });
 
 // minimap — zoom enlarges the map panel itself (1× corner minimap ↔ max centred big map + guide sidebar);
 // navigation = walkway pathfinding (mapnav.js) + nav HUD arrow/distance + destination list + sidebar info
@@ -425,17 +537,17 @@ function mapZoomMax() {
 }
 function applyMapZoom() {
   mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
-  mapWrap.classList.toggle('zoomed', mapZoom > MAP_ZOOM_MIN + 0.001);
+  const zoomed = mapZoom > MAP_ZOOM_MIN + 0.001;
+  mapWrap.classList.toggle('zoomed', zoomed);
+  document.body.classList.toggle('map-zoomed', zoomed);
   mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
   mapZoomIn.disabled = mapZoom >= mapZoomMax() - 0.01;
   mapZoomOut.disabled = mapZoom <= MAP_ZOOM_MIN + 0.001;
-  if (mapZoom > MAP_ZOOM_MIN + 0.001) {          // when enlarged, the sidebar list replaces the popup destination list
-    mmList.hidden = true;
-    document.body.classList.remove('mm-list-open');
-    mmListBtn.setAttribute('aria-expanded', 'false');
-    mmListBtn.classList.remove('on');
+  if (zoomed) {                                   // when enlarged, the sidebar list replaces the popup destination list
+    if (mmList.classList.contains('open')) toggleDestList(false);
     updateSideDistances();
   }
+  syncInfoUi();                                   // capsule never shows while the enlarged map is open
 }
 function setMapZoom(z) {
   const mx = mapZoomMax();
@@ -461,12 +573,12 @@ const navTargets = buildNavTargets(ctx.facilities, ctx.interactables);
 const navById = new Map(navTargets.map((t) => [t.id, t]));
 const facById = new Map(ctx.facilities.map((f) => [f.id, f]));
 const nav = { target: null, endpoint: null, arriveR: 0, waypoints: null, routeFrom: null, routeAt: 0, geomDist: 0, nextX: 0, nextZ: 0, arrowDeg: 0 };
-const navHud = $('nav-hud'), navArrow = $('nav-arrow'), navNameEl = $('nav-name'), navDistHud = $('nav-dist'), navCancel = $('nav-cancel');
+const navHud = $('nav-hud'), navArrow = $('nav-arrow'), navNameEl = $('nav-name'), navDistHud = $('nav-dist'), navDistNum = $('nav-dist-num'), navCancel = $('nav-cancel');
 const mmListBtn = $('mm-list-btn'), mmList = $('mm-list'), mmListRows = $('mm-list-rows'), mmListClose = $('mm-list-close');
 const navEmptyEl = $('map-nav-empty'), navActiveEl = $('map-nav-active');
-const sideNameEl = $('map-nav-name'), sideEnEl = $('map-nav-en'), sideDescEl = $('map-nav-desc'), sideDistEl = $('map-nav-dist');
+const sideNameEl = $('map-nav-name'), sideEnEl = $('map-nav-en'), sideDescEl = $('map-nav-desc'), sideDistEl = $('map-nav-dist'), sideDistNum = $('map-nav-dist-num');
 const sideListEl = $('map-dest-list');
-const sideRows = new Map();        // id -> { btn, km, t }
+const sideRows = new Map();        // id -> { btn, kmNum, t }
 
 // sidebar rows (only visible beside the enlarged map), grouped by kind
 (function buildSidebar() {
@@ -481,9 +593,12 @@ const sideRows = new Map();        // id -> { btn, km, t }
       const dot = document.createElement('i'); dot.style.background = facilityColor(t.kind);
       const nm = document.createElement('span'); nm.className = 'map-dest-name'; nm.textContent = t.name;
       const km = document.createElement('span'); km.className = 'map-dest-km';
+      const kmNum = document.createElement('b'); kmNum.className = 'km-num';
+      const kmUnit = document.createElement('span'); kmUnit.className = 'unit'; kmUnit.textContent = ' m';
+      km.append(kmNum, kmUnit);
       btn.append(dot, nm, km);
       btn.addEventListener('click', () => toggleDestination(t.id));
-      sideRows.set(t.id, { btn, km, t });
+      sideRows.set(t.id, { btn, kmNum, t });
       frag.appendChild(btn);
     }
   }
@@ -498,6 +613,9 @@ const sideRows = new Map();        // id -> { btn, km, t }
     const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = facilityColor(t.kind);
     const name = document.createElement('span'); name.className = 'mm-item-name'; name.textContent = t.name;
     const dist = document.createElement('span'); dist.className = 'mm-item-dist';
+    const distNum = document.createElement('b'); distNum.className = 'mm-item-num';
+    const distUnit = document.createElement('span'); distUnit.className = 'unit'; distUnit.textContent = ' m';
+    dist.append(distNum, distUnit);
     btn.append(dot, name, dist);
     btn.addEventListener('click', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -511,21 +629,22 @@ function updateListDistances() {
   const px = player.pos.x, pz = player.pos.z;
   for (const btn of mmListRows.children) {
     const t = navById.get(btn.dataset.id); if (!t) continue;
-    const d = btn.querySelector('.mm-item-dist');
-    if (d) d.textContent = `${Math.round(Math.hypot(t.ex - px, t.ez - pz))} m`;
+    const n = btn.querySelector('.mm-item-num');
+    if (n) n.textContent = String(Math.round(Math.hypot(t.ex - px, t.ez - pz)));
   }
 }
 function updateSideDistances() {
   const px = player.pos.x, pz = player.pos.z;
-  for (const o of sideRows.values()) o.km.textContent = `${Math.round(Math.hypot(o.t.ex - px, o.t.ez - pz))} m`;
+  for (const o of sideRows.values()) o.kmNum.textContent = String(Math.round(Math.hypot(o.t.ex - px, o.t.ez - pz)));
 }
 function toggleDestList(force) {
-  const show = force === undefined ? mmList.hidden : !!force;
-  mmList.hidden = !show;
+  const show = force === undefined ? !mmList.classList.contains('open') : !!force;
+  mmList.classList.toggle('open', show);
   document.body.classList.toggle('mm-list-open', show);
   mmListBtn.setAttribute('aria-expanded', String(show));
   mmListBtn.classList.toggle('on', show);
   if (show) updateListDistances();
+  syncInfoUi();   // capsule stays hidden while the destination list is open
 }
 mmListBtn.addEventListener('click', () => toggleDestList());
 mmListClose.addEventListener('click', () => toggleDestList(false));
@@ -533,30 +652,31 @@ navCancel.addEventListener('click', () => cancelNav(true));
 
 function refreshNavUi() {
   const active = !!nav.target;
-  navHud.hidden = !active;
+  navHud.classList.toggle('on', active);
   document.body.classList.toggle('navigating', active);
   if (active) {
     const f = facById.get(nav.target.id);
-    const distTxt = `${Math.max(0, Math.round(nav.geomDist))} m`;
-    navNameEl.textContent = nav.target.name;
-    navDistHud.textContent = distTxt;
+    const distNum = String(Math.max(0, Math.round(nav.geomDist)));
+    if (navNameEl.textContent !== nav.target.name) navNameEl.textContent = nav.target.name;
+    navDistNum.textContent = distNum;
     navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
-    sideNameEl.textContent = nav.target.name;
-    sideEnEl.textContent = (f && f.en) || '';
-    sideDescEl.textContent = (f && f.desc) || '';
-    sideDistEl.textContent = distTxt;
-    navActiveEl.hidden = false; navEmptyEl.hidden = true;
-  } else {
-    navActiveEl.hidden = true; navEmptyEl.hidden = false;
+    if (sideNameEl.textContent !== nav.target.name) sideNameEl.textContent = nav.target.name;
+    const en = (f && f.en) || '', desc = (f && f.desc) || '';
+    if (sideEnEl.textContent !== en) sideEnEl.textContent = en;
+    if (sideDescEl.textContent !== desc) sideDescEl.textContent = desc;
+    sideDistNum.textContent = distNum;
   }
+  navActiveEl.classList.toggle('on', active);
+  navEmptyEl.classList.toggle('on', !active);
   for (const [id, o] of sideRows) o.btn.classList.toggle('on', active && nav.target.id === id);
   for (const btn of mmListRows.children) {
     const on = active && btn.dataset.id === nav.target.id;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', String(on));
   }
-  if (!mmList.hidden) updateListDistances();
+  if (mmList.classList.contains('open')) updateListDistances();
   if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
+  syncInfoUi();   // capsule never pops while navigating
 }
 const _navDir = new THREE.Vector3();
 const NAV_LOOKAHEAD = 6;   // metres along the path the arrow points at (smooth, never points backwards)
@@ -609,11 +729,11 @@ function updateNav(t, force = false) {
   if (fl < 1e-4) { fxv = -Math.sin(cam.yaw); fzv = -Math.cos(cam.yaw); } else { fxv /= fl; fzv /= fl; }
   // right vector = (-fz, fx); 0° = straight ahead, +90° = to the right (clockwise)
   nav.arrowDeg = Math.atan2(-fzv * vx + fxv * vz, fxv * vx + fzv * vz) * 180 / Math.PI;
-  if (!navHud.hidden) {
-    const distTxt = `${Math.max(0, Math.round(nav.geomDist))} m`;
-    navDistHud.textContent = distTxt;
+  if (navHud.classList.contains('on')) {
+    const distNum = String(Math.max(0, Math.round(nav.geomDist)));
+    if (navDistNum.textContent !== distNum) navDistNum.textContent = distNum;
+    if (sideDistNum.textContent !== distNum) sideDistNum.textContent = distNum;
     navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
-    sideDistEl.textContent = distTxt;
   }
   if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
 }
@@ -636,7 +756,7 @@ function cancelNav(announce = false) {
   const name = nav.target.name;
   nav.target = null; nav.endpoint = null; nav.arriveR = 0; nav.waypoints = null; nav.routeFrom = null; nav.geomDist = 0;
   refreshNavUi();
-  if (announce) toast(`已取消前往「${name}」的导航`, 1800);
+  if (announce) toast('nav-cancel', 1800, { name });
   return true;
 }
 function completeNav() {
@@ -644,7 +764,7 @@ function completeNav() {
   const name = nav.target.name;
   nav.target = null; nav.endpoint = null; nav.arriveR = 0; nav.waypoints = null; nav.routeFrom = null; nav.geomDist = 0;
   refreshNavUi();
-  toast(`已到达「${name}」`, 2800);
+  toast('nav-arrive', 2800, { name });
 }
 $('map-nav-clear').addEventListener('click', () => cancelNav(true));
 
@@ -658,7 +778,7 @@ function hitTestMapTarget(clientX, clientY) {
     const p = mapXY(t.x, t.z), d = Math.hypot(p.X - b.x, p.Z - b.y);
     if (d <= hitR && d < bd) { bd = d; best = t; }
   }
-  if (best) { if (!mmList.hidden) toggleDestList(false); toggleDestination(best.id); return best.id; }
+  if (best) { if (mmList.classList.contains('open')) toggleDestList(false); toggleDestination(best.id); return best.id; }
   return null;
 }
 
@@ -831,24 +951,31 @@ function frame() {
   wasGround = player.onGround;
   audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
 
-  // --- prompt / interaction target ---
+  // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   game.nearest = game.mode === 'walk' ? findNearestInteractable() : null;
-  let prompt = '';
+  let promptKey = '', promptName = '';
   if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
-      const r = game.activeRide, off = RIDE_GET_OFF[r.id];
-      prompt = off ? `${off} · 点「互动」` : `「${r.name}」 · 点「互动」下车`;
+      const r = game.activeRide;
+      if (r.id === 'carousel') promptKey = 'carousel-touch'; else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
-      prompt = game.nearest.prompt;
-    } else if (game.mode === 'cruise') prompt = '点「互动」退出巡航';
+      promptKey = game.nearest.id;
+    } else if (game.mode === 'cruise') promptKey = 'cruise-touch';
   } else if (game.mode === 'riding' && game.activeRide) {
-    const r = game.activeRide, off = RIDE_GET_OFF[r.id];
-    if (off) prompt = `[E] ${off} · 拖动鼠标环视`;
-    else prompt = `乘坐中 · 「${r.name}」 · [E] 下车 · 拖动鼠标环视`;
+    const r = game.activeRide;
+    if (r.id === 'carousel') promptKey = 'carousel-desk'; else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
-    prompt = `[E] ${game.nearest.prompt}`;
-  } else if (game.mode === 'cruise') prompt = '[C] 退出自动巡航';
-  game.prompt = prompt;
+    promptKey = game.nearest.id;
+  } else if (game.mode === 'cruise') promptKey = 'cruise-desk';
+  if (promptKey && !promptPool.has(promptKey)) promptKey = '';
+  if (promptKey !== promptShown) {
+    if (promptShown) promptPool.get(promptShown).classList.remove('on');
+    if (promptKey) promptPool.get(promptKey).classList.add('on');
+    promptShown = promptKey;
+  }
+  if (promptKey && promptName) for (const n of promptNames) if (n.textContent !== promptName) n.textContent = promptName;
+  game.promptKey = promptKey;
+  game.prompt = promptKey ? promptPool.get(promptKey).textContent : '';
 
   // --- camera ---
   let smooth = 16;
@@ -892,32 +1019,24 @@ function frame() {
   if (hudT > 0.1) {
     hudT = 0;
     const z = zoneName(player.pos.x, player.pos.z);
-    if (z !== game.zone) { game.zone = z; hudZone.textContent = z; }
-    hudTime.textContent = nightTargetLabel();
-    hudBoost.style.display = game.boost > 0 ? 'inline-flex' : 'none';
-    if (game.boost > 0) hudBoost.textContent = `加速 ${Math.ceil(game.boost)}s`;
-    hudFps.textContent = `${Math.round(game.fpsAvg)} fps`;
-    hudPrompt.classList.toggle('show', !!prompt);
-    if (prompt) hudPromptText.textContent = prompt;
-    btnInteract.classList.toggle('ready', !!prompt);
-    const showToast = now < game.toastUntil;
-    hudToast.classList.toggle('show', showToast);
-    if (showToast) hudToast.textContent = game.toastText;
-    // facility info card: near or clicked
-    let info = null;
-    if (now < game.infoUntil && game.infoFac) info = game.infoFac;
-    else {
-      let bd = 1e9;
-      for (const f of ctx.facilities) { const d = Math.hypot(player.pos.x - f.x, player.pos.z - f.z); if (d < f.r && d < bd) { bd = d; info = f; } }
+    if (z !== game.zone) {
+      game.zone = z;
+      const zi = zoneIdxByText.get(z);
+      if (zi !== undefined && zi !== zoneShown) { hudZonePool[zoneShown].classList.remove('on'); hudZonePool[zi].classList.add('on'); zoneShown = zi; }
     }
-    if (info !== game.infoShown) {
-      game.infoShown = info;
-      if (info) { $('info-name').textContent = info.name; $('info-en').textContent = (info.kind === 'ride' ? '游乐设施' : info.kind === 'shop' ? '摊位' : info.kind === 'service' ? '服务' : '地标') + ' · ' + info.en; $('info-desc').textContent = info.desc; }
-      hudInfo.classList.toggle('show', !!info);
-    }
+    const boostOn = game.boost > 0;
+    hudBoost.classList.toggle('on', boostOn);
+    if (boostOn) { const bv = String(Math.ceil(game.boost)); if (hudBoostNum.textContent !== bv) hudBoostNum.textContent = bv; }
+    const fpsTxt = String(Math.round(game.fpsAvg));
+    if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
+    hudPrompt.classList.toggle('show', !!game.promptKey);
+    btnInteract.classList.toggle('ready', !!game.promptKey);
+    if (now >= game.toastUntil && toastCur) hideToast();
+    // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
+    updateInfoTick(now);
     hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch);
     if (nav.target) updateNav(elapsed);
-    if (!mmList.hidden) updateListDistances();
+    if (mmList.classList.contains('open')) updateListDistances();
     drawMinimap(elapsed);
   }
 
@@ -932,7 +1051,7 @@ function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
 // ---------------------------------------------------------------- boot
 $('loading').classList.add('done');
 setTimeout(() => $('loading').remove(), 900);
-toast('欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧', 5200);
+toast('welcome', 5200);
 refreshNavUi();
 drawMinimap(0);
 frame();
@@ -942,18 +1061,21 @@ window.__park = {
   ready: true,
   player, camera, cam, scene, renderer, rides, crowd, game, col, env,
   facilities: ctx.facilities, interactables: ctx.interactables,
+  get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {
     player.root.getWorldPosition(_v);
     return {
       rootPos: [+_v.x.toFixed(2), +_v.y.toFixed(2), +_v.z.toFixed(2)],
-      infoCard: game.infoShown ? game.infoShown.name : null,
+      infoCard: game.infoFac ? game.infoFac.name : null,
+      infoPinned: !!(game.infoFac && infoNote.pinned),
+      facilityTip: infoNote.tipVisible && infoNote.tipFac ? infoNote.tipFac.name : null,
       mode: game.mode, activeRide: game.activeRide ? game.activeRide.id : null, coins: game.coins, tickets: game.tickets,
       balloons: player.hasBalloons, boost: +game.boost.toFixed(1), night: +game.night.toFixed(3), nightTarget: game.nightTarget,
       noon: +game.noon.toFixed(3), noonTarget: game.noonTarget, timeIdx: game.timeIdx, timeLabel: TIME_NAMES[game.timeIdx],
       lightsOn: nightLights.filter(o => o.l.visible).length, npcPush: game.npcPush, rideLookYaw: +rideLook.yaw.toFixed(3), rideLookPitch: +rideLook.pitch.toFixed(3),
       zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +player.heading.toFixed(2),
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
-      distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil ? game.toastText : '',
+      distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
     };
   },
@@ -1006,6 +1128,7 @@ window.__park = {
   selectFacility(id) { return selectDestination(id); },
   clearSelection() { return cancelNav(false); },
   pickDestAt: hitTestMapTarget,
+  pickFacilityAt(cx, cy) { pickFacilityAt(cx, cy); return game.infoFac ? game.infoFac.id : null; },
   destScreenPos(id) { const t = navById.get(id); if (!t) return null; return mapToClient(t.ex, t.ez, mini.getBoundingClientRect(), MMSIZE); },
   facilityScreenPos(id) { const t = navById.get(id); if (!t) return null; return mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE); },
   projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },
