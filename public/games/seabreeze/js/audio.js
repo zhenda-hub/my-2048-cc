@@ -81,6 +81,8 @@ export function createAudio() {
     coin() { if (!ok()) return; const t = ctx.currentTime; tone('square', 987.8, 987.8, t, 0.07, 0.06); tone('square', 1318.5, 1318.5, t + 0.07, 0.22, 0.06); },
     balloon() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 260, 900, t, 0.16, 0.16, sfx, 0.02); tone('sine', 1900, 420, t + 0.17, 0.09, 0.14); },
     snack() { if (!ok()) return; const t = ctx.currentTime; [523.3, 659.3, 784.0, 1046.5].forEach((f, i) => tone('triangle', f, f, t + i * 0.055, 0.16, 0.13)); },
+    coffee() { if (!ok()) return; const t = ctx.currentTime; tone('sawtooth', 196, 174, t, 0.16, 0.06, sfx, 0.02); tone('triangle', 523.3, 392, t + 0.06, 0.2, 0.12); tone('sine', 784, 659.3, t + 0.2, 0.28, 0.1); },
+    juice() { if (!ok()) return; const t = ctx.currentTime; [659.3, 880, 1046.5, 1318.5].forEach((f, i) => tone('sine', f, f * 1.06, t + i * 0.05, 0.13, 0.11)); },
     jump() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 300, 620, t, 0.14, 0.14, sfx, 0.01); },
     land() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 150, 55, t, 0.12, 0.28, sfx, 0.004); const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 500; env(g, t, 0.004, 0.16, 0.09); n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.16); },
     horn() {

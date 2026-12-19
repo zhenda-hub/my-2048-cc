@@ -51,7 +51,6 @@
     </div>
 
     <div class="topright">
-      <span class="pill pill-boost" id="boost"><span class="boost-label">加速</span><span class="boost-val"><b id="boost-num">0</b><span class="boost-unit"> 秒</span></span></span>
       <div class="btns">
         <button id="btn-night" type="button" title="切换时段：黄昏 → 夜晚 → 正午 (N)">☼ 时段 <kbd>N</kbd></button>
         <button id="btn-cruise" type="button" title="自动巡航 (C)">◎ 巡航 <kbd>C</kbd></button>
@@ -80,6 +79,8 @@
     <div id="prompt"><kbd>E</kbd><span id="prompt-text">
       <span class="pr-i" data-pr="balloon">领一束海风气球（免费）</span>
       <span class="pr-i" data-pr="snack">来一份铁板鱿鱼（免费）</span>
+      <span class="pr-i" data-pr="coffee">买一杯咖啡（免费）</span>
+      <span class="pr-i" data-pr="juice">来一杯鲜榨果汁（免费）</span>
       <span class="pr-i" data-pr="ferris">乘坐摩天轮（免费）</span>
       <span class="pr-i" data-pr="coaster">登上过山车发车（免费）</span>
       <span class="pr-i" data-pr="drop">乘坐跳楼机（免费）</span>
@@ -108,7 +109,9 @@
       <span class="toast-i" data-k="ride-busy">正在运行中，稍后再按 E 下车</span>
       <span class="toast-i" data-k="balloon-have">手里已经有一束海风气球了</span>
       <span class="toast-i" data-k="balloon-got">获得一束 3 只海风气球！它们会一直飘在你手边</span>
-      <span class="toast-i" data-k="snack">铁板鱿鱼下肚！14 秒内奔跑速度提升 28%</span>
+      <span class="toast-i" data-k="snack">热腾腾的铁板鱿鱼，趁热慢慢享用～</span>
+      <span class="toast-i" data-k="coffee">咖啡已送到沙滩小桌 · 去躺椅上享受海风吧</span>
+      <span class="toast-i" data-k="juice">鲜榨果汁已放到沙滩小桌 · 去躺椅上享受海风吧</span>
       <span class="toast-i" data-k="ferris">轿厢缓缓上升 · 升到顶端可以俯瞰全园，到站后按 E 下轿厢</span>
       <span class="toast-i" data-k="coaster">过山车发车！抓紧扶手～</span>
       <span class="toast-i" data-k="drop">跳楼机启动：升至 33m 后自由落体</span>
@@ -205,7 +208,7 @@
           <div><kbd>右侧拖动</kbd></div><p>转动视角（向上拖仰望天空、向下拖俯视）；乘坐设施时拖动可以环视四周</p>
           <div><kbd>跑</kbd></div><p>右下「跑」键：点一下切换奔跑，再点一下取消</p>
           <div><kbd>跳</kbd></div><p>右下「跳」键：跳跃（乘坐设施时无效）</p>
-          <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、退出巡航，全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
+          <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、在沙滩饮料站买咖啡或鲜榨果汁（饮品会摆到旁边沙滩休憩区的小桌上）、退出巡航，全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
           <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会弹出「ⓘ 设施名 · 点开」小胶囊，点它展开完整介绍，× 关闭或 8 秒后自动收起；轻点场景里的设施也能打开介绍卡片</p>
           <div><kbd>小地图</kbd></div><p>角落小地图右侧一排：目的地 | + − | 导航条。轻点「目的地」弹出列表；轻点地图标记或列表项开始导航，导航条用箭头指路并显示剩余距离，到达自动结束。点 + / − 或双指捏合在两档间切换：角落小地图 ↔ 带侧边栏列表的大地图</p>
           <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明；有外接键盘时 N / C / M / H 同样可用</p>
@@ -217,11 +220,11 @@
       </div>
       <div class="help-grid help-keys">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键</div><p>相对镜头方向移动角色（步行 3 m/s）</p>
-        <div><kbd>Shift</kbd></div><p>按住奔跑（约 6.6 m/s）；吃一份海风小吃的铁板鱿鱼 14 秒内再提速 28%</p>
+        <div><kbd>Shift</kbd></div><p>按住奔跑（约 6.6 m/s）</p>
         <div><kbd>Space</kbd></div><p>跳跃（乘坐设施时无效）</p>
         <div><kbd>鼠标左键</kbd> / 拖动</div><p>点击画面锁定指针并转动视角，Esc 释放；不锁定时按住鼠标拖动也可以，乘坐时拖动环视；向上拖仰望天空、向下拖俯视</p>
         <div><kbd>滚轮</kbd></div><p>第三人称镜头拉近 / 拉远（2.4–14 m）</p>
-        <div><kbd>E</kbd></div><p>靠近提示处互动：所有游乐设施都免费可玩——摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球小铺领气球、海风小吃吃铁板鱿鱼也全部免费；乘坐中再按 E 下车（运行中需等停稳）</p>
+        <div><kbd>E</kbd></div><p>靠近提示处互动：所有游乐设施都免费可玩——摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球小铺领气球、海风小吃吃铁板鱿鱼、沙滩饮料站买咖啡 / 鲜榨果汁（咖啡和果汁会摆到旁边沙滩休憩区的小桌上，两张躺椅可以歇脚看海）也全部免费；乘坐中再按 E 下车（运行中需等停稳）</p>
         <div><kbd>设施介绍</kbd></div><p>第一次走到设施附近会弹出「ⓘ 设施名 · 点开」小胶囊，点开看完整介绍（× 关闭或 8 秒后自动收起）；直接单击场景里的设施也能打开介绍卡片</p>
         <div><kbd>小地图</kbd></div><p>地图下方按钮栏：目的地（L）/ 地图（F，放大到带侧边栏的大地图）/ + −，或在小地图上滚轮；鼠标悬停标记会高亮并显示名称；点设施标记、目的地按钮或侧边栏列表开始导航：地图画出步行路线，导航条箭头按相对镜头朝向指路并显示实时距离，到达自动结束</p>
         <div><kbd>F</kbd></div><p>放大园区导览大地图，焦点直接落到侧边栏目的地列表（优先当前选中项，否则第一行）；再按 F 收起并把焦点还给「地图」按钮。打开地图时会先释放锁定的鼠标指针</p>
@@ -236,7 +239,7 @@
         <div><kbd>H</kbd></div><p>打开 / 关闭这份操作说明（右上角「? 说明」按钮同效，Esc 也能关闭）</p>
       </div>
       <h3>推荐路线</h3>
-      <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩）→ 市集主街逛摊位（气球小铺 / 海风小吃）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩 → 海风码头乘摆渡船环灯塔。</p>
+      <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩；气球小铺就在前庭）→ 市集主街逛摊位（海风小吃等）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩（木栈道旁的海风饮料站，咖啡 / 鲜榨果汁免费，买完会摆到旁边沙滩休憩区的小桌上）→ 海风码头乘摆渡船环灯塔。</p>
       </div>
       <div class="help-foot"><button id="help-close" type="button">开始游玩</button></div>
     </div>

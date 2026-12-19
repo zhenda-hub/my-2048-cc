@@ -185,12 +185,16 @@ export function signpost(B, col, x, z, ry, items) {
   if (col) col.addCircle(x, z, 0.16, 'sign');
 }
 
+// Stalls + kiosks registered by buildPark() so drawParkMap() can mark them on the minimap / map board.
+const stallMarks = [];
+
 // ============================ park content ============================
 export function buildPark(ctx) {
   const { B, M, atlas, col, fx } = ctx;
   const T = ctx.T;
   const fac = ctx.facilities, inter = ctx.interactables;
   const addFac = (f) => { fac.push(f); return f; };
+  stallMarks.length = 0;
 
   // ---------------- A. Grounds: roads & plazas ----------------
   // Forecourt (south of entrance)
@@ -352,10 +356,10 @@ export function buildPark(ctx) {
     { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a' }, { bg: '#f2b84b', fg: '#1f2a44', accent: '#1f2a44' },
     { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffc7a0' },
   ];
-  function stall(x, z, ry, cfg, idx) {
+  function stall(x, z, ry, cfg, idx, y = 0) {
     const pal = signPalette[idx % signPalette.length];
     const wall = cfg.wall || 'stuccoCream';
-    B.pushFrame(x, 0, z, ry);
+    B.pushFrame(x, y, z, ry);
     // platform + body
     B.boxB('planks', 5.8, 0.16, 4.0, 0, 0.02, 0);
     B.boxB(wall, 5.8, 2.95, 0.16, 0, 0.16, -1.92);
@@ -391,7 +395,8 @@ export function buildPark(ctx) {
     if (cfg.price) B.sign(cfg.price, { bg: '#fff6e0', fg: '#b8482f', accent: '#b8482f' }, 1.5, 0.42, 2.05, 1.6, 1.9, -0.25);
     B.popFrame();
     col.addBox(x, z, 3.05, 2.15, ry, 'stall');
-    addFac({ id: 'stall' + idx, name: cfg.name, en: cfg.en, desc: cfg.desc || '主街上的特色摊位。', x: x + Math.sin(ry) * 3.0, z: z + Math.cos(ry) * 3.0, icon: 'shop', kind: 'shop', r: 6 });
+    stallMarks.push({ x, z, ry });
+    addFac({ id: 'stall' + idx, name: cfg.name, en: cfg.en, desc: cfg.desc || '园区里的特色摊位。', x: x + Math.sin(ry) * 3.0, z: z + Math.cos(ry) * 3.0, icon: 'shop', kind: 'shop', r: 6 });
   }
   const balloonGoods = (B, fx) => { // cluster of balloons tied to the stall
     const cols = ['steelCoral', 'steelYellow', 'steelTeal', 'steelMint', 'paintWhite'];
@@ -427,37 +432,121 @@ export function buildPark(ctx) {
     for (let i = 0; i < 7; i++) { B.cylB(['stuccoCoral', 'stuccoYellow', 'stuccoMint', 'stuccoCream'][i % 4], 0.11, 0.13, 0.32, -2.1 + i * 0.6, 1.21, 1.5, { seg: 8 }); B.cyl('paintWhite', 0.02, 0.02, 0.3, -2.1 + i * 0.6, 1.68, 1.5, { seg: 4, rz: 0.25 }); }
     for (let i = 0; i < 4; i++) B.cylB('stuccoCoral', 0.32, 0.36, 0.6, -2.0 + i * 1.3, 1.95, -1.65, { seg: 10 });
   };
+  // 16 stalls: 8 staggered along the main street (west z 86/62/38/14, east z 74/50/26/2 — 24 m apart on each side),
+  // the other 8 spread around the park: forecourt, beach (surf shack), promenade, central garden ×2,
+  // thrill-zone ring road, pier entrance, lighthouse trail. ry = facing; y follows natH() so beach stalls sit on the sand.
   const STALLS = [
-    // [x, z, ry, side]
-    [-11.2, 86, Math.PI / 2, 'W'], [-11.2, 74, Math.PI / 2, 'W'], [-11.2, 62, Math.PI / 2, 'W'], [-11.2, 50, Math.PI / 2, 'W'],
-    [-11.2, 38, Math.PI / 2, 'W'], [-11.2, 26, Math.PI / 2, 'W'], [-11.2, 14, Math.PI / 2, 'W'], [-11.2, 2, Math.PI / 2, 'W'],
-    [11.2, 86, -Math.PI / 2, 'E'], [11.2, 74, -Math.PI / 2, 'E'], [11.2, 62, -Math.PI / 2, 'E'], [11.2, 50, -Math.PI / 2, 'E'],
-    [11.2, 38, -Math.PI / 2, 'E'], [11.2, 26, -Math.PI / 2, 'E'], [11.2, 14, -Math.PI / 2, 'E'], [11.2, 2, -Math.PI / 2, 'E'],
+    // main street — alternating west / east (same cfg order as before, just thinned out)
+    [-11.2, 86, Math.PI / 2], [11.2, 74, -Math.PI / 2], [-11.2, 62, Math.PI / 2], [11.2, 50, -Math.PI / 2],
+    [-11.2, 38, Math.PI / 2], [11.2, 26, -Math.PI / 2], [-11.2, 14, Math.PI / 2], [11.2, 2, -Math.PI / 2],
+    // distributed around the park
+    [26, 118.2, 0],              // E 气球小铺 — 入口广场前庭 / 游客中心旁（面朝来向）
+    [62, -22, -Math.PI / 2],     // E 冰淇淋 — 金湾沙滩 · 冲浪小铺旁（面朝木栈道）
+    [41, 34, -Math.PI / 2],      // E 海风小吃 — 滨海步道东侧（面朝步道）
+    [27, -52, 0],                // E 幸运套圈 — 中央花园东侧 · 东西向步道南侧
+    [-19, -53, 0],               // E 纪念品 — 中央花园西侧 · 东西向步道南侧
+    [-31.5, 24.5, -Math.PI / 2], // E 面部彩绘 — 机械游乐区环路东侧
+    [96.5, 11.5, 0],             // E 海滨照相馆 — 海风码头栈桥入口旁
+    [63.5, -86, 0],              // E 海风热狗 — 灯塔岬步道旁
   ];
-  // order matches STALLS: 8 west stalls (z 86→2), then 8 east stalls (z 86→2)
+  // order matches STALLS: 8 main-street stalls, then 8 distributed stalls
   const STALL_CFG = [
-    /* W86 */ { name: '棉花糖', en: 'COTTON CANDY', fabric: 'fabricCoral', wall: 'stuccoCream', goods: genericGoods, price: '¥8' },
-    /* W74 */ { name: '爆米花', en: 'POPCORN', fabric: 'fabricYellow', wall: 'stuccoCoral', goods: genericGoods, price: '¥10' },
-    /* W62 */ { name: '鲜榨果汁', en: 'FRESH JUICE', fabric: 'fabricYellow', wall: 'stuccoMint', goods: drinkGoods, price: '¥12' },
-    /* W50 */ { name: '珍珠奶茶', en: 'BUBBLE TEA', fabric: 'fabricCoral', wall: 'stuccoNavy', goods: drinkGoods, price: '¥12' },
-    /* W38 */ { name: '烤玉米', en: 'ROASTED CORN', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥8' },
-    /* W26 */ { name: '椰子水', en: 'COCONUT WATER', fabric: 'fabricTeal', wall: 'stuccoYellow', goods: genericGoods, price: '¥10' },
-    /* W14 */ { name: '遮阳帽', en: 'SUN HATS', fabric: 'fabricYellow', wall: 'stuccoNavy', goods: hatGoods, price: '¥18' },
-    /* W02 */ { name: '章鱼小丸子', en: 'TAKOYAKI', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥15' },
-    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 领一束 3 只海风气球，会一路飘在你的手边。' },
-    /* E74 */ { name: '冰淇淋', en: 'GELATO', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥12' },
-    /* E62 */ { name: '海风小吃', en: 'GRILLED SQUID', fabric: 'fabricTeal', wall: 'stuccoCream', goods: snackGoods, price: '¥10', desc: '铁板鱿鱼与章鱼烧。按 E 吃一份，奔跑速度短时提升。' },
-    /* E50 */ { name: '幸运套圈', en: 'RING TOSS', fabric: 'fabricYellow', wall: 'stuccoMint', goods: ringGoods, price: '¥10' },
-    /* E38 */ { name: '纪念品', en: 'SOUVENIRS', fabric: 'fabricNavy', wall: 'stuccoCream', goods: parcelGoods, price: '¥20' },
-    /* E26 */ { name: '面部彩绘', en: 'FACE PAINT', fabric: 'fabricCoral', wall: 'stuccoTeal', goods: genericGoods, price: '¥15' },
-    /* E14 */ { name: '海滨照相馆', en: 'PHOTO BOOTH', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥15' },
-    /* E02 */ { name: '海风热狗', en: 'HOT DOGS', fabric: 'fabricCoral', wall: 'stuccoYellow', goods: snackGoods, price: '¥10' },
+    /* 0 棉花糖 */ { name: '棉花糖', en: 'COTTON CANDY', fabric: 'fabricCoral', wall: 'stuccoCream', goods: genericGoods, price: '¥8' },
+    /* 1 爆米花 */ { name: '爆米花', en: 'POPCORN', fabric: 'fabricYellow', wall: 'stuccoCoral', goods: genericGoods, price: '¥10' },
+    /* 2 鲜榨果汁 */ { name: '鲜榨果汁', en: 'FRESH JUICE', fabric: 'fabricYellow', wall: 'stuccoMint', goods: drinkGoods, price: '¥12' },
+    /* 3 珍珠奶茶 */ { name: '珍珠奶茶', en: 'BUBBLE TEA', fabric: 'fabricCoral', wall: 'stuccoNavy', goods: drinkGoods, price: '¥12' },
+    /* 4 烤玉米 */ { name: '烤玉米', en: 'ROASTED CORN', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥8' },
+    /* 5 椰子水 */ { name: '椰子水', en: 'COCONUT WATER', fabric: 'fabricTeal', wall: 'stuccoYellow', goods: genericGoods, price: '¥10' },
+    /* 6 遮阳帽 */ { name: '遮阳帽', en: 'SUN HATS', fabric: 'fabricYellow', wall: 'stuccoNavy', goods: hatGoods, price: '¥18' },
+    /* 7 章鱼小丸子 */ { name: '章鱼小丸子', en: 'TAKOYAKI', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥15' },
+    /* 8 气球小铺 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '入口广场前庭的气球摊，按 E 领一束 3 只海风气球，会一路飘在你的手边。' },
+    /* 9 冰淇淋 */ { name: '冰淇淋', en: 'GELATO', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥12' },
+    /* 10 海风小吃 */ { name: '海风小吃', en: 'GRILLED SQUID', fabric: 'fabricTeal', wall: 'stuccoCream', goods: snackGoods, price: '¥10', desc: '滨海步道上的铁板鱿鱼与章鱼烧。按 E 吃一份，奔跑速度短时提升。' },
+    /* 11 幸运套圈 */ { name: '幸运套圈', en: 'RING TOSS', fabric: 'fabricYellow', wall: 'stuccoMint', goods: ringGoods, price: '¥10' },
+    /* 12 纪念品 */ { name: '纪念品', en: 'SOUVENIRS', fabric: 'fabricNavy', wall: 'stuccoCream', goods: parcelGoods, price: '¥20' },
+    /* 13 面部彩绘 */ { name: '面部彩绘', en: 'FACE PAINT', fabric: 'fabricCoral', wall: 'stuccoTeal', goods: genericGoods, price: '¥15' },
+    /* 14 海滨照相馆 */ { name: '海滨照相馆', en: 'PHOTO BOOTH', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥15' },
+    /* 15 海风热狗 */ { name: '海风热狗', en: 'HOT DOGS', fabric: 'fabricCoral', wall: 'stuccoYellow', goods: snackGoods, price: '¥10' },
   ];
-  // cfg index aligned with STALLS order: west 8 first then east 8
-  STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i));
-  // interactive stall anchors (front of stall, on the paving)
-  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球（免费）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
-  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（免费）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
+  STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i, natH(x, z)));
+  // interactive stall anchors (on the ground in front of each stall, 3.2–3.4 m out along its facing)
+  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球（免费）', x: 26, z: 121.4, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（免费）', x: 37.6, z: 34, r: 3.0, y: 0, iy: 1.8 });
+
+  // ---------------- D2. Beach drink kiosk: coffee & fresh juice (both free) ----------------
+  {
+    const kx = 60, kz = 16, ky = natH(kx, kz), kry = -Math.PI / 2;   // mid-beach sand at z=16 (well clear of the z=0 / z=40 ramps), facing the boardwalk side
+    B.pushFrame(kx, ky, kz, kry);
+    // deck + body
+    B.boxB('planks', 5.2, 0.16, 3.6, 0, 0.02, 0);
+    B.boxB('stuccoCream', 5.2, 2.85, 0.16, 0, 0.16, -1.72);
+    B.boxB('stuccoCream', 0.16, 2.85, 3.3, -2.52, 0.16, 0);
+    B.boxB('stuccoCream', 0.16, 2.85, 3.3, 2.52, 0.16, 0);
+    B.box('stuccoNavy', 5.4, 0.22, 3.7, 0, 3.02, 0);
+    // counter
+    B.boxB('planks', 4.9, 0.96, 0.5, 0, 0.16, 1.36);
+    B.box('planks', 5.3, 0.09, 0.78, 0, 1.17, 1.36);
+    B.box('stuccoCoral', 5.1, 0.14, 0.56, 0, 0.3, 1.37);
+    for (const sx of [-2.4, 2.4]) B.boxB('stuccoCream', 0.14, 2.9, 0.14, sx, 0.16, 1.58);
+    // teal awning + valance + bulbs
+    B.geo('fabricTeal', new THREE.PlaneGeometry(5.8, 2.4).toNonIndexed(), 0, 2.76, 2.0, -1.0, 0, 0);
+    B.box('fabricTeal', 5.8, 0.28, 0.05, 0, 2.12, 3.02);
+    B.rod('steelDark', -2.9, 2.12, 3.02, 2.9, 2.12, 3.02, 0.03);
+    for (let i = 0; i < 8; i++) { const bx = -2.3 + i * 0.66; B.sphere('bulbWarm', 0.075, bx, 1.96, 3.05, { seg: 5 }); fx.bulbs.push(...B.pt(bx, 1.96, 3.05)); }
+    // fascia sign (bilingual, drawSignText auto-fit safe box)
+    B.box('stuccoNavy', 5.0, 1.0, 0.18, 0, 3.5, 1.52);
+    B.sign('海风饮料站', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'DRINKS · COFFEE & JUICE' }, 4.85, 0.92, 0, 3.5, 1.62, 0);
+    B.box('steelYellow', 5.4, 0.12, 0.12, 0, 3.16, 1.66);
+    // menu boards on the back wall
+    B.sign('咖啡', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'COFFEE' }, 2.0, 0.55, -1.25, 2.35, -1.6, 0);
+    B.sign('鲜榨果汁', { bg: '#b8482f', fg: '#fff3dd', accent: '#ffe2a8', sub: 'FRESH JUICE' }, 2.0, 0.55, 1.25, 2.35, -1.6, 0);
+    // counter goods: espresso machine + cups (left), juicer + fruit (right)
+    B.box('steelDark', 0.85, 0.55, 0.5, -1.35, 1.48, -1.4);
+    B.box('steelWhite', 0.7, 0.18, 0.42, -1.35, 1.82, -1.4);
+    B.cylB('steelDark', 0.07, 0.07, 0.2, -1.55, 1.24, -1.4, { seg: 8 }); B.cylB('steelDark', 0.07, 0.07, 0.2, -1.15, 1.24, -1.4, { seg: 8 });
+    for (let i = 0; i < 4; i++) B.cylB('paintWhite', 0.075, 0.06, 0.16, -2.05 + i * 0.26, 1.21, 1.3, { seg: 8 });
+    B.cylB('steelTeal', 0.24, 0.2, 0.62, 1.35, 1.21, -1.35, { seg: 12 });
+    B.cyl('glass', 0.16, 0.2, 0.26, 1.35, 1.95, -1.35, { seg: 12, open: true });
+    for (let i = 0; i < 5; i++) B.sphere(['steelCoral', 'steelYellow', 'steelMint', 'steelCoral', 'steelYellow'][i], 0.13, -2.0 + i * 0.36, 1.34, 1.3, { seg: 7 });
+    for (let i = 0; i < 3; i++) B.cylB('glass', 0.1, 0.085, 0.28, 0.9 + i * 0.42, 1.21, 1.3, { seg: 8 });
+    B.popFrame();
+    col.addBox(kx, kz, 2.6, 1.85, kry, 'drinks');
+    stallMarks.push({ x: kx, z: kz, ry: kry });
+    // interaction anchors on the sand in front of the counter: coffee (local x -1.3) / juice (local x +1.3), 3.2 m out along the facing (-x)
+    inter.push({ id: 'coffee', name: '咖啡', prompt: '买一杯咖啡（免费）', x: 56.8, z: 14.7, r: 2.8, y: 0, iy: 1.5 });
+    inter.push({ id: 'juice', name: '鲜榨果汁', prompt: '来一杯鲜榨果汁（免费）', x: 56.8, z: 17.3, r: 2.8, y: 0, iy: 1.5 });
+    addFac({ id: 'drinks', name: '海风饮料站', en: 'Sea Breeze Drinks', desc: '金湾沙滩中段的小饮料亭，现磨咖啡与鲜榨果汁都免费。买一杯会摆到不远处的沙滩休憩区小桌上，配上躺椅慢慢享用。', x: 56.8, z: 16, icon: 'shop', kind: 'shop', r: 7 });
+  }
+
+  // ---------------- D3. Beach rest set: two loungers facing the sea + a small table between them ----------------
+  // Drinks bought at the kiosk are placed on this table in main.js (ctx.drinkTable = tray surface anchor).
+  {
+    const tx = 66.4, tz = 5.0, gy = natH(tx, tz);
+    const lounger = (lx, lz) => {
+      const y = natH(lx, lz);
+      B.pushFrame(lx, y, lz, Math.PI / 2);   // local +z (foot end) points to +x = out to sea, backrest on the land side
+      B.box('planks', 0.7, 0.07, 1.4, 0, 0.3, 0.15);
+      B.box('planks', 0.7, 0.07, 0.8, 0, 0.52, -0.66, 0, 0.62);
+      B.box('steelWhite', 0.74, 0.28, 0.06, 0, 0.15, 0.78);
+      B.box('steelWhite', 0.74, 0.28, 0.06, 0, 0.15, -0.2);
+      B.plane('fabricTeal', 0.64, 0.94, 0, 0.35, 0.2, -Math.PI / 2, 0, 0);
+      B.cylB('fabricCoral', 0.085, 0.085, 0.46, 0.12, 0.36, 0.55, { seg: 8, rz: Math.PI / 2 });   // rolled towel
+      B.popFrame();
+      col.addBox(lx, lz, 0.42, 1.14, Math.PI / 2, 'lounger');
+    };
+    lounger(66.2, 3.3); lounger(66.2, 6.7);
+    // round wooden table on a pedestal
+    B.cylB('bark', 0.3, 0.34, 0.06, tx, gy, tz, { seg: 10 });
+    B.cylB('steelDark', 0.055, 0.075, 0.62, tx, gy + 0.06, tz, { seg: 8 });
+    B.cyl('planks', 0.45, 0.45, 0.06, tx, gy + 0.67, tz, { seg: 16 });
+    // serving tray + tiny vase with a flower
+    B.box('planks', 0.56, 0.025, 0.38, tx, gy + 0.72, tz);
+    B.cylB('stuccoTeal', 0.035, 0.05, 0.11, tx, gy + 0.73, tz + 0.28, { seg: 8 });
+    B.sphere('stuccoCoral', 0.045, tx, gy + 0.87, tz + 0.28, { seg: 6 });
+    col.addCircle(tx, tz, 0.4, 'table');
+    ctx.drinkTable = { x: tx, z: tz, topY: +(gy + 0.72 + 0.0125 + 0.001).toFixed(4) };   // tray top surface
+    addFac({ id: 'rest', name: '沙滩休憩区', en: 'Beach Lounge', desc: '两张面朝大海的躺椅和中间一张小桌：在旁边的海风饮料站买杯咖啡或鲜榨果汁，饮品会摆到这张小桌上。', x: tx, z: tz, icon: 'lounge', kind: 'landmark', r: 6 });
+  }
 
   // Street furniture: lamps between stalls, banners, string lights, benches, bins, trees
   const streetLampZ = [92, 80, 68, 56, 44, 32, 20, 8];
@@ -908,9 +997,13 @@ export function drawParkMap(c, size, opts = {}) {
   const dot = (wx, wz, r, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); };
   dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-104, -2, 9, '#2f6f8a');
   dot(92, -92, 6.5, '#c0392b'); dot(2, -45, 8.5, '#2f9ac4'); dot(73, -62, 5, '#7a2f4f'); dot(19, -98, 5, '#e88fb0');
-  dot(2, -105, 5.5, '#1f8a86');
-  // stalls
-  for (const z of [86, 74, 62, 50, 38, 26, 14, 2]) { x.fillStyle = '#b8482f'; x.fillRect(X(-14) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); x.fillStyle = '#1f8a86'; x.fillRect(X(11) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); }
+  dot(2, -105, 5.5, '#1f8a86'); dot(66.4, 5, 3.4, '#1f8a86');
+  // stalls + drink kiosk (registered by buildPark() in stallMarks; rotated to match their facing)
+  for (const m of stallMarks) {
+    x.save(); x.translate(X(m.x), Z(m.z)); x.rotate(-m.ry);
+    x.fillStyle = '#b8482f'; x.fillRect(-3.0 * sc, -2.1 * sc, 6.0 * sc, 4.2 * sc);
+    x.restore();
+  }
   // border
   x.strokeStyle = opts.border || '#1f3556'; x.lineWidth = Math.max(2, size * 0.012); x.strokeRect(1, 1, size - 2, size - 2);
   return { X, Z, sc };

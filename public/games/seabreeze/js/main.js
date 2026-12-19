@@ -84,7 +84,7 @@ const game = {
   activeRide: null,
   night: 0, nightTarget: 0, noon: 0, noonTarget: 0, timeIdx: 0,   // 0 dusk · 1 night · 2 noon
   npcPush: 0, rideLookYaw: 0,
-  coins: 0, tickets: 0, boost: 0,   // 全园免费：coins/tickets 仅保留字段以兼容旧自检 API，恒为 0
+  coins: 0, tickets: 0, boost: 0, juice: 0,   // 全园免费：coins/tickets 仅保留字段以兼容旧自检 API，恒为 0；boost/juice 也已无增益，只为 __park.state 兼容保留恒 0
   toastKey: '', toastUntil: 0,
   prompt: '', promptKey: '', nearest: null,
   zone: '', fpsAvg: 60, frameMs: 16,
@@ -363,6 +363,45 @@ function exitRide() {
   game.activeRide = null; game.mode = 'walk'; rideLook.yaw = 0; rideLook.pitch = 0; audio.rideStop();
   toast('exit', 2800, { name: r.name });
 }
+// ---- beach rest table: drinks bought at the kiosk are placed on the table (up to 4, oldest replaced) ----
+const DRINK_SLOTS = [[-0.15, -0.085], [0.15, -0.085], [-0.15, 0.085], [0.15, 0.085]];
+const tableDrinks = [];    // [{ type, slot, group }]
+const tableSteam = [];     // [{ mesh, baseY, phase, owner }]
+function addDrinkToTable(type) {
+  const t = ctx.drinkTable; if (!t) return;
+  if (tableDrinks.length >= DRINK_SLOTS.length) {   // table is full → remove the oldest cup
+    const old = tableDrinks.shift();
+    scene.remove(old.group);
+    old.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    for (let i = tableSteam.length - 1; i >= 0; i--) if (tableSteam[i].owner === old.group) tableSteam.splice(i, 1);
+  }
+  const used = new Set(tableDrinks.map((d) => d.slot));
+  let slot = 0; while (used.has(slot) && slot < DRINK_SLOTS.length) slot++;
+  const g = new THREE.Group(), [ox, oz] = DRINK_SLOTS[slot];
+  g.position.set(t.x + ox, t.topY, t.z + oz);
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.02, ...o });
+  const add = (geo, m, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh; };
+  if (type === 'coffee') {
+    add(new THREE.CylinderGeometry(0.085, 0.095, 0.012, 18), mat(0xfff8ec), 0, 0.006, 0);           // saucer
+    add(new THREE.CylinderGeometry(0.058, 0.045, 0.07, 16), mat(0xfff8ec), 0, 0.047, 0);           // cup
+    add(new THREE.CylinderGeometry(0.047, 0.047, 0.006, 16), mat(0x5a3418, { roughness: 0.35 }), 0, 0.079, 0); // coffee
+    const handle = add(new THREE.TorusGeometry(0.028, 0.007, 6, 12), mat(0xfff8ec), 0.062, 0.05, 0); handle.rotation.y = Math.PI / 2;
+    for (let i = 0; i < 3; i++) {                                                                  // steam wisps
+      const sm = new THREE.Mesh(new THREE.SphereGeometry(0.022 + i * 0.005, 7, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 - i * 0.05, depthWrite: false }));
+      sm.position.set(0.012 * Math.sin(i * 2.1), 0.11 + i * 0.055, 0.008 * Math.cos(i * 1.7));
+      g.add(sm); tableSteam.push({ mesh: sm, baseY: sm.position.y, phase: i * 1.7, owner: g });
+    }
+  } else {
+    add(new THREE.CylinderGeometry(0.062, 0.052, 0.012, 16), mat(0xf4ead8), 0, 0.006, 0);          // coaster
+    add(new THREE.CylinderGeometry(0.052, 0.042, 0.14, 16, 1, true), mat(0xdff1f2, { transparent: true, opacity: 0.42, roughness: 0.1, side: THREE.DoubleSide }), 0, 0.082, 0); // glass
+    add(new THREE.CylinderGeometry(0.045, 0.038, 0.095, 16), mat(0xf39a2b, { roughness: 0.35 }), 0, 0.062, 0);  // juice
+    const straw = add(new THREE.CylinderGeometry(0.007, 0.007, 0.2, 7), mat(0xe2604c), 0.022, 0.15, 0.012); straw.rotation.z = -0.28; straw.rotation.x = 0.12;
+    const fruit = add(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 12), mat(0xffd24a, { roughness: 0.45 }), -0.05, 0.154, 0); fruit.rotation.z = Math.PI / 2; fruit.rotation.y = 0.3;
+  }
+  scene.add(g);
+  tableDrinks.push({ type, slot, group: g });
+}
+
 function tryInteract() {
   const now = performance.now();
   if (now < game.eCooldown) return;
@@ -382,8 +421,18 @@ function tryInteract() {
       toast('balloon-got');
       break;
     case 'snack':
-      game.boost = 14; audio.snack();
+      audio.snack();
       toast('snack');
+      break;
+    case 'coffee':
+      audio.coffee();
+      addDrinkToTable('coffee');
+      toast('coffee');
+      break;
+    case 'juice':
+      audio.juice();
+      addDrinkToTable('juice');
+      toast('juice');
       break;
     default: {
       const ride = rides[it.id];
@@ -458,7 +507,7 @@ function zoneName(x, z) {
 const hudZonePool = [...document.querySelectorAll('#zone .zone-i')];
 const zoneIdxByText = new Map(hudZonePool.map((el, i) => [el.textContent.trim(), i]));
 let zoneShown = 0;
-const hudFpsNum = $('fps-num'), hudBoost = $('boost'), hudBoostNum = $('boost-num');
+const hudFpsNum = $('fps-num');
 const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('infocard'), hudLock = $('lockhint');
 // #prompt-text is a static template pool; ride templates carry facility-name value nodes that are only written on change
 const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el) => [el.dataset.pr, el]));
@@ -1112,7 +1161,8 @@ function frame() {
   scene.environmentIntensity = (0.55 - 0.35 * night) + 0.3 * noon;
 
   // --- gameplay ---
-  if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
+  // no food/drink buffs any more: player.boost / player.jumpSpeed keep their passive defaults (0 / 5.6)
+  for (const st of tableSteam) { st.mesh.position.y = st.baseY + Math.sin(elapsed * 1.6 + st.phase) * 0.012; st.mesh.material.opacity = Math.max(0.06, 0.2 + 0.07 * Math.sin(elapsed * 1.1 + st.phase)); }
   if (game.mode === 'riding' && game.activeRide) {
     game.activeRide.update(dt, elapsed);
     if (game.activeRide.done) exitRide();
@@ -1227,9 +1277,6 @@ function frame() {
       const zi = zoneIdxByText.get(z);
       if (zi !== undefined && zi !== zoneShown) { hudZonePool[zoneShown].classList.remove('on'); hudZonePool[zi].classList.add('on'); zoneShown = zi; }
     }
-    const boostOn = game.boost > 0;
-    hudBoost.classList.toggle('on', boostOn);
-    if (boostOn) { const bv = String(Math.ceil(game.boost)); if (hudBoostNum.textContent !== bv) hudBoostNum.textContent = bv; }
     const fpsTxt = String(Math.round(game.fpsAvg));
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
     hudPrompt.classList.toggle('show', !!game.promptKey);
@@ -1277,7 +1324,7 @@ window.__park = {
       infoPinned: !!(game.infoFac && infoNote.pinned),
       facilityTip: infoNote.tipVisible && infoNote.tipFac ? infoNote.tipFac.name : null,
       mode: game.mode, activeRide: game.activeRide ? game.activeRide.id : null, coins: game.coins, tickets: game.tickets,
-      balloons: player.hasBalloons, boost: +game.boost.toFixed(1), night: +game.night.toFixed(3), nightTarget: game.nightTarget,
+      balloons: player.hasBalloons, boost: 0, juice: 0, night: +game.night.toFixed(3), nightTarget: game.nightTarget,
       noon: +game.noon.toFixed(3), noonTarget: game.noonTarget, timeIdx: game.timeIdx, timeLabel: TIME_NAMES[game.timeIdx],
       lightsOn: nightLights.filter(o => o.l.visible).length, npcPush: game.npcPush, rideLookYaw: +rideLook.yaw.toFixed(3), rideLookPitch: +rideLook.pitch.toFixed(3),
       zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +player.heading.toFixed(2),
@@ -1302,6 +1349,8 @@ window.__park = {
     dropTowerTop: 40.2, pendulumFrame: 31, lighthouseTop: 30.6, gateWidth: 19.0, gateHeight: 14.6, gateTopWithFinial: 16.5,
     npcCount: crowd.count, interactables: ctx.interactables.length, facilities: ctx.facilities.length,
   },
+  get drinksOnTable() { return tableDrinks.map((d) => ({ type: d.type, slot: d.slot, x: +d.group.position.x.toFixed(3), y: +d.group.position.y.toFixed(3), z: +d.group.position.z.toFixed(3) })); },
+  get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
   teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },

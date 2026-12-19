@@ -184,6 +184,8 @@ const NAV_OVERRIDES = {
   lighthouse: { x: 92, z: -86.8, arrive: 5.0 },
   pendulum: { x: -78, z: 58.2, arrive: 5.0 },
   bumper: { x: -104, z: -2, arrive: 5.0 },
+  drinks: { x: 56.8, z: 16, arrive: 4.5 },
+  rest: { x: 63.8, z: 5.0, arrive: 4.0 },
 };
 
 // Resolve a facility to its navigation endpoint + arrival radius.
