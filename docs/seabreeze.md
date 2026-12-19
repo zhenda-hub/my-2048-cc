@@ -12,6 +12,7 @@
 | `js/character.js` | 程序化人物、移动/跳跃/坐姿、长椅坐姿与躺椅躺姿（`setResting / endResting`，`restBlend / lieBlend`）；`inp.mf/ms` 支持摇杆模拟量 |
 | `js/dog.js` | 程序化宠物犬：造型、跟随 / 待命 / 坐下 / 瞬移、腿 / 尾巴 / 耳朵动画；`__park.dog` 调试字段 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
+| `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night)` 驱动，`__park.fountain` 暴露） |
 
 ## 操作
 
@@ -409,6 +410,87 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 姿态实测：坐 `restBlend 0.999, legLx -1.358, kneeLx 1.298, bodyY -0.36, rootPitch 0`；躺 `lieBlend 0.993, rootPitch -1.56, torsoRx 0.417, legLx -0.159, armLz 0.338`；起身输入：W 当帧 `resting → null` 且位移 < 0.12m，Space 起身不跳，摇杆起身当帧位移 < 0.15m；自动结束：`setCruise(true)` / `teleport()` / `R` 都清 `resting`；不串台：气球小铺 → 只发气球，摩天轮 → `mode 'riding'` 且 `restBlend/lieBlend = 0`。
   - 侧视截图（`.agents/taskj/shots/lie-umbrella.png`、`lie-umbrella-close.png` 装饰躺椅、`lie-sunlounger.png` 新躺椅）：人物仰躺，脚在床尾、骨盆与大腿贴在平床上、上身在靠背处抬起、头枕在靠背顶部，不悬空不穿椅面。
   - 帮助弹窗桌面 `.help-keys` 与触屏 `.help-touch` 都含「长椅 / 躺椅 … 按 E 坐下 / 躺下休息，再按 E 或移动键起身」条目。
+
+## 观景台廊架木板 + 海风喷泉水景（`js/park.js` + 新增 `js/fountain.js` + `js/main.js`）
+
+### 1. 「观望台右侧竖起来很多木板子」
+
+- **根因**：北侧步道（x≈-1.5，z -63…-96）的廊架顶棚本来要铺 12 块木板，写成了
+  `B.beam('planks', [-1.5, 3.34, z], [-1.5, 3.34, z - 0.5], 0.08, 3.6)` —— `GeoBuilder.beam(a, b, w, h)` 的 `w/h`
+  是盒子横截面（局部 x / z），`len` 才是 a→b 的长度。这里 a→b 只有 0.5m（沿 z），于是 `h=3.6` 落在局部 z 轴上，
+  而 `setFromUnitVectors(up, (0,0,-1))` 把局部 z 旋到了世界 **Y** 轴：每块板变成 3.6m 高、0.08m 厚、0.5m 宽的
+  **竖板**，从 y 1.54 一直戳到 5.14，12 块排成一列立在步道左侧（从观景台回望/从花园看就是「观望台右侧竖起来很多木板子」）。
+  顶棚因此一块板都没有。
+- **修法**：改成水平铺设的顶棚木板，搁在廊架横梁（`y 3.25` 梁顶 3.30）上：
+  `for (let z = -63.8; z >= -96.2; z -= 0.9) B.box('planks', 6.8, 0.08, 0.5, 1.9, 3.35, z - 0.25)` ——
+  x 方向跨 -1.5…5.3（与横梁/立柱同宽），0.5m 宽、0.9m 间距的条板，底面 3.31、顶面 3.39，37 块合并进 `static:planks`，
+  零额外 draw call。
+- **验收**（Playwright 扫 `static:planks` 在 x -4…7 / z -101…-62 的三角形）：
+  - 修复前：`tallTris=96`（y 1.54…5.14，x -1.54…-1.46，z -96.5…-63），水平顶板三角形 `slatTris=0`；
+  - 修复后：`tallTris=0`，`slatTris=432`，x -1.5…5.3，z -95.8…-63.8，y 3.31…3.39（最大厚度 0.08），
+    不悬空不穿插（枕在横梁顶 3.30 上，底面 3.31）。
+  - 截图（`.agents/shots/`）：`taskm_before_lookout_{east,path,back,aerial}.png` → `taskm_after_lookout_{east,path,back,aerial}.png`。
+
+### 2. 「海风喷泉，为什么没有喷泉？」→ 返工「喷泉看着太 low，要做得更好看」
+
+- **根因（两个）**：
+  1. **没有水景对象**：park.js 只搭了水池/底座的静态几何，没有任何水柱、水花或粒子；
+  2. **外池水面被池沿盖住**：外池 `B.cyl('curb', 8.3, 8.3, 0.12, fx0, 0.72, fz0)` 是**实心带顶盖**的圆柱
+     （顶面 y 0.78、半径 8.3），把 y 0.67、半径 7.8 的 `pool` 水面整个压在下面，所以外池看起来就是一整块灰白水泥，
+     就算加涟漪也会被挡（中池 `pool` 顶 2.23 高于陶盆顶 2.2，才看得见）。
+
+#### 2a. 本体与水池（`park.js` 静态几何，合并进现有材质，除 `chrome` 外不新增材质）
+
+- **池沿**：改为「开口侧壁圆柱（`open: true`，y 0.72…0.86）+ 圆环石沿 `B.torus('curb', 8.15, 0.16, …)`（顶 1.02）+
+  水面圆盘 `B.cyl('pool', 8.0, 8.0, 0.04, fx0, 0.71, fz0)`（顶面 y 0.73，半径 8.0，嵌在圆环内沿 7.99 内）」，
+  外池露出青蓝色水面；碰撞圆（r 8.55）、`walkH`、喷泉设施坐标/导航锚点全部没动。
+- **雕塑/装饰**（全部 `B.geo/torus/sphere` 并进 `static:*` 网格，零额外 draw call）：
+  - 基座石环 `stuccoCream` torus（r 2.86, y 0.82）；中盆金色收边 `brass` torus（r 3.46, y 2.24）；顶盆金色收边（r 1.28, y 4.12）；
+  - 外池沿 16 片贝壳扇饰（`stuccoCream`/`terracotta` 相间，椭球 0.38×0.28×0.20，位于 8 个陶罐喷口之间的等分角上）；
+  - 中盆下方 12 片贝壳花瓣（`stuccoCream`/`terracotta` 相间，0.44×0.16×0.30，向外下垂的裙边轮廓）；
+  - 顶部「海风」铜雕：3 条倾斜的开口铜环（`brass` torus，R 0.66/0.86/1.06、管径 0.048、弧长 1.25π，绕中心轴错开 2.1 rad 螺旋上升 y 4.58/5.08/5.58）
+    + 4 颗 `chrome` 珠饰，环绕中央水柱。
+
+#### 2b. 水景（新增 `js/fountain.js`，纯程序化、无外部贴图/模型）
+
+- **水柱 / 水幕（自定义 `ShaderMaterial`，世界 Y 渐变浓淡 + 绕轴流动条纹，夜间自动提亮）**：
+  - `fountain-jet-main`：中央主水柱双层锥筒 —— 外层 0.42→0.12、3.35m（y 5.58…8.93），内层亮白芯 0.17→0.04、2.81m；
+    `scale.y = 1 + 0.04·sin(7.3t) + 0.022·sin(11.1t+1.2)`（绕底脉动）；
+  - `fountain-spill-top`：顶盆溢水幕，开口圆锥 上 r 1.28 → 下 r 1.78、高 1.82（y 2.28…4.10，落入中池 r 3.2 内）；
+  - `fountain-spill-mid`：中盆溢水幕，开口圆锥 上 r 3.44 → 下 r 3.92、高 1.50（y 0.74…2.24，落入外池 r 8.0 内）；
+  - `fountain-arcs-streams`：**28 股抛物线水弧**（8 股顶盆沿→中池、12 股中盆沿→外池、8 股陶罐喷口→外池），
+    沿闭式抛物线采样 13 点 → `TubeGeometry`（16 段 × 6 边，管径 0.032…0.05）全部 `mergeGeometries` 成 **1 个 mesh**；
+  - 上述 5 个水体对象共用 5 个水材质（`transparent`, `depthWrite:false`, `FrontSide`，含 `<tonemapping_fragment>` / `<colorspace_fragment>`）。
+- **水滴粒子**：2 个 `THREE.Points`（canvas 径向渐变贴图、`DynamicDrawUsage`，每帧只改写 320×3 个 float，不新建对象）——
+  72 颗中央主水柱回落水花（中池 r≤3.2）+ 248 颗沿 28 股水弧分布的细水珠（闭式抛物线 `y=y0+vy·t−½gt²`，g=9.8，按相位循环）。
+- **水雾**：1 个 `Points`（30 颗大尺寸低不透明度软雾滴，size 1.9 / opacity 0.07→0.12），在外池上方缓慢漂移上升。
+- **涟漪**：2 个圆盘 `ShaderMaterial`（`fountain-ripple-outer` r 7.96 @y 0.752、`fountain-ripple-mid` r 3.16 @y 2.252）：
+  3 圈同心环按 1/3 周期错开向外扩散并 `(1-ph)²` 淡出 + 全池移动细波纹微光；替代了原先 5 个实心 `RingGeometry`（少 3 个 draw call）。
+- **夜间灯光/辉光**：`fountain-glow`（1 个 additive `Points`，25 个辉光 sprite：柱顶 + 顶盆 8 + 中盆 12 + 外池陶罐 8，opacity = night×0.55）+
+  **2 盏夜间点光**（`fountain-light-under` 青色 0x7fd4ff @ (2,1.25,-45)，intensity = 34×night / dist 26；
+  `fountain-light-crown` 暖色 0xffd0a0 @ (2,5.1,-45)，intensity = 16×night / dist 18；白天强度 0 且 `visible=false`）。
+- **性能**：`fountain-water` 组 13 个子对象（11 个可渲染 = 5 个水体 mesh + 2 个水滴 Points + 2 个涟漪圆盘 + 水雾 + 辉光，外加 2 盏点光），**+11 draw calls**；
+  粒子合计 350（72+248+30），每帧只改 350×3 float 位置 + 若干 uniform，几何/材质/贴图只建一次；新增 forward light 2 盏。
+- `main.js`：`import { createFountain }`，`B.finalize(scene)` 之后 `const fountain = createFountain(scene)`，
+  `frame()` 里 `env.update(...)` 后调用 `fountain.update(dt, elapsed, night)`；`window.__park.fountain` 暴露（含 `sample()`）。
+
+#### 验收（Playwright 无头 Chrome，1280×800，pageerror 0）
+
+- 对象：`fountain-water` 组 13 个子对象（`fountain-jet-main/core`、`spill-top`、`spill-mid`、`arcs-streams`、`plume`、`arcs`、
+  `ripple-outer`、`ripple-mid`、`mist`、`glow`、`light-under`、`light-crown`），`particleCount=350`、`arcCount=28`；
+- 动画：650ms 前后采样，`plumeMoved=72/72`、`arcsMoved=248/248`、`mistMoved=27/30`（位移 > 0.02m），
+  `jetScaleY` 0.9969→0.9909（脉动），涟漪 `uTime` 0.387→…（着色器在跑）、`jetOpacity` 0.78→0.808（night 0.24 时）；
+- 夜间（night→1）：`glowOpacity=0.55`、灯强度 `[34, 16]`、两盏灯 `visible=true`，白天（night 0）两者为 0 / false；
+- 几何/不穿模：中央水柱 x=2、z=-45、底 y=5.58、顶 ≤9.16；主水柱粒子 y 2.46…9.09、r≤2.21（中池半径 3.2）；
+  弧线粒子 y 0.82…4.13、r≤7.72（外池水面半径 8.0、池壁 8.55）；水雾 y 1.17…2.68、r≤7.18（全在外池上方/之内）；
+- draw calls：喷泉视角下同步渲染 `f.group.visible=false/true` 得 56 → 67（两次复测一致，**+11**）；`__park.stats` 无头软件渲染下 fps 20–27（改前 20–24），未回退；
+- 碰撞/行走/导航：`col.resolve` 在 (2,-52)/(2,-53) 推到 r=8.87（=8.55+0.32，与改前一致），(2,-54.5) 推出 0（步道畅通）；
+  设施 31 项、导航目标 30 个、互动点 9 个，`fountain` 设施与导航锚点（ex 2, ez -34.5）不变；
+- 截图（`.agents/shots/`）：修复前 `taskm_before_fountain_{near,far,top,night}.png`（只有池座、无水面无水柱）→
+  返工后 `taskm_after_fountain_{near,side,far,top,night,night_far,night_top}.png`
+  （外池青蓝水面 + 动态涟漪、中央双层水柱、两级溢水幕、28 股抛物线水弧、水滴/水雾、金色收边与贝壳扇饰、铜环「海风」顶饰；
+  夜晚有青色水下光 + 暖色顶光 + 辉光 sprite，水柱/水幕明显提亮）；
+- 回归：`npm run check:games`（18 文件 / 19 段脚本）、`npm run build`、`npm run test:run`（78 passed）全绿。
 
 ## 已知取舍
 

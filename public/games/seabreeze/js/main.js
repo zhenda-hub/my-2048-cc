@@ -9,6 +9,7 @@ import { buildRides } from './rides.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
 import { createDog } from './dog.js';
+import { createFountain } from './fountain.js';
 import { createAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -89,6 +90,7 @@ buildPark(ctx);
 const rides = buildRides(ctx);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
+const fountain = createFountain(scene);
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
@@ -1323,6 +1325,7 @@ function frame() {
   // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind)
   dog.update(dt, elapsed, game.mode);
   env.update(dt, player.pos, night, noon);
+  fountain.update(dt, elapsed, night);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
   audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
@@ -1464,7 +1467,7 @@ frame();
 // ---------------------------------------------------------------- debug / self-test API
 window.__park = {
   ready: true,
-  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env,
+  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env, fountain,
   facilities: ctx.facilities, interactables: ctx.interactables,
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {

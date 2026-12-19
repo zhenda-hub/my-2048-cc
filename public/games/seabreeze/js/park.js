@@ -548,8 +548,11 @@ export function buildPark(ctx) {
     B.boxB('paving', 55, 0.05, 4.2, 2.5, 0, -18);               // east-west promenade at z=-18
     // fountain structure
     B.cylB('concrete', 8.15, 8.45, 0.72, fx0, 0, fz0, { seg: 36 });
-    B.cyl('curb', 8.3, 8.3, 0.12, fx0, 0.72, fz0, { seg: 36 });
-    B.cyl('pool', 7.8, 7.8, 0.06, fx0, 0.67, fz0, { seg: 36 });
+    // stone rim = open side ring + round torus lip (a solid capped curb disc at y 0.78 would cover the
+    // basin top and hide the water surface below it); outer water plane sits at y 0.73 (radius 8.0)
+    B.cyl('curb', 8.3, 8.3, 0.14, fx0, 0.72, fz0, { seg: 36, open: true });
+    B.torus('curb', 8.15, 0.16, fx0, 0.86, fz0, { rx: Math.PI / 2, ts: 36, rs: 8 });
+    B.cyl('pool', 8.0, 8.0, 0.04, fx0, 0.71, fz0, { seg: 36 });
     B.cylB('concrete', 2.3, 2.7, 1.5, fx0, 0.5, fz0, { seg: 20 });
     B.cyl('terracotta', 3.5, 2.6, 0.5, fx0, 1.95, fz0, { seg: 24 });
     B.cyl('pool', 3.2, 3.2, 0.06, fx0, 2.2, fz0, { seg: 24 });
@@ -559,6 +562,28 @@ export function buildPark(ctx) {
     B.sphere('brass', 0.3, fx0, 5.45, fz0, { seg: 10 });
     // 8 decorative fish/urn spouts around the basin
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.39; B.sphere('terracotta', 0.34, fx0 + Math.cos(a) * 8.25, 0.86, fz0 + Math.sin(a) * 8.25, { seg: 8, sx: 0.8, sy: 1.2 }); }
+    // ---- fountain sculpture: stone base ring, gilt bowl trims, shell scallops and a brass "breeze" swirl ----
+    B.torus('stuccoCream', 2.86, 0.14, fx0, 0.82, fz0, { rx: Math.PI / 2, ts: 28, rs: 6 });
+    B.torus('brass', 3.46, 0.085, fx0, 2.24, fz0, { rx: Math.PI / 2, ts: 36, rs: 6 });
+    B.torus('brass', 1.28, 0.06, fx0, 4.12, fz0, { rx: Math.PI / 2, ts: 24, rs: 5 });
+    // 16 scallop shells set on the outer rim, halfway between the 8 urn spouts
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2 + 0.39 + Math.PI / 16;
+      B.geo(i % 2 ? 'stuccoCream' : 'terracotta', new THREE.SphereGeometry(1, 8, 6), fx0 + Math.cos(a) * 8.2, 0.93, fz0 + Math.sin(a) * 8.2, 0.34, Math.PI / 2 - a, 0, 0.38, 0.28, 0.2);
+    }
+    // 12 shell petals tucked under the middle bowl (flower-skirt silhouette)
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + 0.13;
+      B.geo(i % 2 ? 'stuccoCream' : 'terracotta', new THREE.SphereGeometry(1, 8, 6), fx0 + Math.cos(a) * 3.02, 1.86, fz0 + Math.sin(a) * 3.02, 0.5, Math.PI / 2 - a, 0, 0.44, 0.16, 0.3);
+    }
+    // brass "sea-breeze" swirl: three tilted open arcs spiralling around the central jet
+    for (let i = 0; i < 3; i++) {
+      B.geo('brass', new THREE.TorusGeometry(0.66 + i * 0.2, 0.048, 6, 24, Math.PI * 1.25), fx0, 4.58 + i * 0.5, fz0, 0.62 + i * 0.08, i * 2.1, 0.42);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.9 + 0.6;
+      B.sphere('chrome', 0.12, fx0 + Math.cos(a) * (0.78 + (i % 2) * 0.28), 4.95 + (i % 2) * 0.5, fz0 + Math.sin(a) * (0.78 + (i % 2) * 0.28), { seg: 8 });
+    }
     col.addCircle(fx0, fz0, 8.55, 'fountain');
     addFac({ id: 'fountain', name: '海风喷泉', en: 'Breeze Fountain', desc: '中央花园的三层喷泉，夜晚水柱被灯光染色。', x: fx0, z: fz0, icon: 'fountain', kind: 'landmark', r: 15 });
     // hedge arcs + flower beds ring at r≈17.3 (leave four openings for paths)
@@ -616,7 +641,8 @@ export function buildPark(ctx) {
       B.beam('steelWhite', [-1.3, 2.95, z], [5.3, 2.95, z], 0.12, 0.16);
       B.beam('steelWhite', [-1.3, 3.25, z], [5.3, 3.25, z], 0.1, 0.12);
     }
-    for (let i = 0; i < 12; i++) { const z = -63 - i * 3; B.beam('planks', [-1.5, 3.34, z], [-1.5, 3.34, z - 0.5], 0.08, 3.6); }
+    // pergola roof slats: horizontal planks lying across the cross beams (x -1.5 → 5.3, bottom rests on the y=3.30 beam top)
+    for (let z = -63.8; z >= -96.2; z -= 0.9) B.box('planks', 6.8, 0.08, 0.5, 1.9, 3.35, z - 0.25);
     // North lookout at (2,-105)
     circ('plaza', 6.5, 2, -105, 0.03);
     fenceArc(B, col, 2, -105, 6.2, Math.PI * 0.98, Math.PI * 2.02, { h: 1.0, mat: 'steelWhite' });
