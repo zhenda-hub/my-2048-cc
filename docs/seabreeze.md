@@ -10,6 +10,7 @@
 | `css/style.css` | 单刻度响应式 HUD（全部尺寸走 `--s`） |
 | `js/main.js` | 渲染器、输入（键盘 + 鼠标 + 触屏）、交互状态机、第三人称相机、HUD、`window.__park` 调试 API |
 | `js/character.js` | 程序化人物、移动/跳跃/坐姿；`inp.mf/ms` 支持摇杆模拟量 |
+| `js/dog.js` | 程序化宠物犬：造型、跟随 / 待命 / 坐下 / 瞬移、腿 / 尾巴 / 耳朵动画；`__park.dog` 调试字段 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
 
 ## 操作
@@ -281,6 +282,24 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 宽度：引桥顶面 z 17..23.0（宽 6），桥面顶面 z 16.8..23.2（宽 6.4），与 `walkH` 的 z 17..23 区域一致；x=120 处 z 17/20/23 均 1.33，z 16.6/23.4 落水（-1.2）。
 - 走行：真实按 `W` 从沙滩 (99,20) 走上引桥，y 0.04→0.83 单调上升、全程 `onGround=true`、无回落；桥面 107..158 用 `W` / 逐点 teleport y 恒 1.33，不触发穿水/掉落。
 - 摆渡船互动点不变：(144,20) `nearest='ferry'`、提示「登上「海风号」出海（免费）」、`pos.y=1.33`；导航 `pier` 目标仍 5 段航点（72.8m）。`rides.js` 未改（`inter.y` 仍是 1.2，判定容差 1.6，不影响交互）。
+
+## 宠物犬（`js/dog.js`，`__park.dog`）
+
+- **造型**：纯 Three.js 几何体程序化搭建（无外部模型/贴图），约 0.72m 高（原始 Y 0.00–0.72，含耳朵/尾巴）：奶油黄躯干 + 棕色鞍斑/耳朵 + 深色鼻眼 + 青绿项圈与金色吊牌、四条带爪子的腿、上翘的尾巴；23 个 Mesh，全部 `castShadow = true`，材质 `MeshStandardMaterial`（roughness 0.82），与 `character.js` / 摊位风格一致。
+- **跟随**：目标点是玩家身后侧方 `DOG_TUNING.back = 1.9` / `side = 0.8`（≈2.06m）处的专属槽位；死区滞回 `startR = 0.85` → 开始追、`stopR = 0.45` → 停止，静止时不会原地抖动。速度上限：玩家走（`player.speed ≤ 4.2` 且距目标 ≤ 5m）时 `walkMax = 4.4`、其余 `runMax = 8.4`（略快于玩家 3.0 / 6.6 m/s），速度 `min(最大, 距目标 × 2.8)` 并做指数加减速；朝向只在速度 > 0.35 时按 `dt × 9` 平滑转向。垂直方向跟随 `max(walkH, col.groundAt)` 平滑贴地（上下台阶不会悬空/陷地）。
+- **碰撞**：`col.resolve(pos, 0.26, y, 0.62)` + 世界边界钳位 + `isDeepWater` 沿岸滑动（与玩家控制器同一套）；狗**不参与玩家碰撞**（不推玩家，玩家也不被它挡）。
+- **瞬移**：距玩家 > `snapDist = 15m`、卡住（想走但实际位移 < 期望 25% 持续 2.2s）、玩家远距传送、或乘坐设施 / 巡航结束且距玩家 > 2.5m 时，`snap()` 在玩家身后侧方槽位 → 周围 1.2/1.8/2.4m 环上 8 个方位里找第一个「在边界内、非深水、`col.resolve` 推出 < 0.06m」的点（都不行则回落到玩家位置并推出碰撞体），并累加 `snapCount`。
+- **待命与动画**：`game.mode !== 'walk'`（乘坐任何设施 / 巡航）时状态 `wait`，速度清零原地不动、尾巴继续摇；步行时状态为 `follow`（小跑）/ `run`（奔跑）/ `idle`（停 ≥ 0.25 → 尾巴大幅摇 + 左右张望，静止 > 3s 或 `wait` 时坐下 `sit` 1）；步态相位按速度推进（`5.2 + speed×2.4`），对角腿成对小跑/奔跑摆动幅度随速度增大；尾巴始终在摇（`tail.rotation.y = sin(t×(10.5−2.5·run+1.5·sit)) × (0.5−0.18·run+0.08·sit)`），耳朵周期性轻甩（`sin(t×1.7+0.6)` 脉冲）且奔跑时向后贴。
+- **集成**：`main.js` 在 `createPlayer` 之后 `createDog(scene, col, player)`，`frame()` 里在 `player.update(...)` 之后、`env.update` 之前调用 `dog.update(dt, elapsed, game.mode)`；入口广场出生点 `(0, 123.2)` 旁 `(-0.8, 125.1)` 初始待命；不新增 HUD，`index.html` 的操作说明顶部加了一句「园区里还有一条一直跟着你跑的小宠物犬…」。
+- **调试**：`__park.dog` 暴露 `root / pos / speed / heading / state / moving / snapCount / sit / moveBlend / runBlend / phase` 以及只读 getter `x / z / posY / dist / targetDist / tailY / legPhase / inDeepWater / blocked`（`blocked` = 用狗半径做一次 `col.resolve` 的推出距离，应为 0）和 `snap()`。`__park.dog.root` 即场景里的 `dog` Group。
+- **实测**（Playwright，1440×900 桌面 + 844×390 触屏，`--enable-gpu` 无头 Chrome 144fps，pageerror 0）：
+  - 初始距玩家 2.062m；静止 1s 尾巴摆幅 0.97 / 0.94；坐姿 `sit → 1`；
+  - 按住 W 2s：玩家位移 5.83m / 狗 4.8m，最大距离 3.18m；Shift+W 2s：玩家 11.04m / 狗 9.78m，最大距离 4.30m，狗峰值 6.62 m/s（玩家 6.6）；
+  - 停 1.5s：速度 → 0、状态 `idle`、尾巴摆幅 0.94；
+  - `teleport(78,-20)` 后 1.5s 内 `snapCount` 0→1、距离回到 2.062m、`blocked = 0`、`inDeepWater = false`；海边 `teleport(101,40)` 同样不落水（狗落点 99.1, 39.2，y 0.045）；
+  - 摩天轮互动点 `(-62,19)` 按 `interact` → `riding`，1.2s 内狗位移 0、状态 `wait`、尾巴摆幅 1.07；再 `interact` 下车 → `walk`，1.5s 后距玩家 1.82m、`blocked = 0`，继续按 W 1s 后仍保持跟随（2.48m）；
+  - 触屏 844×390：CDP 推摇杆 2s 玩家移动 14.44m、狗 12.13m、最大距离 4.31m，松手 1.5s 后速度 0、状态 `idle`。
+  - 回归：`npm run check:games`（17 文件 / 18 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
 
 ## 已知取舍
 
