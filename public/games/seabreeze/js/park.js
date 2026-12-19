@@ -724,8 +724,10 @@ export function buildPark(ctx) {
       B.geo('roofRed', new THREE.CylinderGeometry(0.05, 1.0, 1.0, 4, 1), 0, 5.25, 0, 0, Math.PI / 4, 0, 2.9, 1.0, 2.7);
       B.box('stuccoCoral', 3.2, 0.3, 3.2, 0, 2.3, 0);
       B.sign('救生站', { bg: '#b8482f', fg: '#fff6e0', accent: '#ffd98a', sub: 'LIFEGUARD' }, 2.3, 0.6, 0, 4.05, 1.05, 0);
-      // ramp down to sand
-      B.box('planks', 1.3, 0.08, 4.4, 0, 1.2, 3.4, 0, -0.62);
+      // ramp down to sand: top edge flush with the deck lip (z 1.55, top y 2.45), foot buried 4cm into the sand at z 5.35
+      // (local sand height there is -0.016, i.e. natH at the world foot 0.151 minus the frame base 0.167).
+      // rx > 0 lowers the +z end (rx < 0 raised it into the air and buried the tower end under the sand)
+      B.box('planks', 1.3, 0.08, 4.51, 0, 1.197, 3.45, 0, 0.5684);
       B.popFrame();
       col.addBox(lx, lz, 1.9, 1.9, 0.5, 'lifeguard');
     }
@@ -750,11 +752,17 @@ export function buildPark(ctx) {
       B.pushFrame(sx, y, sz, 0.15);
       B.boxB('planks', 9, 0.9, 6, 0, 0, 0);
       B.boxB('steelDark', 9.3, 0.12, 6.3, 0, 0.9, 0);
-      for (const px of [-4.3, 4.3]) for (const pz of [-2.8, 2.8]) B.boxB('steelDark', 0.16, 4.8, 0.16, px, 0.9, pz);
-      B.box('steelDark', 9.0, 0.16, 0.16, 0, 5.7, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 4.6, -2.8);
-      B.geo('fabricCoral', new THREE.PlaneGeometry(9.4, 5.2).toNonIndexed(), 0, 3.4, -2.9, 0, 0, 0);
-      B.geo('canvasCream', new THREE.PlaneGeometry(9.6, 3.4).toNonIndexed(), 0, 3.5, 2.4, -0.9, 0, 0);
+      // back posts (z -2.8) reach the roof header at y 6.2, front posts (z 2.9) the front header at y 5.54
+      for (const px of [-4.3, 4.3]) for (const pz of [-2.8, 2.8]) B.boxB('steelDark', 0.16, pz < 0 ? 5.2 : 4.6, 0.16, px, 0.9, pz);
+      B.box('steelDark', 9.0, 0.16, 0.16, 0, 6.12, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 5.7, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 4.6, -2.8);
       for (const px of [-4.6, 4.6]) B.boxB('steelDark', 0.1, 4.6, 0.1, px, 0.9, 2.9);
+      B.box('steelDark', 9.4, 0.16, 0.16, 0, 5.46, 2.9);   // front header tying the front posts, carries the canopy's front edge
+      for (const px of [-4.3, 4.3]) B.beam('steelDark', [px, 6.12, -2.8], [px > 0 ? 4.6 : -4.6, 5.46, 2.9], 0.12, 0.12);   // side rafters
+      B.geo('fabricCoral', new THREE.PlaneGeometry(9.4, 5.2).toNonIndexed(), 0, 3.4, -2.9, 0, 0, 0);
+      // canopy roof: one sheet over the whole deck (x ±4.9, z -3.15..3.35), falling 0.75m from back to front.
+      // back edge y 6.24 clears the backdrop (top y 6.0) and the back lights (top y 6.12); front edge y 5.49 rests on the front header (top 5.54).
+      // rx = -(π/2 - 0.1153) lays the plane near-horizontal with its top edge toward -z and its face up (was -0.9 → a 52° flap hanging in front of the stage).
+      B.geo('canvasCream', new THREE.PlaneGeometry(9.8, 6.54).toNonIndexed(), 0, 5.86, 0.1, -1.4555, 0, 0);
       B.sign('海滨舞台', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'BEACH STAGE · 日落乐队 19:30' }, 6.4, 1.2, 0, 5.1, -2.74, 0);
       for (const px of [-3.2, -1.6, 0, 1.6, 3.2]) { B.cyl('steelDark', 0.16, 0.2, 0.2, px, 5.9, -2.4, { seg: 8, rx: 1.2 }); B.sphere('neonPink', 0.13, px, 5.82, -2.25, { seg: 6 }); fx.bulbs.push(...B.pt(px, 5.82, -2.25)); }
       for (const px of [-3.9, 3.9]) { B.boxB('rubber', 0.9, 1.5, 0.8, px, 1.02, 1.9); B.cyl('steelDark', 0.28, 0.28, 0.1, px, 1.6, 2.32, { seg: 10, rx: Math.PI / 2 }); }
