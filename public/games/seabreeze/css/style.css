@@ -70,7 +70,9 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .pill-boost:not(.on) { height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; margin-bottom: calc(var(--s) * -0.6); opacity: 0; visibility: hidden; overflow: hidden; pointer-events: none; }
 .pill-boost .boost-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .btns { display: flex; gap: var(--s2); align-items: center; }
-.btns button { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 0.48) calc(var(--s) * 0.85); font: inherit; font-size: calc(var(--s) * 1.05); font-weight: 700; color: var(--cream); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; box-shadow: var(--shadow); transition: background 150ms ease-out, border-color 150ms ease-out; }
+/* 同一行按钮高度统一：带 <kbd> 的按钮由 kbd 撑到 2.77--s + 2px（kbd 行高 1.65 + 上下 padding 0.16 + 按钮 padding 0.96 + 2px 边框），
+   全屏按钮没有 kbd，旧版只有 2.22--s + 2px 显得小一圈 —— 用 min-height 拉到同一高度，align-items:center 保持垂直居中 */
+.btns button { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.5); min-height: calc(var(--s) * 2.77 + 2px); padding: calc(var(--s) * 0.48) calc(var(--s) * 0.85); font: inherit; font-size: calc(var(--s) * 1.05); font-weight: 700; line-height: 1.2; color: var(--cream); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; box-shadow: var(--shadow); transition: background 150ms ease-out, border-color 150ms ease-out; }
 .btns button:hover { background: var(--navy-2); border-color: var(--mustard); }
 .btns button:focus-visible, #help button:focus-visible, .tbtn:focus-visible, #info-close:focus-visible { outline: 2px solid var(--mustard); outline-offset: 2px; }
 kbd { display: inline-block; min-width: calc(var(--s) * 1.75); text-align: center; padding: calc(var(--s) * 0.08) calc(var(--s) * 0.48); font: 700 calc(var(--s) * 1.1)/1.5 var(--font-cn); color: var(--ink); background: var(--cream); border-radius: calc(var(--s) * 0.4); box-shadow: 0 2px 0 rgba(0,0,0,0.35); }
@@ -389,9 +391,30 @@ body.touch .help-keys { position: absolute; left: 0; top: 0; width: 0; height: 0
 
 #btn-mute.off { color: #ffb4a8; border-color: rgba(255, 140, 120, .55); }
 
+/* ---------- 清屏（截图模式）：隐藏全部 2D 界面，只留 #scene 3D 画面 ----------
+   用 opacity/visibility/pointer-events（不用 display:none，文字仍在渲染树里供浏览器翻译）；
+   恢复入口只有两个：右下角「显示界面」按钮（#hud-restore 在 #hud 之外，不受隐藏影响）或 U 键；
+   清屏时画面拖动 / 滚轮仍可转视角，点画面不再恢复也不拾取设施 */
+body.hud-hidden #hud,
+body.hud-hidden #hud *,
+body.hud-hidden #backlib,
+body.hud-hidden #vignette { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+#hud-restore { position: fixed; right: calc(env(safe-area-inset-right, 0px) + var(--s) * 1.2); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.2); z-index: 45; padding: calc(var(--s) * 0.35) calc(var(--s) * 0.85); font: inherit; font-size: calc(var(--s) * 1.05); font-weight: 700; color: var(--cream); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms ease-out; }
+body.touch #hud-restore { display: inline-flex; align-items: center; min-height: calc(var(--s) * 3.9); }
+body.hud-hidden #hud-restore { opacity: 0.92; visibility: visible; pointer-events: auto; border-color: rgba(242, 184, 75, 0.6); color: var(--mustard); }
+body.hud-hidden #hud-restore:hover,
+body.hud-hidden #hud-restore:focus-visible { opacity: 1; background: var(--navy-2); border-color: var(--mustard); }
+
 /* very narrow screens (portrait after "continue in portrait"): the touch nav strip drops below the minimap
    instead of running off the right edge; the enlarged map keeps its own centred strip */
 @media (max-width: 560px) {
   body.touch .minimap-wrap:not(.zoomed) .mm-nav { left: 0; top: calc(100% + var(--s) * 0.8); bottom: auto; transform: none; width: calc(var(--s) * 22); }
   body.touch.mm-list-open .mm-nav { display: none; }
+}
+
+/* narrow touch screens: six top-right buttons (now incl. 清屏) must stay clear of the zone/time chips —
+   tighten horizontal padding and gap only when the row would otherwise run into .chiprow (tablet 1024×768 touch / phone 667×375) */
+@media (max-width: 1080px) {
+  body.touch .topright .btns { gap: calc(var(--s) * 0.35); }
+  body.touch #hud .btns button { padding-left: calc(var(--s) * 0.55); padding-right: calc(var(--s) * 0.55); }
 }

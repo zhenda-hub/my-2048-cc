@@ -63,6 +63,7 @@
         <button id="btn-cruise" type="button" title="自动巡航 (C)">◎ 巡航 <kbd>C</kbd></button>
         <button id="btn-mute" type="button" title="静音 / 取消静音 (M)"><span class="mute-lbl"><span class="mute-i" data-m="off">🔊 声音</span><span class="mute-i" data-m="on">🔇 静音</span></span> <kbd>M</kbd></button>
         <button id="btn-help" type="button" title="操作说明 (H)">? 说明 <kbd>H</kbd></button>
+        <button id="btn-hide-hud" type="button" title="清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)" aria-pressed="false"><span class="hide-lbl">▣ 清屏</span> <kbd>U</kbd></button>
         <button id="btn-fullscreen" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤢ 退出</span></span></button>
         <span class="fps" id="fps"><span id="fps-num">--</span> fps</span>
       </div>
@@ -199,7 +200,7 @@
       <div><kbd>Shift</kbd><span>奔跑</span><kbd>Space</kbd><span>跳跃</span></div>
       <div><kbd>鼠标</kbd><span>转视角</span><kbd>滚轮</kbd><span>缩放</span></div>
       <div><kbd>E</kbd><span>互动 / 上下设施</span><kbd>R</kbd><span>回入口</span></div>
-      <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span></div>
+      <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span><kbd>U</kbd><span>清屏</span></div>
     </aside>
 
     <!-- 触屏（手机 / 平板横屏）：左下摇杆 + 右下动作键，右侧拖动转视角 -->
@@ -210,6 +211,8 @@
       <button id="btn-interact" type="button" class="tbtn tbtn-interact" aria-label="互动">互动</button>
     </div>
   </div>
+
+  <button id="hud-restore" type="button" title="显示界面 (U)" aria-label="显示界面">显示界面</button>
 
   <div id="rotate-hint" role="dialog" aria-label="请横屏游玩">
     <div class="rotate-card">
@@ -238,8 +241,9 @@
           <div><kbd>长椅 / 躺椅</kbd></div><p>长椅 / 躺椅：靠近长椅或沙滩躺椅，点「互动」坐下 / 躺下休息；再点「互动」、按跳或推摇杆起身，休息时仍可拖动画面转视角看天</p>
           <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会在屏幕上方显示「ⓘ 设施名」名称提示（几秒后自动收起，不可点击）；轻点场景里的设施可打开完整介绍卡片，× 关闭或 8 秒后自动收起</p>
           <div><kbd>小地图</kbd></div><p>角落小地图右边紧贴着 + / − 两个按钮：点一下或双指捏合在两档间切换——角落小地图 ↔ 带侧边栏列表的大地图。轻点小地图上的设施标记，或在大地图侧边栏里点目的地，开始导航；地图右侧的导航条用箭头指路并显示剩余距离，到达自动结束</p>
-          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明、全屏；有外接键盘时 N / C / M / H 同样可用</p>
-          <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。关闭开局说明时也会自动请求一次全屏。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
+          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明、清屏、全屏；有外接键盘时 N / C / M / H / U 同样可用</p>
+          <div><kbd>清屏</kbd></div><p>点右上「▣ 清屏」隐藏所有按钮和界面，只留 3D 画面方便截图；清屏时仍可在画面上拖动转视角；点右下角「显示界面」按钮或按外接键盘 U 恢复（点画面本身不会恢复，也不会触发跳跃 / 互动 / 拾取）</p>
+          <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面端同样如此）。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>
           <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁点「互动」骑上摩托艇：左下摇杆向上推加速、向下拉减速 / 倒车、左右推转向，松手滑行减速；可开到三面海上的椰风岛、海鸥岛、听潮岛、珊瑚岛，再点「互动」在最近的沙滩或岛岸下艇，站在岸边再点「互动」回到艇上</p>
           <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
@@ -269,7 +273,8 @@
         <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、大摆锤与碰碰车启动音 / 碰撞音、气球/小吃/跳跃落地等反馈音</p>
         <div><kbd>R</kbd></div><p>回到入口广场</p>
         <div><kbd>H</kbd></div><p>打开 / 关闭这份操作说明（右上角「? 说明」按钮同效，Esc 也能关闭）</p>
-        <div><kbd>全屏</kbd></div><p>右上角「⛶ 全屏」按钮进入 / 退出全屏（隐藏浏览器地址栏与标签栏，画面按窗口尺寸重排）；全屏时按钮显示「⤢ 退出」，按 Esc 同样退出全屏</p>
+        <div><kbd>U</kbd></div><p>清屏：隐藏所有界面元素，只留 3D 画面方便截图（右上角「▣ 清屏」按钮同效）；清屏时仍可按住鼠标拖动 / 滚轮缩放来转视角、调镜头，但 WASD / 跳跃 / 互动等角色动作与设施拾取都暂停；点右下角「显示界面」按钮或再按 U 恢复（点画面本身不会恢复）</p>
+        <div><kbd>全屏</kbd></div><p>右上角「⛶ 全屏」按钮进入 / 退出全屏（隐藏浏览器地址栏与标签栏，画面按窗口尺寸重排）；全屏时按钮显示「⤢ 退出」，按 Esc 同样退出全屏；点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面与触屏相同）</p>
       </div>
       <h3>推荐路线</h3>
       <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩；气球小铺就在前庭）→ 市集主街逛摊位（海风小吃等）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩（木栈道旁的海风饮料站，咖啡 / 鲜榨果汁免费，买完会摆到旁边沙滩休憩区的小桌上；还可骑海风摩托艇出海，去往椰风岛、海鸥岛、听潮岛、珊瑚岛）→ 海风码头乘摆渡船环灯塔。</p>
