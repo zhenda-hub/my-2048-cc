@@ -4,7 +4,7 @@ import { buildMaterials, rng } from './textures.js';
 import { GeoBuilder, Colliders, walkH, WORLD } from './world.js';
 import { createEnvironment } from './environment.js';
 import { buildPark, drawParkMap } from './park.js';
-import { mapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets } from './mapnav.js';
+import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets } from './mapnav.js';
 import { buildRides } from './rides.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
@@ -84,7 +84,7 @@ const game = {
   activeRide: null,
   night: 0, nightTarget: 0, noon: 0, noonTarget: 0, timeIdx: 0,   // 0 dusk · 1 night · 2 noon
   npcPush: 0, rideLookYaw: 0,
-  coins: 60, tickets: 0, boost: 0,   // tickets 仅为兼容旧自检 API 保留，恒为 0（第五轮起取消买票门槛）
+  coins: 0, tickets: 0, boost: 0,   // 全园免费：coins/tickets 仅保留字段以兼容旧自检 API，恒为 0
   toastText: '', toastUntil: 0,
   prompt: '', nearest: null,
   zone: '', fpsAvg: 60, frameMs: 16,
@@ -317,13 +317,11 @@ function tryInteract() {
   switch (it.id) {
     case 'balloon':
       if (player.hasBalloons) { toast('手里已经有一束海风气球了'); break; }
-      if (game.coins < 5) { toast('贝壳币不够啦（气球 ¥5）'); break; }
-      game.coins -= 5; player.setBalloons(true); audio.balloon();
+      player.setBalloons(true); audio.balloon();
       toast('获得一束 3 只海风气球！它们会一直飘在你手边');
       break;
     case 'snack':
-      if (game.coins < 10) { toast('贝壳币不够啦（小吃 ¥10）'); break; }
-      game.coins -= 10; game.boost = 14; audio.snack();
+      game.boost = 14; audio.snack();
       toast('铁板鱿鱼下肚！14 秒内奔跑速度提升 28%');
       break;
     default: {
@@ -393,56 +391,168 @@ function zoneName(x, z) {
   if (x >= 30) return '滨海步道';
   return '中央花园';
 }
-const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudCoins = $('coins'), hudTickets = $('tickets'), hudBoost = $('boost');
+const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudBoost = $('boost');
 const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudToast = $('toast'), hudInfo = $('infocard'), hudLock = $('lockhint');
 
-// ---------------------------------------------------------------- minimap, destinations & navigation
+// minimap — zoom enlarges the map panel itself (1× corner minimap ↔ max centred big map + guide sidebar);
+// navigation = walkway pathfinding (mapnav.js) + nav HUD arrow/distance + destination list + sidebar info
 const mini = $('minimap'), mctx = mini.getContext('2d');
-const MMSIZE = 440;
+const MMSIZE = 880;
+const mapWrap = mini.closest('.minimap-wrap');
 const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = MMSIZE;
 drawParkMap(mapBg, MMSIZE, { bg: '#22384f', border: '#f2b84b' });
+function mapXY(wx, wz) { return navMapXY(wx, wz, MMSIZE); }
+const KIND_COLOR = { ride: '#ff7a5c', shop: '#ffd166', service: '#ffffff', landmark: '#4fe0d0' };
+const facilityColor = (kind) => KIND_COLOR[kind] || '#4fe0d0';
+
+// ---- zoom: only two states, 1× (corner) and mapZoomMax() (enlarged panel + sidebar)
+const MAP_ZOOM_MIN = 1;
+let mapZoom = 1;
+const mapZoomIn = $('map-zoom-in'), mapZoomOut = $('map-zoom-out'), mapZoomBadge = $('map-zoom-badge');
+// mirrors the CSS token --s: clamp(11.3px, 1.9vmin, 16px) and the 1× map size (12.6--s desktop / 9.8--s touch)
+function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.innerHeight) / 100, 11.3, 16); }
+// biggest map that still fits the viewport together with the guide sidebar (width) and 90% of the short side (height)
+function mapZoomMax() {
+  const s = mapScaleS(), base = s * (isTouch ? 9.8 : 12.6);
+  const pad = 1.4 * s + 2;                                  // panel padding + border
+  const availH = window.innerHeight * 0.9 - pad;
+  const availW = window.innerWidth * 0.94 - pad - s * 18.4 - 1; // sidebar 17--s + gap 0.7--s + divider padding 0.7--s + 1px
+  return clamp(Math.min(availW, availH) / base, MAP_ZOOM_MIN, 6);
+}
+function applyMapZoom() {
+  mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
+  mapWrap.classList.toggle('zoomed', mapZoom > MAP_ZOOM_MIN + 0.001);
+  mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
+  mapZoomIn.disabled = mapZoom >= mapZoomMax() - 0.01;
+  mapZoomOut.disabled = mapZoom <= MAP_ZOOM_MIN + 0.001;
+  if (mapZoom > MAP_ZOOM_MIN + 0.001) {          // when enlarged, the sidebar list replaces the popup destination list
+    mmList.hidden = true;
+    document.body.classList.remove('mm-list-open');
+    mmListBtn.setAttribute('aria-expanded', 'false');
+    mmListBtn.classList.remove('on');
+    updateSideDistances();
+  }
+}
+function setMapZoom(z) {
+  const mx = mapZoomMax();
+  const nz = (+z || 1) > (MAP_ZOOM_MIN + mx) / 2 ? mx : MAP_ZOOM_MIN;
+  if (nz === mapZoom) return;
+  mapZoom = nz;
+  applyMapZoom();
+}
+mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
+mapZoomOut.addEventListener('click', () => setMapZoom(MAP_ZOOM_MIN));
+window.addEventListener('resize', () => {
+  mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
+  applyMapZoom();
+});
+mini.addEventListener('wheel', (e) => {
+  e.preventDefault(); e.stopPropagation();
+  setMapZoom(e.deltaY < 0 ? mapZoomMax() : MAP_ZOOM_MIN);
+}, { passive: false });
+
+// ---- destinations & navigation state
+const NAV_GROUPS = [['ride', '游乐设施'], ['landmark', '地标'], ['service', '服务'], ['shop', '摊位']];
 const navTargets = buildNavTargets(ctx.facilities, ctx.interactables);
 const navById = new Map(navTargets.map((t) => [t.id, t]));
+const facById = new Map(ctx.facilities.map((f) => [f.id, f]));
 const nav = { target: null, endpoint: null, arriveR: 0, waypoints: null, routeFrom: null, routeAt: 0, geomDist: 0, nextX: 0, nextZ: 0, arrowDeg: 0 };
-const mapEls = {
-  listBtn: $('mm-list-btn'), list: $('mm-list'), listRows: $('mm-list-rows'), listClose: $('mm-list-close'),
-  navHud: $('nav-hud'), navArrow: $('nav-arrow'), navName: $('nav-name'), navDist: $('nav-dist'), navCancel: $('nav-cancel'),
-};
+const navHud = $('nav-hud'), navArrow = $('nav-arrow'), navNameEl = $('nav-name'), navDistHud = $('nav-dist'), navCancel = $('nav-cancel');
+const mmListBtn = $('mm-list-btn'), mmList = $('mm-list'), mmListRows = $('mm-list-rows'), mmListClose = $('mm-list-close');
+const navEmptyEl = $('map-nav-empty'), navActiveEl = $('map-nav-active');
+const sideNameEl = $('map-nav-name'), sideEnEl = $('map-nav-en'), sideDescEl = $('map-nav-desc'), sideDistEl = $('map-nav-dist');
+const sideListEl = $('map-dest-list');
+const sideRows = new Map();        // id -> { btn, km, t }
 
-function facilityColor(kind) { return kind === 'ride' ? '#ff7a5c' : kind === 'shop' ? '#ffd166' : kind === 'service' ? '#ffffff' : '#4fe0d0'; }
+// sidebar rows (only visible beside the enlarged map), grouped by kind
+(function buildSidebar() {
+  const frag = document.createDocumentFragment();
+  for (const [kind, label] of NAV_GROUPS) {
+    const items = navTargets.filter((t) => t.kind === kind);
+    if (!items.length) continue;
+    const h = document.createElement('div'); h.className = 'map-dest-group'; h.textContent = label; frag.appendChild(h);
+    for (const t of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'map-dest'; btn.dataset.id = t.id;
+      const dot = document.createElement('i'); dot.style.background = facilityColor(t.kind);
+      const nm = document.createElement('span'); nm.className = 'map-dest-name'; nm.textContent = t.name;
+      const km = document.createElement('span'); km.className = 'map-dest-km';
+      btn.append(dot, nm, km);
+      btn.addEventListener('click', () => toggleDestination(t.id));
+      sideRows.set(t.id, { btn, km, t });
+      frag.appendChild(btn);
+    }
+  }
+  sideListEl.appendChild(frag);
+})();
+// popup destination list beside the 1× minimap
+(function buildMmList() {
+  for (const t of navTargets) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mm-item'; btn.dataset.id = t.id;
+    btn.setAttribute('role', 'option'); btn.setAttribute('aria-selected', 'false');
+    const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = facilityColor(t.kind);
+    const name = document.createElement('span'); name.className = 'mm-item-name'; name.textContent = t.name;
+    const dist = document.createElement('span'); dist.className = 'mm-item-dist';
+    btn.append(dot, name, dist);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      selectDestination(t.id); toggleDestList(false);
+    });
+    mmListRows.appendChild(btn);
+  }
+})();
 
-// --- navigation state & UI
+function updateListDistances() {
+  const px = player.pos.x, pz = player.pos.z;
+  for (const btn of mmListRows.children) {
+    const t = navById.get(btn.dataset.id); if (!t) continue;
+    const d = btn.querySelector('.mm-item-dist');
+    if (d) d.textContent = `${Math.round(Math.hypot(t.ex - px, t.ez - pz))} m`;
+  }
+}
+function updateSideDistances() {
+  const px = player.pos.x, pz = player.pos.z;
+  for (const o of sideRows.values()) o.km.textContent = `${Math.round(Math.hypot(o.t.ex - px, o.t.ez - pz))} m`;
+}
+function toggleDestList(force) {
+  const show = force === undefined ? mmList.hidden : !!force;
+  mmList.hidden = !show;
+  document.body.classList.toggle('mm-list-open', show);
+  mmListBtn.setAttribute('aria-expanded', String(show));
+  mmListBtn.classList.toggle('on', show);
+  if (show) updateListDistances();
+}
+mmListBtn.addEventListener('click', () => toggleDestList());
+mmListClose.addEventListener('click', () => toggleDestList(false));
+navCancel.addEventListener('click', () => cancelNav(true));
+
 function refreshNavUi() {
   const active = !!nav.target;
-  mapEls.navHud.hidden = !active;
+  navHud.hidden = !active;
   document.body.classList.toggle('navigating', active);
   if (active) {
-    mapEls.navName.textContent = nav.target.name;
-    mapEls.navDist.textContent = `${Math.max(0, Math.round(nav.geomDist))} m`;
-    mapEls.navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
+    const f = facById.get(nav.target.id);
+    const distTxt = `${Math.max(0, Math.round(nav.geomDist))} m`;
+    navNameEl.textContent = nav.target.name;
+    navDistHud.textContent = distTxt;
+    navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
+    sideNameEl.textContent = nav.target.name;
+    sideEnEl.textContent = (f && f.en) || '';
+    sideDescEl.textContent = (f && f.desc) || '';
+    sideDistEl.textContent = distTxt;
+    navActiveEl.hidden = false; navEmptyEl.hidden = true;
+  } else {
+    navActiveEl.hidden = true; navEmptyEl.hidden = false;
   }
-  for (const btn of mapEls.listRows.children) {
+  for (const [id, o] of sideRows) o.btn.classList.toggle('on', active && nav.target.id === id);
+  for (const btn of mmListRows.children) {
     const on = active && btn.dataset.id === nav.target.id;
     btn.classList.toggle('active', on);
     btn.setAttribute('aria-selected', String(on));
   }
-  if (!mapEls.list.hidden) updateListDistances();
-}
-function updateListDistances() {
-  const px = player.pos.x, pz = player.pos.z;
-  for (const btn of mapEls.listRows.children) {
-    const t = navById.get(btn.dataset.id); if (!t) continue;
-    const dist = btn.querySelector('.mm-item-dist');
-    if (dist) dist.textContent = `${Math.round(Math.hypot(t.ex - px, t.ez - pz))} m`;
-  }
-}
-function toggleDestList(force) {
-  const show = force === undefined ? mapEls.list.hidden : !!force;
-  mapEls.list.hidden = !show;
-  document.body.classList.toggle('mm-list-open', show);
-  mapEls.listBtn.setAttribute('aria-expanded', String(show));
-  mapEls.listBtn.classList.toggle('on', show);
-  if (show) updateListDistances();
+  if (!mmList.hidden) updateListDistances();
+  if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
 }
 function updateNav(t, force = false) {
   if (!nav.target) return;
@@ -460,13 +570,16 @@ function updateNav(t, force = false) {
   const nxt = wp[0] || [nav.endpoint.x, nav.endpoint.z];
   nav.nextX = nxt[0]; nav.nextZ = nxt[1];
   const vx = nxt[0] - px, vz = nxt[1] - pz;
-  // Bearing to the next route point relative to camera forward (0° = straight ahead, clockwise positive)
+  // bearing to the next route point relative to camera forward (0° = straight ahead, clockwise positive)
   const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
   nav.arrowDeg = Math.atan2(fx2 * vz - fz2 * vx, fx2 * vx + fz2 * vz) * 180 / Math.PI;
-  if (!mapEls.navHud.hidden) {
-    mapEls.navDist.textContent = `${Math.max(0, Math.round(nav.geomDist))} m`;
-    mapEls.navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
+  if (!navHud.hidden) {
+    const distTxt = `${Math.max(0, Math.round(nav.geomDist))} m`;
+    navDistHud.textContent = distTxt;
+    navArrow.style.transform = `rotate(${nav.arrowDeg.toFixed(1)}deg)`;
+    sideDistEl.textContent = distTxt;
   }
+  if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
 }
 function selectDestination(id) {
   const t = navById.get(id); if (!t) return false;
@@ -475,7 +588,12 @@ function selectDestination(id) {
   nav.geomDist = Math.hypot(t.ex - player.pos.x, t.ez - player.pos.z);
   updateNav(elapsed, true);
   refreshNavUi();
+  audio.click();
   return true;
+}
+function toggleDestination(id) {
+  if (nav.target && nav.target.id === id) { cancelNav(false); return; }
+  selectDestination(id);
 }
 function cancelNav(announce = false) {
   if (!nav.target) return false;
@@ -492,119 +610,122 @@ function completeNav() {
   refreshNavUi();
   toast(`已到达「${name}」`, 2800);
 }
+$('map-nav-clear').addEventListener('click', () => cancelNav(true));
 
-// Destination list rows (built from the same navTargets the markers use, so list & map always agree)
-for (const t of navTargets) {
-  const btn = document.createElement('button');
-  btn.type = 'button'; btn.className = 'mm-item'; btn.dataset.id = t.id;
-  btn.setAttribute('role', 'option'); btn.setAttribute('aria-selected', 'false');
-  const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = facilityColor(t.kind);
-  const name = document.createElement('span'); name.className = 'mm-item-name'; name.textContent = t.name;
-  const dist = document.createElement('span'); dist.className = 'mm-item-dist';
-  btn.append(dot, name, dist);
-  btn.addEventListener('click', (e) => {
-    e.preventDefault(); e.stopPropagation();
-    selectDestination(t.id); toggleDestList(false);
-  });
-  mapEls.listRows.append(btn);
-}
-mapEls.listBtn.addEventListener('click', () => toggleDestList());
-mapEls.listClose.addEventListener('click', () => toggleDestList(false));
-mapEls.navCancel.addEventListener('click', () => cancelNav(true));
-
-// Click/tap a facility marker on the fixed minimap to set it as the navigation destination.
+// click / tap a facility marker on the minimap (either size) to navigate there
 function hitTestMapTarget(clientX, clientY) {
   const rect = mini.getBoundingClientRect(); if (!rect.width) return null;
   const b = clientToBacking(clientX, clientY, rect, MMSIZE);
-  const hitR = 22 * MMSIZE / rect.width; // 22 CSS px in backing pixels
+  const hitR = 22 * MMSIZE / rect.width;   // 22 CSS px in backing pixels
   let best = null, bd = Infinity;
   for (const t of navTargets) {
-    const p = mapXY(t.x, t.z, MMSIZE), d = Math.hypot(p.X - b.x, p.Z - b.y);
+    const p = mapXY(t.x, t.z), d = Math.hypot(p.X - b.x, p.Z - b.y);
     if (d <= hitR && d < bd) { bd = d; best = t; }
   }
-  if (best) { if (!mapEls.list.hidden) toggleDestList(false); selectDestination(best.id); return best.id; }
+  if (best) { if (!mmList.hidden) toggleDestList(false); toggleDestination(best.id); return best.id; }
   return null;
 }
-const mapPress = { id: null, x: 0, y: 0, t: 0 };
+
+applyMapZoom();
+refreshNavUi();
+
+// pinch toggles the two zoom states (touch); a single tap picks a destination marker
+const mapPts = new Map();
+let lastPinchD = 0, mapTap = null, mapPinched = false;
 mini.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  e.preventDefault(); e.stopPropagation();
+  e.preventDefault();
   try { mini.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-  mapPress.id = e.pointerId; mapPress.x = e.clientX; mapPress.y = e.clientY; mapPress.t = performance.now();
+  mapPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (mapPts.size === 1) { mapTap = { x: e.clientX, y: e.clientY, moved: 0 }; mapPinched = false; }
+  if (mapPts.size === 2) {
+    const [a, b] = [...mapPts.values()];
+    lastPinchD = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    mapPinched = true;
+    document.body.classList.add('map-pinching');
+  }
 });
+mini.addEventListener('pointermove', (e) => {
+  if (!mapPts.has(e.pointerId)) return;
+  const prev = mapPts.get(e.pointerId);
+  if (mapTap) mapTap.moved += Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y);
+  mapPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (mapPts.size === 2 && lastPinchD > 0) {
+    const [a, b] = [...mapPts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    if (d > lastPinchD * 1.12 && mapZoom < mapZoomMax() - 0.01) setMapZoom(mapZoomMax());
+    else if (d < lastPinchD * 0.88 && mapZoom > MAP_ZOOM_MIN + 0.001) setMapZoom(MAP_ZOOM_MIN);
+    lastPinchD = d;
+  }
+});
+const mapPtEnd = (e) => { mapPts.delete(e.pointerId); if (mapPts.size < 2) { lastPinchD = 0; document.body.classList.remove('map-pinching'); } };
 mini.addEventListener('pointerup', (e) => {
-  if (mapPress.id !== e.pointerId) return;
-  e.preventDefault(); e.stopPropagation();
-  const tap = Math.hypot(e.clientX - mapPress.x, e.clientY - mapPress.y) < 10 && performance.now() - mapPress.t < 400;
-  mapPress.id = null;
+  const tap = mapPts.size === 1 && mapTap && mapTap.moved < 10 && !mapPinched;
+  mapPtEnd(e);
   if (tap) hitTestMapTarget(e.clientX, e.clientY);
+  if (mapPts.size === 0) mapTap = null;
 });
-mini.addEventListener('pointercancel', (e) => { if (mapPress.id === e.pointerId) mapPress.id = null; });
+mini.addEventListener('pointercancel', mapPtEnd);
+mini.addEventListener('lostpointercapture', mapPtEnd);
 mini.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// always the whole park; backing store is 880px so the enlarged panel stays sharp.
+// No text labels, crowd dots, tree hints or always-on pulse rings — only facility dots (from navTargets) and the active route.
 function drawMinimap(t) {
   mctx.clearRect(0, 0, MMSIZE, MMSIZE);
   mctx.drawImage(mapBg, 0, 0);
-  // route polyline (solid with a dark casing; no dashed lines or extra text labels)
+  const k = mapZoom > MAP_ZOOM_MIN + 0.001 ? 1.55 : 1;   // bigger markers on the enlarged map
+  // walkway route (solid gold line with dark casing; no dashed lines or labels)
   if (nav.target && nav.waypoints && nav.waypoints.length) {
     const pts = [[player.pos.x, player.pos.z], ...nav.waypoints];
     mctx.save(); mctx.lineJoin = 'round'; mctx.lineCap = 'round';
     const trace = () => {
       mctx.beginPath();
       for (let i = 0; i < pts.length; i += 1) {
-        const q = mapXY(pts[i][0], pts[i][1], MMSIZE);
+        const q = mapXY(pts[i][0], pts[i][1]);
         if (i) mctx.lineTo(q.X, q.Z); else mctx.moveTo(q.X, q.Z);
       }
     };
-    mctx.strokeStyle = 'rgba(16,38,63,0.84)'; mctx.lineWidth = 6.4; trace(); mctx.stroke();
-    mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 3.4; trace(); mctx.stroke();
+    mctx.strokeStyle = 'rgba(16,38,63,0.84)'; mctx.lineWidth = 12.8 * k; trace(); mctx.stroke();
+    mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 6.8 * k; trace(); mctx.stroke();
     mctx.restore();
   }
-  // navigable facilities markers (the wide zone dot is omitted because it is not a destination)
+  // navigable facility markers (the wide zone dot is not a destination)
   for (const ft of navTargets) {
     const p = mapXY(ft.x, ft.z);
     mctx.fillStyle = facilityColor(ft.kind);
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 4.2, 0, 7); mctx.fill();
-    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 1.5; mctx.stroke();
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 8.4 * k, 0, 7); mctx.fill();
+    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 3 * k; mctx.stroke();
     if (nav.target && nav.target.id === ft.id) {
       const on = 0.5 + 0.5 * Math.sin(t * 5);
-      mctx.strokeStyle = `rgba(242,184,75,${0.75 + 0.25 * on})`; mctx.lineWidth = 2.2;
-      mctx.beginPath(); mctx.arc(p.X, p.Z, 7.4 + on * 1.2, 0, 7); mctx.stroke();
+      mctx.strokeStyle = `rgba(242,184,75,${0.75 + 0.25 * on})`; mctx.lineWidth = 4.4 * k;
+      mctx.beginPath(); mctx.arc(p.X, p.Z, (14.8 + on * 2.4) * k, 0, 7); mctx.stroke();
     }
   }
-  // interactive anchors: pulse
-  for (const it of ctx.interactables) {
-    const p = mapXY(it.x, it.z), pulse = 0.5 + 0.5 * Math.sin(t * 4 + it.x);
-    mctx.strokeStyle = `rgba(255,240,180,${0.45 + 0.5 * pulse})`; mctx.lineWidth = 2.5;
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 7 + pulse * 4, 0, 7); mctx.stroke();
-  }
-  // crowd dots
-  mctx.fillStyle = 'rgba(255,255,255,0.75)';
-  for (let i = 0; i < crowd.npcs.length; i += 1) { const n = crowd.npcs[i], p = mapXY(n.x, n.z); mctx.fillRect(p.X - 1.5, p.Z - 1.5, 3, 3); }
   // destination pin at the endpoint (boarding / entrance spot)
   if (nav.target && nav.endpoint) {
     const p = mapXY(nav.endpoint.x, nav.endpoint.z), pulse = 0.5 + 0.5 * Math.sin(t * 5);
-    mctx.strokeStyle = `rgba(255,209,102,${0.55 + 0.35 * pulse})`; mctx.lineWidth = 2.8;
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 11 + pulse * 3, 0, 7); mctx.stroke();
-    mctx.fillStyle = '#e2604c'; mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 2;
-    mctx.beginPath(); mctx.arc(p.X, p.Z, 5.5, 0, 7); mctx.fill(); mctx.stroke();
+    mctx.strokeStyle = `rgba(255,209,102,${0.55 + 0.35 * pulse})`; mctx.lineWidth = 5.6 * k;
+    mctx.beginPath(); mctx.arc(p.X, p.Z, (22 + pulse * 6) * k, 0, 7); mctx.stroke();
+    mctx.fillStyle = '#e2604c'; mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 4 * k;
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 11 * k, 0, 7); mctx.fill(); mctx.stroke();
   }
   // player arrow + view cone
   const p = mapXY(player.pos.x, player.pos.z);
   const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
   const ang = Math.atan2(fz2, fx2);
-  const grad = mctx.createRadialGradient(p.X, p.Z, 4, p.X, p.Z, 70);
+  const grad = mctx.createRadialGradient(p.X, p.Z, 8, p.X, p.Z, 140);
   grad.addColorStop(0, 'rgba(255,220,140,0.42)'); grad.addColorStop(1, 'rgba(255,220,140,0)');
-  mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 70, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
-  mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(Math.cos(player.heading), Math.sin(player.heading)));
-  mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 3;
-  mctx.beginPath(); mctx.moveTo(13, 0); mctx.lineTo(-9, 8); mctx.lineTo(-4, 0); mctx.lineTo(-9, -8); mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 140, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
+  mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(Math.cos(player.heading), Math.sin(player.heading))); mctx.scale(k, k);
+  mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 6;
+  mctx.beginPath(); mctx.moveTo(26, 0); mctx.lineTo(-18, 16); mctx.lineTo(-8, 0); mctx.lineTo(-18, -16); mctx.closePath(); mctx.fill(); mctx.stroke();
   mctx.restore();
   // frame
-  mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 6; mctx.strokeRect(3, 3, MMSIZE - 6, MMSIZE - 6);
+  mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 12; mctx.strokeRect(6, 6, MMSIZE - 12, MMSIZE - 12);
   // north marker
-  mctx.fillStyle = '#10263f'; mctx.beginPath(); mctx.arc(MMSIZE - 34, 34, 22, 0, 7); mctx.fill();
-  mctx.fillStyle = '#f2b84b'; mctx.font = '900 26px Georgia,serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', MMSIZE - 34, 35);
+  mctx.fillStyle = '#10263f'; mctx.beginPath(); mctx.arc(MMSIZE - 68, 68, 44, 0, 7); mctx.fill();
+  mctx.fillStyle = '#f2b84b'; mctx.font = '900 52px Georgia,serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', MMSIZE - 68, 70);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -736,7 +857,6 @@ function frame() {
     const z = zoneName(player.pos.x, player.pos.z);
     if (z !== game.zone) { game.zone = z; hudZone.textContent = z; }
     hudTime.textContent = nightTargetLabel();
-    hudCoins.textContent = game.coins; if (hudTickets) hudTickets.textContent = game.tickets;
     hudBoost.style.display = game.boost > 0 ? 'inline-flex' : 'none';
     if (game.boost > 0) hudBoost.textContent = `加速 ${Math.ceil(game.boost)}s`;
     hudFps.textContent = `${Math.round(game.fpsAvg)} fps`;
@@ -760,7 +880,7 @@ function frame() {
     }
     hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch);
     if (nav.target) updateNav(elapsed);
-    if (!mapEls.list.hidden) updateListDistances();
+    if (!mmList.hidden) updateListDistances();
     drawMinimap(elapsed);
   }
 
@@ -785,27 +905,6 @@ window.__park = {
   ready: true,
   player, camera, cam, scene, renderer, rides, crowd, game, col, env,
   facilities: ctx.facilities, interactables: ctx.interactables,
-  map: {
-    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -140, x1: 200, z0: -125, z1: 128 } }; },
-    worldToScreen(wx, wz) { return mapToClient(wx, wz, mini.getBoundingClientRect(), MMSIZE); },
-    screenToWorld(clientX, clientY) { return clientToMapWorld(clientX, clientY, mini.getBoundingClientRect(), MMSIZE); },
-    facilityScreen(id) { const t = navById.get(id); return t ? mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE) : null; },
-    targetScreen() { return nav.endpoint ? mapToClient(nav.endpoint.x, nav.endpoint.z, mini.getBoundingClientRect(), MMSIZE) : null; },
-  },
-  nav: {
-    get state() {
-      return nav.target ? {
-        active: true, targetId: nav.target.id, name: nav.target.name,
-        endpoint: { x: nav.endpoint.x, z: nav.endpoint.z }, arriveR: nav.arriveR,
-        distance: +nav.geomDist.toFixed(2), arrowDeg: +nav.arrowDeg.toFixed(1),
-        next: { x: nav.nextX, z: nav.nextZ },
-        waypoints: nav.waypoints ? nav.waypoints.map((p) => [p[0], p[1]]) : [],
-      } : { active: false, targetId: null, name: null, distance: 0, arrowDeg: 0, waypoints: [] };
-    },
-    targets() { return navTargets.map((t) => ({ id: t.id, name: t.name, kind: t.kind, x: t.x, z: t.z, ex: t.ex, ez: t.ez, arriveR: t.arriveR })); },
-    select(id) { return selectDestination(id); },
-    cancel() { return cancelNav(false); },
-  },
   get state() {
     player.root.getWorldPosition(_v);
     return {
@@ -842,6 +941,36 @@ window.__park = {
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
+  get mapZoom() { return mapZoom; },
+  get mapZoomMax() { return mapZoomMax(); },
+  setMapZoom,
+  map: {
+    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -140, x1: 200, z0: -125, z1: 128 } }; },
+    worldToScreen(wx, wz) { return mapToClient(wx, wz, mini.getBoundingClientRect(), MMSIZE); },
+    screenToWorld(clientX, clientY) { return clientToMapWorld(clientX, clientY, mini.getBoundingClientRect(), MMSIZE); },
+    facilityScreen(id) { const t = navById.get(id); return t ? mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE) : null; },
+    targetScreen() { return nav.endpoint ? mapToClient(nav.endpoint.x, nav.endpoint.z, mini.getBoundingClientRect(), MMSIZE) : null; },
+  },
+  nav: {
+    get state() {
+      return nav.target ? {
+        active: true, targetId: nav.target.id, name: nav.target.name,
+        endpoint: { x: nav.endpoint.x, z: nav.endpoint.z }, arriveR: nav.arriveR,
+        distance: +nav.geomDist.toFixed(2), arrowDeg: +nav.arrowDeg.toFixed(1),
+        next: { x: nav.nextX, z: nav.nextZ },
+        waypoints: nav.waypoints ? nav.waypoints.map((p) => [p[0], p[1]]) : [],
+      } : { active: false, targetId: null, name: null, distance: 0, arrowDeg: 0, waypoints: [] };
+    },
+    targets() { return navTargets.map((t) => ({ id: t.id, name: t.name, kind: t.kind, x: t.x, z: t.z, ex: t.ex, ez: t.ez, arriveR: t.arriveR })); },
+    select(id) { return selectDestination(id); },
+    cancel() { return cancelNav(false); },
+  },
+  get selectedFacility() { return nav.target ? nav.target.id : null; },
+  selectFacility(id) { return selectDestination(id); },
+  clearSelection() { return cancelNav(false); },
+  pickDestAt: hitTestMapTarget,
+  destScreenPos(id) { const t = navById.get(id); if (!t) return null; return mapToClient(t.ex, t.ez, mini.getBoundingClientRect(), MMSIZE); },
+  facilityScreenPos(id) { const t = navById.get(id); if (!t) return null; return mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE); },
   projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },
   freeCam(px, py, pz, lx, ly, lz) { game.freeCam = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) }; },
   endFreeCam() { game.freeCam = null; },

@@ -256,7 +256,7 @@ export function buildPark(ctx) {
   booth(-17, 100.2, '游客中心');
   booth(17, 100.2, '游客中心');
   // 第五轮：取消买票门槛——游客中心不再是可互动点，全园设施免费畅玩
-  addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园、所有设施免费畅玩，无需购票；园内小吃与气球可用贝壳币随意购买。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
+  addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园：所有设施、小吃和气球全部免费畅玩，无需购票。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
 
   // Park map board on the plaza
   {
@@ -401,7 +401,7 @@ export function buildPark(ctx) {
     /* W26 */ { name: '椰子水', en: 'COCONUT WATER', fabric: 'fabricTeal', wall: 'stuccoYellow', goods: genericGoods, price: '¥10' },
     /* W14 */ { name: '遮阳帽', en: 'SUN HATS', fabric: 'fabricYellow', wall: 'stuccoNavy', goods: hatGoods, price: '¥18' },
     /* W02 */ { name: '章鱼小丸子', en: 'TAKOYAKI', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥15' },
-    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 买一束 3 只海风气球，会一路飘在你的手边。' },
+    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 领一束 3 只海风气球，会一路飘在你的手边。' },
     /* E74 */ { name: '冰淇淋', en: 'GELATO', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥12' },
     /* E62 */ { name: '海风小吃', en: 'GRILLED SQUID', fabric: 'fabricTeal', wall: 'stuccoCream', goods: snackGoods, price: '¥10', desc: '铁板鱿鱼与章鱼烧。按 E 吃一份，奔跑速度短时提升。' },
     /* E50 */ { name: '幸运套圈', en: 'RING TOSS', fabric: 'fabricYellow', wall: 'stuccoMint', goods: ringGoods, price: '¥10' },
@@ -413,8 +413,8 @@ export function buildPark(ctx) {
   // cfg index aligned with STALLS order: west 8 first then east 8
   STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i));
   // interactive stall anchors (front of stall, on the paving)
-  inter.push({ id: 'balloon', name: '气球小铺', prompt: '买一束海风气球（¥5）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
-  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（¥10）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球（免费）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（免费）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
 
   // Street furniture: lamps between stalls, banners, string lights, benches, bins, trees
   const streetLampZ = [92, 80, 68, 56, 44, 32, 20, 8];
@@ -861,15 +861,13 @@ export function drawParkMap(c, size, opts = {}) {
   const cp = [[-100, -36], [-122, -36], [-125, -60], [-121, -96], [-104, -102], [-88, -94], [-72, -88], [-54, -84], [-42, -74], [-48, -62], [-68, -58], [-86, -52], [-88, -42], [-80, -36]];
   x.strokeStyle = '#c0392b'; x.lineWidth = Math.max(1.5, sc * 1.3); x.beginPath(); cp.forEach(([px, pz], i) => i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz))); x.closePath(); x.stroke();
   // other rides
-  const dot = (wx, wz, r, fill, label) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); if (label) { x.fillStyle = '#fff'; x.font = `700 ${Math.round(size * 0.042)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, X(wx), Z(wz)); } };
-  dot(-108, 48, 6.5, '#b8482f', '塔'); dot(-78, 52, 8, '#d98a2b', '锤'); dot(-38, 48, 9.5, '#7a2f4f', '马'); dot(-104, -2, 9, '#2f6f8a', '车');
-  dot(92, -92, 6.5, '#c0392b', '灯'); dot(2, -45, 8.5, '#2f9ac4', '泉'); dot(73, -62, 5, '#7a2f4f', '台'); dot(19, -98, 5, '#e88fb0', '钟');
-  dot(2, -105, 5.5, '#1f8a86', '望');
+  // landmark dots only — no text labels on the map (the HUD sidebar carries the names)
+  const dot = (wx, wz, r, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); };
+  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-104, -2, 9, '#2f6f8a');
+  dot(92, -92, 6.5, '#c0392b'); dot(2, -45, 8.5, '#2f9ac4'); dot(73, -62, 5, '#7a2f4f'); dot(19, -98, 5, '#e88fb0');
+  dot(2, -105, 5.5, '#1f8a86');
   // stalls
   for (const z of [86, 74, 62, 50, 38, 26, 14, 2]) { x.fillStyle = '#b8482f'; x.fillRect(X(-14) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); x.fillStyle = '#1f8a86'; x.fillRect(X(11) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); }
-  // trees hint
-  x.fillStyle = 'rgba(70,130,70,0.55)';
-  for (const [tx, tz] of [[-16, -86], [-12, -76], [-19, -95], [18, -88], [23, -80], [14, -98], [-15, -30], [20, -31], [-10, -106], [24, -106]]) { x.beginPath(); x.arc(X(tx), Z(tz), 2.4 * sc, 0, 7); x.fill(); }
   // border
   x.strokeStyle = opts.border || '#1f3556'; x.lineWidth = Math.max(2, size * 0.012); x.strokeRect(1, 1, size - 2, size - 2);
   return { X, Z, sc };
