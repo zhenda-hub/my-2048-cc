@@ -828,14 +828,16 @@ function updateSideDistances() {
   for (const o of sideRows.values()) o.kmNum.textContent = String(Math.round(Math.hypot(o.t.ex - px, o.t.ez - pz)));
 }
 function toggleDestList(force) {
-  const show = force === undefined ? !mmList.classList.contains('open') : !!force;
   const wasOpen = mmList.classList.contains('open');
+  let show = force === undefined ? !wasOpen : !!force;
+  // touch 1× has no 目的地 button: the popup is desktop-only (destinations live in the enlarged map's sidebar)
+  if (show && isTouch && !isMapZoomed()) show = false;
   mmList.classList.toggle('open', show);
   document.body.classList.toggle('mm-list-open', show);
   mmListBtn.setAttribute('aria-expanded', String(show));
   mmListBtn.classList.toggle('on', show);
   if (show) { keys.clear(); jumpQueued = false; updateListDistances(); syncRoving(); }
-  else if (wasOpen && mmList.contains(document.activeElement)) mmListBtn.focus({ preventScroll: true });
+  else if (wasOpen && mmList.contains(document.activeElement) && !isTouch) mmListBtn.focus({ preventScroll: true });
   syncInfoUi();   // capsule stays hidden while the destination list is open
 }
 mmListBtn.addEventListener('click', () => toggleDestList());
@@ -907,13 +909,14 @@ function mapListShortcut() {
     focusMapRow(sideListBtns()[0], 'side');   // zoomed: the sidebar is the list — focus its first row
     return;
   }
+  if (isTouch) return;   // touch 1× has no destination popup: the list lives in the enlarged map's sidebar (+ / pinch / F)
   const show = !mmList.classList.contains('open');
   toggleDestList(show);
   if (show) focusMapRow(preferredRow(mmItemBtns(), mmFocusId), 'mm');
   else mmListBtn.focus({ preventScroll: true });
 }
 function handleMapEsc() {
-  if (mmList.classList.contains('open')) { toggleDestList(false); mmListBtn.focus({ preventScroll: true }); return true; }
+  if (mmList.classList.contains('open')) { toggleDestList(false); if (!isTouch) mmListBtn.focus({ preventScroll: true }); return true; }
   if (isMapZoomed()) {
     const ae = document.activeElement;
     if (ae && sideListEl.contains(ae)) {   // first Esc: step out of the list, second Esc: close the big map
