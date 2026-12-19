@@ -9,7 +9,7 @@
 | `index.html` | HUD 结构（品牌 / 时段 / 设施胶囊与介绍卡 / 提示条 / toast 文案池 / 小地图 / 键盘提示 / 触屏控件 / 旋转引导 / 帮助 / 加载） |
 | `css/style.css` | 单刻度响应式 HUD（全部尺寸走 `--s`） |
 | `js/main.js` | 渲染器、输入（键盘 + 鼠标 + 触屏）、交互状态机、第三人称相机、HUD、`window.__park` 调试 API |
-| `js/character.js` | 程序化人物、移动/跳跃/坐姿；`inp.mf/ms` 支持摇杆模拟量 |
+| `js/character.js` | 程序化人物、移动/跳跃/坐姿、长椅坐姿与躺椅躺姿（`setResting / endResting`，`restBlend / lieBlend`）；`inp.mf/ms` 支持摇杆模拟量 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
 
 ## 操作
@@ -32,7 +32,7 @@
 | `Esc` | 依次关闭：1× 目的地弹窗（焦点回 `#mm-list-btn`）→ 侧栏列表焦点（第一次 Esc 退出列表，地图仍开）→ 大地图（焦点回 `地图` 入口按钮）；不退出游戏、也不触发浏览器/游戏外的退出 |
 | 小地图标记（鼠标悬停） | 桌面鼠标悬停标记：canvas 画奶油色高亮圈、`#map-tip` 显示设施名、光标变 `pointer`；移出 / 拖动时清除；触屏不依赖悬停（点按仍是导航） |
 | 小地图标记 / 目的地图 / 侧边栏列表 | 开始步行导航：地图画沿步道的路线折线，导航条显示指向箭头 + 距离；到达自动结束。选中行同时加 `.on` 与 `aria-current="true"` |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、巡航时退出 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、巡航时退出；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
 | `H` / 右上 `? 说明` / `Esc` | 打开 / 关闭操作说明弹窗（`#help`，`aria-expanded` 同步在 `#btn-help` 上）；`H` 或 `Esc` 都能关，焦点在「开始游玩」按钮上时 `Enter` 也可关 |
 
@@ -45,7 +45,7 @@
 - 左下虚拟摇杆：移动（模拟量，推到底自动奔跑）；松手即停。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
 - 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「点开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
-- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/退出巡航）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
 - 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
 - 右上按钮：时段 / 巡航 / 声音 / 说明（触屏下隐藏 `kbd` 键位与 fps）。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
@@ -56,7 +56,7 @@
 
 - **自动弹出**：`main.js` 的 boot 在 `#loading` 淡出并移除（`done` 后 900ms）时调用 `openHelp()`；`#help` 加 `.show`、`#btn-help` 置 `aria-expanded="true"`、清空 `keys`/`jumpQueued` 并释放指针锁、焦点自动落到「开始游玩」（触屏可滚动查看后点它）。`openHelp / closeHelp / toggleHelp` 是唯一出入口（`H`、`? 说明` 按钮、`开始游玩`、`Esc`、打开时的 `Enter`/`Space`）；关闭时若焦点还在弹窗内会 `blur()`。
 - **模态**：`keydown` 第一段专门处理 `isHelpOpen()`，其余游戏键（移动/跳/E/R/F/L/N/C/M）在弹窗打开时不触发，`↑↓←→` / `Space` 不会滚动背后页面。
-- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 提示条可点 / 设施介绍小胶囊（首次接近出现、点开展开、× 或 8 秒收起、轻点场景设施打开介绍卡）/ 小地图（目的地 | + − | 导航条、弹窗列表、两档放大、双指捏合）/ 右上按钮 / 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃免费）/ 设施介绍胶囊与点击查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
+- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍小胶囊（首次接近出现、点开展开、× 或 8 秒收起、轻点场景设施打开介绍卡）/ 小地图（目的地 | + − | 导航条、弹窗列表、两档放大、双指捏合）/ 右上按钮 / 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（锁定指针 + Esc 释放 + 乘坐环视）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃免费；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍胶囊与点击查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
 - **布局**：`.help-card` 是纵向 flex 列（`max-height: 88dvh; overflow: hidden`），内容在 `.help-scroll` 里独立滚动（`overflow-y:auto; touch-action: pan-y; overscroll-behavior: contain`），底部 `.help-foot` 固定不滚，「开始游玩」`#help-close` 在所有视口都留在卡片内且在视口内（触屏 `min-height: 3.9--s` ≥ 44px）；卡片宽 `min(44--s, 94vw)`，各视口无横向溢出。
 
 ## 响应式刻度
@@ -148,7 +148,7 @@ npm run build
 - **静态节点池**（隐藏项不用 `display:none`，用 `position:absolute; opacity:0; visibility:hidden`；`.on` 回到文档流）：
   - `#zone`：15 个 `.zone-i`（对应 `zoneName()` 的全部返回），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
   - `#timeofday`：3 个 `.time-i`，`setTime()` 只切 `.on`。
-  - `#prompt-text`：13 个 `.pr-i` 模板（balloon / snack / ferris / coaster / drop / carousel / ferry + 触屏 / 桌面乘坐 + 巡航）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
+  - `#prompt-text`：16 个 `.pr-i` 模板（balloon / snack / ferris / coaster / drop / carousel / ferry + 触屏 / 桌面乘坐 + 巡航 + 新增 `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
   - `#toast`：每个固定文案一个 `.toast-i[data-k]`（自带气泡样式），`toast(key, ms, {name})` 只加 `.on`；`exit / nav-cancel / nav-arrive` 的设施名是独立的 `.toast-name` 值节点。中文原文逐字保留。
   - `#info-kind`：4 个 `.kind-i`（游乐设施 / 摊位 / 服务 / 地标），`showInfo()` 只切 `.on`；`#info-en` 只写英文名本身（不再拼「类别 · 英文名」）。
   - `#btn-mute`：`.mute-lbl > .mute-i[data-m=off|on]` 两个静态文案，`refreshMute()` 只切按钮 `.off`（不再 `textContent=''` 重建）。
@@ -261,6 +261,33 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 相机落位：先按原公式算理想机位与目标 `_tgt`，取「理想机位 → 目标」的视线 `_viewDir`；`collideCam()`（碰撞 + `y ≥ walkH + 0.45` 地面钳位）之后再决定看向哪里：`pitch >= 0` 完全沿用原行为（看向角色）；`pitch < 0` 时若请求仰角 `asin(_viewDir.y)` 大于当前机位到目标的实际仰角（即贴地/碰撞把相机钳住了），改为从最终机位沿 `_viewDir` 继续看（`_desiredLook = pos + _viewDir * viewLen`）——所以相机贴地后视线仍继续上仰，而钳位边界处两条视线重合，过渡连续（`cam.pos / cam.look` 仍是原 `smooth = 15` 指数平滑，`setCam` 从 -0.85 拉回 0.22 逐帧仰角最大跳变 ≈6.4°，无跳变）。
 - 实测仰角（`elev = asin(camera.getWorldDirection().y)`，步道平地、水平无遮挡）：pitch=-0.85 时 7.2 m 距离 **47.6°**、2.4 m **45.3°**、14 m **48.2°**；相机 y 恒 ≥ `walkH + 0.45`（贴地时等于地面 +0.45）；在正门 / 喷泉 / 码头 / 舞台 / 灯塔 / 机械区 / 摩天轮 / 过山车旁把相机往建筑方向推再抬头，同样 47.6°、`col.resolve` 推出距离 0（不在碰撞体内）。默认 pitch=0.22 时俯视 -14.1°；pitch 上限 1.25 为俯视。
 - 不受影响：滚轮缩放（2.4–14 m，独立改 `cam.dist`）、乘坐环视（`rideLook.pitch` 仍 -0.42–0.95，乘坐/退出时不动 `cam.pitch` 的范围逻辑）、巡航模式（`applyLook` 直接 return）、`__park.state.camPitch` 原样反映当前值。
+
+## 长椅坐下 / 沙滩躺椅躺下休息（Task J）
+
+- **可互动点**（`park.js` 的 `addRestPoint(kind, x, z, ry, y0, o)`）：共 **68 个**（17 长椅 + 51 躺椅），`ctx.interactables` 从 9 个增加到 **77** 个。
+  - `sit`（17 张长椅，`id: bench1..bench17`）：入口广场拱门两侧 2 张（`±12.5, 104, y=0.6`）、前庭 2 张（`±24, 123.8`）、中央花园喷泉环形 8 张（`r=15.2`，deg 30/60/120/150/210/240/300/330）、滨海步道 5 张（`32.2` 处 z=-40/0/40，`34.6` 处 z=10/50）；全部远离主街两排摊位。
+  - `lie`（**所有沙滩躺椅**都能躺下，51 张，`id: lounge1..lounge51`）：
+    - `lounge1..lounge48`：遮阳伞排里的**装饰躺椅**（`rng(777)` 生成的 24 把伞 × 每把 2 张，`offsets [1.5, 0.4, ry 0.4] / [-1.4, -0.7, ry -0.5]`），在生成循环里逐张 `addRestPoint('lie', lx, lz, ry, ly, { seatTop: 0.355 })`，朝向/高度就是躺椅真实位置与 `natH`。
+    - `lounge49..lounge51`：`sunLounger()` 新建的 3 张躺椅（带碰撞体 `col.addBox(..., 'lounger', y0+0.42)`，顶面可踏）：沙滩 `x=58, z=68 / 73 / 78`，`ry=π/2` 面朝大海，位于木栈道坡道与遮阳伞行（`x≥61`）之间的空沙地（`seatTop: 0.42` 含坐垫）。
+  - 每个互动点携带 `kind: 'sit'|'lie'`、`seat {x,y,z,heading}`（休息时玩家 root 停放点）与 `exit {x,z,heading}`：`sit` 的 `seat` 在凳子中心（`y = y0+0.025`）、`exit` 在家具正面外 0.92m；`lie` 的 `seat` 在**脚端**（躺椅 local +z 0.82m 处，`y = 地面 + seatTop + 0.125`，头朝靠背 / local -z）、`exit` 在脚端外 1.5m。`r` 分别 2.2 / **2.1**（相邻躺椅最小间距 3.10m，站在任意一张的出口或 8 个方向 1.2m 处都只命中它自己）；`y = 地面高`（对应 `findNearestInteractable` 的纵向判据）。
+- **交互流程**（`main.js`）：
+  - `interactPromptKey(it)`：`bench*` → 池键 `bench`（「坐下休息」），`lounge*` → `lounge`（「躺下休息」），其余照旧用 `it.id`；休息中提示键固定 `rest-up`（「起身」）。`#prompt-text` 池新增这 3 条，`#toast` 池新增 `rest-sit / rest-lie / rest-up`。
+  - `tryInteract()`：休息中再按 E → `standUp()`；`switch default` 里 `it.kind === 'sit'|'lie'` → `startRest(it)`（`player.setResting(...)`、清空 `keys/jumpQueued`、收起设施介绍卡、播放 click 音 + toast）。
+  - `standUp()`：`player.endResting()` 清状态并把 `restBlend/lieBlend` 立即归 0，再用 `col.resolve(exit, player.radius, walkH, stepUp)` 把起身点推离碰撞体后 `player.teleport(exit.x, exit.z, exit.heading)`；51 张躺椅 + 17 张长椅的起身点碰撞挤出位移均为 0。
+  - 移动输入 / 跳键起身：`frame()` 里休息中检测 `inp.f/b/l/r`、摇杆 `|mf,ms| > 0.15` 或 `inp.jump` → **吞掉本帧输入**再 `standUp()`（坐下期间位移恒 0，不会一按 W 就滑走；按住不放则下一帧起正常行走）；`queueJump()` 在休息中不播跳跃音。
+  - 自动结束休息：`boardRide()` / `setCruise(true)` / `resetToSpawn()` / `__park.teleport()` 都先 `endResting()`（乘坐前若还在椅子上先起身）。`frame()` 的游客碰撞推挤加了 `&& !player.resting`，NPC 不会把休息中的角色挤下凳子。
+  - 休息中相机仍是步行轨道相机（`mode === 'walk'`）：可环绕、可 `cam.pitch < 0` 仰望天空。
+- **姿态**（`character.js`）：`root.rotation.order = 'YXZ'`；`P.resting = { id, kind, x, y, z, heading, exit }`，`P.update` 休息分支锁位置/速度后只跑 `animate()`。
+  - `restBlend`（dt×8）叠加坐姿：`legLx/legRx -1.36`、`knee 1.3`、`legLz ±0.09`、`foot 0.06`、`armLx -0.34`、`armLz ±0.16`、`fore -0.78`、`bodyY -0.36`、`bodyRx -0.05`（微靠椅背）、`headX 0.02`。
+  - `lieBlend`（dt×6）叠加躺姿：`LIE_PITCH = -π/2`（**整身放平**，正面朝上，脚端在 root / 头朝靠背），`root.rotation.x = LIE_PITCH · lieBlend`；上身在靠背处翘起由**躯干关节**承担：`torso.rotation.x = LIE_RECLINE(0.42) · lieBlend`（否则支点在脚底，全身会被撬成斜的、骨盆悬空——返工踩过）；`legLx -0.16 / legRx -0.24`、`knee 0.32 / 0.46`、`legLz ±0.12`、`armLx -0.1`、`armLz ±0.34`、`fore -0.4`、`bodyY 0`、`headX 0.06`。
+  - 两个混合权重为 0 时各关节值与原实现逐项相同（`lb === 0` 时 `root.rotation.x = 0`、`torso.rotation.x = 0`），走路/奔跑/跳跃（不抬手）/乘坐坐姿/气球姿态不受影响。实测：漫步 `moveBlend 0.998, armLx/armRx ±0.14`；跳跃 `airBlend 0.809, armLx 0.096, armRx 0.058, fore ±0.115`（手臂贴身低位）；摩天轮乘坐 `sitBlend 0.997, legLx -1.416, bodyY -0.36`；气球 `armRx -0.55, foreRx -1.15`。
+- **调试**：`__park.state` 新增 `resting`（`null | 'sit' | 'lie'`）、`restId`、`restBlend`、`lieBlend`、`rootPitch`；`player.pose()` 新增 `kneeLx/kneeRx/legLz/legRz/footLx/footRx/bodyY/bodyRx/bodyRz/torsoY/torsoRx/headX/rootPitch/restBlend/lieBlend`（原有字段不变）；`player.bbox()` 返回人体包围盒（排除气球，用于量躺姿是否水平/贴椅面/不穿地）；`__park.standUp` 暴露起身函数。每个互动点可在 `__park.interactables` 里按 `kind` 筛出，`seat / exit` 坐标直接可读。
+- **验证**（Playwright Chrome，桌面 1440×900 + 触屏 844×390；脚本 `.agents/taskj/verify.mjs` 与 `.agents/taskj/probe-lie.mjs`，均 `fails=[]`、`pageErrors=[]`）：
+  - `probe-lie.mjs` 遍历**全部 51 张躺椅**：`teleport(exit)` → `nearest` = 该 id、`prompt` = 躺下休息 → `interact()` → `resting='lie'`、`restBlend≈0`、`lieBlend≈0.99`、`rootPitch≈-π/2`、`torsoRx≈0.42`、位置贴 `seat`（误差 < 0.05m）→ 人体包围盒：平均 高 0.725m（站姿约 1.9m）、底边高于站立地面 0.278m（躺在垫子上、不穿地）、身体中心沿椅轴 -0.10m（居中在椅面上）→ 再 `interact()` 起身，`col.resolve` 挤出 0。以每张躺椅为中心、半径 1.2m 的 **8 个方向**走近：**408/408 = 100%** 命中该躺椅；相邻躺椅最小间距 3.10m，无「按 E 躺到隔壁」。
+  - `verify.mjs` 桌面：17 张长椅逐张 + 躺椅抽样 6 张（前 3 后 3）走完整流程（含左右环绕/仰望天空 `setCam(1.2,-0.7,6)`、起身后按 W 能走）；另对装饰躺椅 `lounge1` 用真实 `E` 键躺下 / 起身；触屏 844×390：装饰躺椅点提示条躺下 / 起身、新躺椅点「互动」躺下后推摇杆 / 按「跳」起身（不位移、不跳），提示条与 `互动` 键均工作、无横向溢出。
+  - 姿态实测：坐 `restBlend 0.999, legLx -1.358, kneeLx 1.298, bodyY -0.36, rootPitch 0`；躺 `lieBlend 0.993, rootPitch -1.56, torsoRx 0.417, legLx -0.159, armLz 0.338`；起身输入：W 当帧 `resting → null` 且位移 < 0.12m，Space 起身不跳，摇杆起身当帧位移 < 0.15m；自动结束：`setCruise(true)` / `teleport()` / `R` 都清 `resting`；不串台：气球小铺 → 只发气球，摩天轮 → `mode 'riding'` 且 `restBlend/lieBlend = 0`。
+  - 侧视截图（`.agents/taskj/shots/lie-umbrella.png`、`lie-umbrella-close.png` 装饰躺椅、`lie-sunlounger.png` 新躺椅）：人物仰躺，脚在床尾、骨盆与大腿贴在平床上、上身在靠背处抬起、头枕在靠背顶部，不悬空不穿椅面。
+  - 帮助弹窗桌面 `.help-keys` 与触屏 `.help-touch` 都含「长椅 / 躺椅 … 按 E 坐下 / 躺下休息，再按 E 或移动键起身」条目。
 
 ## 已知取舍
 
