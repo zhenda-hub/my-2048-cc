@@ -250,34 +250,15 @@ function applyLook(dx, dy) {
   cam.pitch = clamp(cam.pitch + dy * 0.0028, CAM_PITCH_MIN, CAM_PITCH_MAX);
 }
 
-// pointer: mouse = pointer lock on click / drag fallback / tap to inspect; touch = drag to look / tap to inspect
+// pointer: mouse = hold left button to drag-look / tap to inspect; touch = drag to look / tap to inspect
+// Pointer Lock is intentionally NOT used: on real desktops it warped the cursor to the top-left corner and
+// sometimes clipped the mouse to the primary screen's 1920×1080 area. The left-drag look below replaces it.
 let dragging = false, dragMoved = 0, dragStart = { x: 0, y: 0, t: 0 };
-let locked = false;
-// Pointer Lock on Chrome is broken when the window sits on a secondary monitor: locking warps the cursor to the
-// primary screen's origin (e.g. (18, 97)) and the camera jerks/spins. So skip pointer lock on a non-primary display
-// (or when disabled with ?lock=0 / __park.setPointerLock(false)) and keep the left-drag look fallback.
-function onSecondaryDisplay() {
-  try {
-    const sc = window.screen || {};
-    if (sc.isExtended === false) return false;
-    // availLeft/availTop are the current monitor's origin in virtual-screen coordinates; 0,0 = primary
-    if (typeof sc.availLeft === 'number' && typeof sc.availTop === 'number' && (sc.availLeft !== 0 || sc.availTop !== 0)) return true;
-    if (window.screenX < 0 || window.screenY < 0) return true;
-    if (typeof sc.width === 'number' && typeof sc.height === 'number' && (window.screenX >= sc.width || window.screenY >= sc.height)) return true;
-  } catch (_) { /* ignore */ }
-  return false;
-}
-const LOCK_QUERY = new URLSearchParams(window.location.search).get('lock');
-let lockOverride = LOCK_QUERY === '0' ? false : LOCK_QUERY === '1' ? true : null;   // null = auto
-function pointerLockAllowed() {
-  if (isTouch) return false;
-  if (lockOverride !== null) return lockOverride;
-  return !onSecondaryDisplay();
-}
+const locked = false;   // kept for state/debug compatibility — Pointer Lock is never requested
 let touchLook = null;   // { id, x, y, moved, t }
 const TOUCH_LOOK_SENS = 1.6;
 canvas.addEventListener('pointerdown', (e) => {
-  // 清屏态：画面拖动 / 滚轮照常转视角（恢复只走右下角「显示界面」按钮或 U 键），但不请求指针锁、不拾取设施
+  // 清屏态：画面拖动 / 滚轮照常转视角（恢复只走右下角「显示界面」按钮或 U 键），但不拾取设施
   if (e.pointerType === 'touch') {
     if (touchLook) return;   // one finger looks; a second finger is ignored
     touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now() };
@@ -286,7 +267,6 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
   dragging = true; dragMoved = 0; dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
-  if (!hudHidden && !locked && pointerLockAllowed() && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
 });
 window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') {
@@ -297,9 +277,9 @@ window.addEventListener('pointermove', (e) => {
     applyLook(dx * TOUCH_LOOK_SENS, dy * TOUCH_LOOK_SENS);
     return;
   }
-  let dx = 0, dy = 0;
-  if (document.pointerLockElement === canvas) { dx = e.movementX || 0; dy = e.movementY || 0; }
-  else if (dragging) { dx = e.movementX || 0; dy = e.movementY || 0; dragMoved += Math.abs(dx) + Math.abs(dy); }
+  if (!dragging) return;
+  const dx = e.movementX || 0, dy = e.movementY || 0;
+  dragMoved += Math.abs(dx) + Math.abs(dy);
   applyLook(dx, dy);
 });
 window.addEventListener('pointerup', (e) => {
@@ -318,8 +298,6 @@ window.addEventListener('pointercancel', (e) => {
   if (e.pointerType === 'touch') { if (touchLook && e.pointerId === touchLook.id) touchLook = null; return; }
   dragging = false;
 });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('lock', 2200); });
-document.addEventListener('pointerlockerror', () => { locked = false; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // single viewport-size sync for resize / orientationchange / fullscreenchange / screen.orientation
@@ -391,7 +369,7 @@ function openHelp() {
   if (isHelpOpen()) return;
   helpEl.classList.add('show');
   helpBtn.setAttribute('aria-expanded', 'true');
-  keys.clear(); jumpQueued = false; releasePointerLock();
+  keys.clear(); jumpQueued = false;
   try { helpCloseBtn.focus({ preventScroll: true }); } catch (_) { helpCloseBtn.focus(); }
 }
 function closeHelp() {
@@ -902,7 +880,6 @@ function mapZoomMax() {
 }
 function isMapZoomed() { return mapZoom > MAP_ZOOM_MIN + 0.001; }
 function isMapOverlayOpen() { return isMapZoomed() || mmList.classList.contains('open'); }
-function releasePointerLock() { if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (_) { /* ignore */ } } }
 let mapWasZoomed = false;
 function applyMapZoom() {
   mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
@@ -932,7 +909,7 @@ function setMapZoom(z) {
   if (nz === mapZoom) return;
   const opening = nz > MAP_ZOOM_MIN + 0.001;
   mapZoom = nz;
-  if (opening) { releasePointerLock(); keys.clear(); jumpQueued = false; }
+  if (opening) { keys.clear(); jumpQueued = false; }
   applyMapZoom();
 }
 mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
@@ -1085,7 +1062,7 @@ function mapFocusShortcut() {
     mapOpenBtn.focus({ preventScroll: true });
     return;
   }
-  setMapZoom(mapZoomMax());         // releases pointer lock + clears held movement keys
+  setMapZoom(mapZoomMax());         // clears held movement keys
   const btns = sideListBtns();
   focusMapRow(preferredRow(btns, null), 'side');
 }
@@ -1607,8 +1584,7 @@ function frame() {
     if (now >= game.toastUntil && toastCur) hideToast();
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
-    hudLock.classList.toggle('nolock', !pointerLockAllowed());
-    hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch && !hudHidden);
+    hudLock.classList.toggle('show', game.mode === 'walk' && !isTouch && !hudHidden);
     if (nav.target) updateNav(elapsed);
     if (mmList.classList.contains('open')) updateListDistances();
     drawMinimap(elapsed);
@@ -1699,9 +1675,6 @@ window.__park = {
   setHideHud(on) { return setHudHidden(on); },
   toggleHideHud: toggleHudHidden,
   get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
-  get pointerLock() { return { allowed: pointerLockAllowed(), locked, secondary: onSecondaryDisplay(), override: lockOverride }; },
-  setPointerLock(on) { lockOverride = on === null || on === undefined ? null : !!on; },
-  _onSecondaryDisplay: onSecondaryDisplay,
   enterFullscreen() { return attemptFullscreen(true); },
   exitFullscreen() { exitFullscreenSafe(); },
   toggleFullscreen,
