@@ -310,7 +310,11 @@ export function createPlayer(scene, col) {
     torso.rotation.y = torsoY;
     torso.rotation.x = LIE_RECLINE * lb;
     head.rotation.x = headX;
-    root.rotation.set(LIE_PITCH * lb, P.heading, 0);
+    // While seated (rides: jet ski / ferris wheel / coaster …) the ride's seat or boat owns the root's facing:
+    // boardRide() sets root.rotation to (0,0,0), so the rig points along the seat's +z (the boat's bow). Writing
+    // P.heading here every frame twisted the rider sideways on the seat and froze the minimap arrow on their old
+    // walking heading (the L→main merge lost this guard once; keep it). Resting (bench / lounger) is NOT sitting.
+    if (!P.sitting) root.rotation.set(LIE_PITCH * lb, P.heading, 0);
     if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
   }
   // debug / verification: the rig groups + a cheap snapshot of the current limb angles

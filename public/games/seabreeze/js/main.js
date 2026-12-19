@@ -776,6 +776,33 @@ const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el)
 const promptNames = [...hudPromptText.querySelectorAll('.pr-name')];
 let promptShown = '';
 const infoTip = $('fac-tip'), infoTipName = $('fac-tip-name'), infoClose = $('info-close');
+// early jet ski boundary warning (top-centre): static label pool (border / shore) + a value node for the remaining
+// distance in whole metres. Only classes flip; the value node is written only when the integer changes.
+const jetWarnEl = $('jet-warn'), jetWarnDist = $('jet-warn-dist');
+const jetWarnPool = new Map([...jetWarnEl.querySelectorAll('.jw-i')].map((el) => [el.dataset.w, el]));
+let jetWarnOn = false, jetWarnKind = '', jetWarnM = -1;
+function updateJetWarn() {
+  const r = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide : null;
+  const on = !!(r && r.warn);
+  if (on !== jetWarnOn) {
+    jetWarnOn = on;
+    jetWarnEl.classList.toggle('on', on);
+    document.body.classList.toggle('jet-warn-on', on);
+    if (!on) {
+      if (jetWarnKind && jetWarnPool.get(jetWarnKind)) jetWarnPool.get(jetWarnKind).classList.remove('on');
+      jetWarnKind = ''; jetWarnM = -1;
+    }
+  }
+  if (!on) return;
+  const kind = r.warnKind === 'shore' ? 'shore' : 'border';
+  if (kind !== jetWarnKind) {
+    if (jetWarnKind) jetWarnPool.get(jetWarnKind).classList.remove('on');
+    jetWarnPool.get(kind).classList.add('on');
+    jetWarnKind = kind;
+  }
+  const m = Math.max(0, Math.ceil(r.edgeMargin));
+  if (m !== jetWarnM) { jetWarnM = m; jetWarnDist.textContent = String(m); }
+}
 const infoKindEls = [...document.querySelectorAll('#info-kind .kind-i')];
 const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info-desc');
 
@@ -1347,6 +1374,20 @@ function drawMinimap(t) {
   mctx.clearRect(0, 0, MMSIZE, MMSIZE);
   mctx.drawImage(mapBg, 0, 0);
   const k = mapZoom > MAP_ZOOM_MIN + 0.001 ? 1.55 : 1;   // bigger markers on the enlarged map
+  // jet ski navigable-sea boundary (the arena box the boat cannot leave): dashed frame, coral + thicker while the
+  // early boundary warning is active so the player can see where the limit is before hitting it
+  const jetRide = rides.jetski;
+  if (jetRide && jetRide.arena) {
+    const ar = jetRide.arena;
+    const b0 = mapXY(ar.minX, ar.minZ), b1 = mapXY(ar.maxX, ar.maxZ);
+    const hot = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' && game.activeRide.warn;
+    mctx.save();
+    mctx.setLineDash([16, 10]);
+    mctx.lineWidth = (hot ? 6.5 : 4.2) * k;
+    mctx.strokeStyle = hot ? 'rgba(255,150,110,0.96)' : 'rgba(255,222,160,0.62)';
+    mctx.strokeRect(b0.X, b0.Z, b1.X - b0.X, b1.Z - b0.Z);
+    mctx.restore();
+  }
   // walkway route (solid gold line with dark casing; no dashed lines or labels)
   if (nav.target && nav.waypoints && nav.waypoints.length) {
     const pts = [[player.pos.x, player.pos.z], ...nav.waypoints];
@@ -1607,6 +1648,7 @@ function frame() {
     if (now >= game.toastUntil && toastCur) hideToast();
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
+    updateJetWarn();
     hudLock.classList.toggle('nolock', !pointerLockAllowed());
     hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch && !hudHidden);
     if (nav.target) updateNav(elapsed);
@@ -1661,6 +1703,7 @@ window.__park = {
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
       distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
+      jetWarn: { on: jetWarnOn, kind: jetWarnKind || null, dist: jetWarnOn ? jetWarnM : null },
       resting: player.resting ? player.resting.kind : null, restId: player.resting ? player.resting.id : null,
       restBlend: +player.restBlend.toFixed(3), lieBlend: +player.lieBlend.toFixed(3), rootPitch: +player.root.rotation.x.toFixed(3),
     };

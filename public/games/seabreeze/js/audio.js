@@ -8,7 +8,7 @@ export function createAudio() {
   const isJetski = (id) => typeof id === 'string' && id.indexOf('jetski') === 0;
   // Drop tower timeline, kept in sync with rides.js: free fall starts at 7.3 s and the carriage hits the catch at 8.95 s.
   const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
-  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiFilter: null, jetskiGain: null };
+  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null };
 
   // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest.
   const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
@@ -54,11 +54,15 @@ export function createAudio() {
     df.type = 'bandpass'; df.frequency.value = 700; df.Q.value = 0.5; dg.gain.value = 0;
     ds.connect(df); df.connect(dg); dg.connect(sfx); ds.start();
     state.dropGain = dg; state.dropFilter = df;
-    // jet ski engine: low sawtooth through a lowpass (pitch / level follow speed in update)
-    const jo = ctx.createOscillator(), jf = ctx.createBiquadFilter(), jg = ctx.createGain();
-    jo.type = 'sawtooth'; jo.frequency.value = 68; jf.type = 'lowpass'; jf.frequency.value = 340; jg.gain.value = 0;
-    jo.connect(jf); jf.connect(jg); jg.connect(sfx); jo.start();
-    state.jetskiOsc = jo; state.jetskiFilter = jf; state.jetskiGain = jg;
+    // jet ski engine: soft triangle (the tone) + a quiet detuned sawtooth (the two-stroke growl), both through a
+    // low lowpass with no resonance. The old single sawtooth through a Q=1 lowpass up to ~1.2 kHz put its 5th–10th
+    // harmonics right in the ear's sensitive band -> shrill. Cutoff now stays ≤ 650 Hz, Q 0.7, fundamental 58–128 Hz.
+    const jo = ctx.createOscillator(), jo2 = ctx.createOscillator(), jg2 = ctx.createGain(), jf = ctx.createBiquadFilter(), jg = ctx.createGain();
+    jo.type = 'triangle'; jo.frequency.value = 58; jo.detune.value = -5;
+    jo2.type = 'sawtooth'; jo2.frequency.value = 58; jo2.detune.value = 7; jg2.gain.value = 0.3;
+    jf.type = 'lowpass'; jf.frequency.value = 210; jf.Q.value = 0.7; jg.gain.value = 0;
+    jo.connect(jf); jo2.connect(jg2); jg2.connect(jf); jf.connect(jg); jg.connect(sfx); jo.start(); jo2.start();
+    state.jetskiOsc = jo; state.jetskiOsc2 = jo2; state.jetskiFilter = jf; state.jetskiGain = jg;
     return true;
   }
 
@@ -119,12 +123,12 @@ export function createAudio() {
       else if (id === 'pendulum') { tone('triangle', 220, 220, t, 0.18, 0.15); tone('triangle', 293.7, 293.7, t + 0.2, 0.22, 0.13); tone('sine', 196, 196, t + 0.42, 0.34, 0.12); }
       else if (id === 'bumper') { tone('square', 147, 196, t, 0.12, 0.08); tone('square', 196, 262, t + 0.14, 0.16, 0.08); }
       else if (isJetski(id)) {
-        // engine catching: sawtooth rev-up + a short spray hiss, all on the sfx bus (all jet skis)
-        tone('sawtooth', 62, 148, t, 0.36, 0.13, sfx, 0.05);
-        tone('square', 124, 296, t + 0.06, 0.3, 0.045, sfx, 0.05);
+        // engine catching: soft triangle rev-up + low-passed water chuff (no square / high-pass hiss), on the sfx bus.
+        // Was: sawtooth 62→148 Hz + square 124→296 Hz (odd harmonics up to ~3 kHz) + highpass 1400 Hz noise.
+        tone('triangle', 50, 104, t, 0.34, 0.12, sfx, 0.06);
         const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-        f.type = 'highpass'; f.frequency.value = 1400; env(g, t, 0.02, 0.07, 0.3);
-        n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.36);
+        f.type = 'lowpass'; f.frequency.value = 760; f.Q.value = 0.5; env(g, t, 0.015, 0.05, 0.28);
+        n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.34);
       }
     },
     rideStop() {
@@ -136,13 +140,14 @@ export function createAudio() {
     // short splash/thud when a jet ski bumps a visible object (or kisses a border) — sfx bus
     jetskiBump(strong = true) {
       if (!ok()) return; const t = ctx.currentTime;
-      tone('sine', strong ? 150 : 110, strong ? 46 : 70, t, 0.2, strong ? 0.3 : 0.12, sfx, 0.006);
+      // low hull thud + short low-passed water slap (the old 950 Hz band-passed noise read as a sharp hiss)
+      tone('sine', strong ? 132 : 104, strong ? 46 : 70, t, 0.2, strong ? 0.26 : 0.11, sfx, 0.008);
       const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.frequency.value = strong ? 950 : 600; f.Q.value = 0.8; env(g, t, 0.01, strong ? 0.16 : 0.06, 0.22);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.28);
+      f.type = 'lowpass'; f.frequency.value = strong ? 460 : 340; f.Q.value = 0.6; env(g, t, 0.012, strong ? 0.13 : 0.055, 0.2);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.26);
     },
     // engine loop state (debug / verification)
-    get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
+    get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, cutoff: state.jetskiFilter ? +state.jetskiFilter.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
     // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}
     update(dt, pos) {
       if (!ctx || ctx.state !== 'running') return;
@@ -168,13 +173,16 @@ export function createAudio() {
         state.coasterGain.gain.setTargetAtTime(0.03 + sp * 0.32, t, 0.08);
         state.coasterFilter.frequency.setTargetAtTime(260 + sp * 480, t, 0.08);
       } else if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, t, 0.12);
-      // jet ski engine loop: level / pitch follow the throttle speed (any member of the jet ski fleet)
+      // jet ski engine loop: level / pitch follow the throttle speed (any member of the jet ski fleet).
+      // Slow time constants (0.12 s) make the rev-up / rev-down glide instead of stepping with the speed value.
       if (on && isJetski(state.rideId) && state.jetskiGain) {
         const sp = Math.min(1, (pos.jetskiSpeed || 0) / 14);
-        state.jetskiGain.gain.setTargetAtTime(0.028 + sp * 0.105, t, 0.08);
-        state.jetskiOsc.frequency.setTargetAtTime(64 + sp * 128, t, 0.08);
-        state.jetskiFilter.frequency.setTargetAtTime(320 + sp * 920, t, 0.08);
-      } else if (state.jetskiGain) state.jetskiGain.gain.setTargetAtTime(0, t, 0.12);
+        const f = 58 + sp * 70;
+        state.jetskiGain.gain.setTargetAtTime(0.020 + sp * 0.070, t, 0.1);
+        state.jetskiOsc.frequency.setTargetAtTime(f, t, 0.12);
+        if (state.jetskiOsc2) state.jetskiOsc2.frequency.setTargetAtTime(f, t, 0.12);
+        state.jetskiFilter.frequency.setTargetAtTime(210 + sp * 440, t, 0.12);
+      } else if (state.jetskiGain) state.jetskiGain.gain.setTargetAtTime(0, t, 0.1);
       // drop tower: countdown beeps on the way up, rushing air during the fall, one low thump at the catch
       if (on && state.rideId === 'drop' && state.dropGain) {
         const tt = pos.dropT || 0; let dgv = 0;
