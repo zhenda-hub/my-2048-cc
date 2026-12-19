@@ -148,7 +148,8 @@ export function buildRides(ctx) {
     B.cylB('concrete', 2.2, 2.6, 0.5, CX, 0, CZ, { seg: 16 });
     col.addCircle(CX, CZ, 2.9, 'ferris-base');
     const ride = {
-      id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null, 
+      id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null,
+      wheel: wheelGroup, rim: { CX, CZ, HUB, R, N },   // exposed for the night light show (rim lamp chase rides on wheel)
       stat: '轮盘半径 26m · 轮心高 31m · 最高点 57m · 24 个轿厢',
       board() {
         const target = -Math.PI / 2;
@@ -1045,6 +1046,8 @@ export function buildRides(ctx) {
         }`,
     });
     const beamMats = { outer: beamMat(0.13, 1.4), inner: beamMat(0.18, 2.0) };
+    const baseBeamColor = new THREE.Color(1.0, 0.82, 0.54);
+    const BEAM_BASE_OP = { outer: 0.13, inner: 0.18 };
     const geoOuter = coneGeo(0.45, 8.5), geoInner = coneGeo(0.3, 2.6);
     const beams = [];
     for (const a of [0, Math.PI]) {
@@ -1097,6 +1100,8 @@ export function buildRides(ctx) {
     const nightOnly = [...beams, seaPath, ...halos.map((h) => h.s)];
     rides.lighthouseBeam = {
       id: 'lhbeam', group: bg, materials: beamMats, seapath: seaPath, halos,
+      // `showLevel / beat / showColor` are written by show.js: 0 / default colour = the base night beam
+      showLevel: 0, beat: 0, showColor: new THREE.Color(0xfff0c0), beamSpeed: BEAM_OMEGA,
       get snapshot() {
         return {
           night: +uBeamNight.value.toFixed(3), visible: bg.visible && beams[0].visible,
@@ -1111,7 +1116,15 @@ export function buildRides(ctx) {
         const n = clamp(night, 0, 1), on = n > 0.015;
         uBeamTime.value = t;
         uBeamNight.value = n;
-        bg.rotation.y = t * BEAM_OMEGA;
+        const sw = this.showLevel || 0;
+        this.beamSpeed = BEAM_OMEGA + 0.6 * sw;
+        bg.rotation.y += dt * this.beamSpeed;
+        const opBoost = 1 + sw * (1.14 + 1.86 * (this.beat || 0));
+        for (const k of ['outer', 'inner']) {
+          const u = beamMats[k].uniforms;
+          u.uColor.value.copy(baseBeamColor).lerp(this.showColor, sw);
+          u.uOpacity.value = BEAM_BASE_OP[k] * opBoost;
+        }
         if (nightOnly[0].visible !== on) for (const o of nightOnly) o.visible = on;
         // lamp core / lens / halo follow the night blend smoothly (day = dull glass, night = warm white glare)
         coreMat.emissiveIntensity = 0.25 + 5.0 * n;

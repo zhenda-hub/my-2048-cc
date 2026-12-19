@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>海风湾游乐园 · 第三人称 3D 漫游</title>
-  <meta name="description" content="第三人称 3D 海滨游乐园自由漫游：电脑用 WASD 行走奔跑跳跃，手机和平板横屏用摇杆与按键游玩，乘坐摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车和摆渡船，昼夜切换看灯光，还能自动巡航绕园一周。">
+  <meta name="description" content="第三人称 3D 海滨游乐园自由漫游：电脑 WASD 行走、手机横屏摇杆游玩，乘坐摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船和摩托艇；切到夜晚看喷泉与摩天轮灯光秀，还有定时巡游花车队伍，可自动巡航绕园一周。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2310263f' stroke='%23f2b84b' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23e2604c'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -66,6 +66,10 @@
         <button id="btn-hide-hud" type="button" title="清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)" aria-pressed="false"><span class="hide-lbl">▣ 清屏</span> <kbd>U</kbd></button>
         <button id="btn-fullscreen" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤢ 退出</span></span></button>
         <span class="fps" id="fps"><span id="fps-num">--</span> fps</span>
+      </div>
+      <div class="btns act-row">
+        <button id="btn-show" type="button" title="夜间灯光秀：开 / 关 / 重看 (V)" aria-pressed="false"><span class="show-lbl"><span class="show-i" data-s="off">✦ 灯光秀</span><span class="show-i" data-s="on">✧ 灯光秀中</span></span> <kbd>V</kbd></button>
+        <button id="btn-parade" type="button" title="巡游：立即开始 / 停止 (P)" aria-pressed="false"><span class="parade-lbl"><span class="parade-i" data-p="off">♪ 巡游</span><span class="parade-i" data-p="on">♫ 巡游中</span></span> <kbd>P</kbd></button>
       </div>
     </div>
 
@@ -162,6 +166,9 @@
       <span class="toast-i" data-k="dog-no-room">前面没地方扔飞盘，换个方向试试</span>
       <span class="toast-i" data-k="welcome">欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧</span>
       <span class="toast-i" data-k="fs-unsupported">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span>
+      <span class="toast-i" data-k="show-start">夜间灯光秀开始了！喷泉、摩天轮轮缘灯、舞台光束与主街串灯随音乐律动</span>
+      <span class="toast-i" data-k="show-stop">灯光秀已停止 · 按 V 或点「灯光秀」可重新开始</span>
+      <span class="toast-i" data-k="parade-start">巡游开始啦！队伍正从入口广场沿主街走向喷泉环</span>
     </div>
     <div id="lockhint">按住鼠标左键拖动转视角 · 滚轮缩放</div>
 
@@ -214,7 +221,7 @@
       <div><kbd>Shift</kbd><span>奔跑</span><kbd>Space</kbd><span>跳跃</span></div>
       <div><kbd>鼠标</kbd><span>转视角</span><kbd>滚轮</kbd><span>缩放</span></div>
       <div><kbd>E</kbd><span>互动 / 上下设施</span><kbd>R</kbd><span>回入口</span></div>
-      <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span><kbd>U</kbd><span>清屏</span></div>
+      <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span><kbd>U</kbd><span>清屏</span><kbd>V</kbd><span>灯光秀</span><kbd>P</kbd><span>巡游</span></div>
     </aside>
 
     <!-- 触屏（手机 / 平板横屏）：左下摇杆 + 右下动作键，右侧拖动转视角 -->
@@ -261,6 +268,8 @@
           <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面端同样如此）。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>
           <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁点「互动」骑上摩托艇：左下摇杆向上推加速、向下拉减速 / 倒车、左右推转向，松手滑行减速；可开到三面海上的椰风岛、海鸥岛、听潮岛、珊瑚岛，再点「互动」在最近的沙滩或岛岸下艇，站在岸边再点「互动」回到艇上；快开到海域边界或岸边浅滩时，屏幕上方会提前出现警示并显示剩余距离（地图上的虚线是海区边界）</p>
+          <div><kbd>灯光秀</kbd></div><p>把时段切到夜晚，约 2 秒后夜间灯光秀自动开始：喷泉随节拍变色、摩天轮轮缘灯追逐、海滨舞台光束与频闪、主街串灯和灯塔光束联动，并响起节日音乐，约 72 秒一轮循环。右上第二行「✦ 灯光秀」按钮或外接键盘 V 可随时开关 / 重看（白天按会先切到夜晚）；切回黄昏或正午时平滑结束并恢复原样</p>
+          <div><kbd>巡游</kbd></div><p>巡游队伍（领队、旗手、气球、鼓手、小丑、舞者与花车）约每 90 秒从入口广场出发：沿主街南下 → 绕中央花园喷泉环 → 沿主街返回，全程约 80 秒；右上第二行「♪ 巡游」按钮或外接键盘 P 可立即开始 / 停止。队伍不阻挡角色，可从中间穿行</p>
           <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
           <div><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Esc</kbd></div><p>地图打开时：↑↓ / Home / End 移动列表高亮，Enter 前往 / 取消导航，Esc 依次关闭列表、大地图（不退出游戏）</p>
         </div>
@@ -284,7 +293,9 @@
         <div><kbd>↑</kbd><kbd>↓</kbd> / <kbd>Home</kbd><kbd>End</kbd></div><p>地图打开时移动列表高亮行（此时方向键不驱动角色，关闭地图后恢复）</p>
         <div><kbd>Enter</kbd></div><p>对当前高亮的目的地开始导航；已在导航中的那一项再按一次取消导航</p>
         <div><kbd>Esc</kbd></div><p>依次关闭：目的地弹窗 → 列表焦点 → 大地图（不退出游戏）；地图打开期间角色移动 / 奔跑 / 跳跃 / 互动 / 回入口暂停，N / C / M / H 仍可用</p>
-        <div><kbd>N</kbd></div><p>时段三态循环：黄昏 → 夜晚（路灯、广场、摩天轮、灯塔点光源与灯泡亮起）→ 正午（阳光高照、园灯全灭）</p>
+        <div><kbd>N</kbd></div><p>时段三态循环：黄昏 → 夜晚（路灯、广场、摩天轮、灯塔点光源与灯泡亮起，约 2 秒后夜间灯光秀自动开始）→ 正午（阳光高照、园灯全灭）</p>
+        <div><kbd>V</kbd></div><p>夜间灯光秀开 / 关 / 重看：喷泉随节拍变色、摩天轮轮缘灯追逐、海滨舞台追光与频闪、主街串灯与灯塔光束联动，配 120 BPM 节日音乐，约 72 秒一轮循环；白天按会先切到夜晚再开演，切回黄昏 / 正午自动平滑淡出</p>
+        <div><kbd>P</kbd></div><p>巡游：立即开始 / 停止巡游队伍（领队、旗手、气球、鼓手、小丑、舞者 + 花车）；自动约每 90 秒一趟，从入口广场沿主街绕喷泉环返回</p>
         <div><kbd>C</kbd></div><p>自动巡航：镜头沿高空航线绕园飞行，再按 C（或 E）返回角色</p>
         <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、大摆锤与碰碰车启动音 / 碰撞音、气球/小吃/跳跃落地、狗狗的汪汪与摇尾、飞盘破风 / 叼住等反馈音</p>
         <div><kbd>R</kbd></div><p>回到入口广场</p>

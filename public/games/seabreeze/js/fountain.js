@@ -42,6 +42,8 @@ function makeWaterMaterial({ color, nightColor, opacity, y0, y1, a0, a1, streak 
       uColor: { value: new THREE.Color(color) }, uNightColor: { value: new THREE.Color(nightColor) },
       uY0: { value: y0 }, uY1: { value: y1 }, uA0: { value: a0 }, uA1: { value: a1 },
       uStreak: { value: streak }, uFlow: { value: flow }, uSwirl: { value: swirl },
+      // light-show overlay: uShow 0..1 + tint colour (show.js); 0 = untouched base look
+      uShow: { value: 0 }, uTint: { value: new THREE.Color(0xffffff) },
     },
     vertexShader: /* glsl */`
       varying vec3 vWorld;
@@ -53,8 +55,8 @@ function makeWaterMaterial({ color, nightColor, opacity, y0, y1, a0, a1, streak 
     fragmentShader: /* glsl */`
       precision highp float;
       varying vec3 vWorld;
-      uniform float uTime, uNight, uOpacity, uY0, uY1, uA0, uA1, uStreak, uFlow, uSwirl;
-      uniform vec3 uColor, uNightColor;
+      uniform float uTime, uNight, uOpacity, uY0, uY1, uA0, uA1, uStreak, uFlow, uSwirl, uShow;
+      uniform vec3 uColor, uNightColor, uTint;
       void main() {
         float yK = clamp((vWorld.y - uY0) / max(0.001, uY1 - uY0), 0.0, 1.0);
         float a = mix(uA0, uA1, smoothstep(0.0, 1.0, yK));
@@ -65,6 +67,7 @@ function makeWaterMaterial({ color, nightColor, opacity, y0, y1, a0, a1, streak 
         a *= 0.70 + 0.20 * s1 + 0.10 * s2;
         a *= 1.0 + 0.35 * uNight;
         vec3 col = mix(uColor, uNightColor, uNight);
+        col = mix(col, uTint, clamp(uShow, 0.0, 1.0) * 0.6);   // light-show colour wash
         gl_FragColor = vec4(col, clamp(a * uOpacity, 0.0, 1.0));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -305,16 +308,25 @@ export function createFountain(scene) {
   lightCrown.position.set(CX, 5.1, CZ); lightCrown.name = 'fountain-light-crown'; lightCrown.visible = false;
   group.add(lightCrown);
 
+  const BASE_GLOW = new THREE.Color(0xa9e8ff), BASE_UNDER = new THREE.Color(0x7fd4ff), BASE_CROWN = new THREE.Color(0xffd0a0);
+
   // ---------------- per-frame update ----------------
+  // `show` (optional) = { level 0..1, beat 0..1, tint, tint2 } from show.js; absent / level 0 = original look
   const mistArr = mistSys.arr;
-  function update(dt, elapsed, night = 0) {
+  function update(dt, elapsed, night = 0, show = null) {
     const t = elapsed;
+    const sw = show ? Math.max(0, Math.min(1, show.level || 0)) : 0;
+    const sbeat = show ? (show.beat || 0) : 0;
     // central column: breathing pulse (scaled from the base)
     const pulse = 1 + Math.sin(t * 7.3) * 0.04 + Math.sin(t * 11.1 + 1.2) * 0.022;
     jet.scale.set(1 + (pulse - 1) * 0.5, pulse, 1 + (pulse - 1) * 0.5);
     core.scale.set(1, 1 + Math.sin(t * 9.1 + 0.6) * 0.06 + Math.sin(t * 13.7) * 0.025, 1);
-    for (const m of waterMats) { m.uniforms.uTime.value = t; m.uniforms.uNight.value = night; }
-    jet.material.uniforms.uOpacity.value = 0.78 + 0.12 * night;
+    for (const m of waterMats) {
+      m.uniforms.uTime.value = t; m.uniforms.uNight.value = night;
+      m.uniforms.uShow.value = sw;
+      if (show && show.tint) m.uniforms.uTint.value.copy(show.tint);
+    }
+    jet.material.uniforms.uOpacity.value = 0.78 + 0.12 * night + 0.14 * sw * sbeat;
     for (const m of rippleMats) { m.uniforms.uTime.value = t; m.uniforms.uNight.value = night; }
 
     // droplets: closed-form ballistic arcs, phase-cycled
@@ -349,11 +361,25 @@ export function createFountain(scene) {
     mistSys.attr.needsUpdate = true;
     mistSys.pts.material.opacity = 0.07 + 0.05 * night;
 
-    // night glow + lights
-    glowMat.opacity = night * 0.55;
-    const uI = 34 * night, cI = 16 * night;
-    lightUnder.intensity = uI; lightUnder.visible = uI > 0.3;
-    lightCrown.intensity = cI; lightCrown.visible = cI > 0.3;
+    // night glow + lights (light show tints / pulses them; level 0 restores the exact base colours)
+    if (sw > 0.001) {
+      const tint = show.tint, tint2 = show.tint2 || show.tint;
+      glowMat.color.copy(BASE_GLOW).lerp(tint, sw);
+      glowMat.opacity = night * (0.55 + sw * (0.28 + 0.32 * sbeat));
+      lightUnder.color.copy(BASE_UNDER).lerp(tint, sw);
+      lightCrown.color.copy(BASE_CROWN).lerp(tint2, sw);
+      const uI = 34 * night * (1 + sw * (0.55 + 0.75 * sbeat));
+      const cI = 16 * night * (1 + sw * (0.45 + 0.65 * sbeat));
+      lightUnder.intensity = uI; lightUnder.visible = uI > 0.3;
+      lightCrown.intensity = cI; lightCrown.visible = cI > 0.3;
+    } else {
+      glowMat.color.copy(BASE_GLOW);
+      glowMat.opacity = night * 0.55;
+      lightUnder.color.copy(BASE_UNDER); lightCrown.color.copy(BASE_CROWN);
+      const uI = 34 * night, cI = 16 * night;
+      lightUnder.intensity = uI; lightUnder.visible = uI > 0.3;
+      lightCrown.intensity = cI; lightCrown.visible = cI > 0.3;
+    }
   }
 
   // initial placement so the fountain is already populated on the first rendered frame
@@ -384,7 +410,11 @@ export function createFountain(scene) {
           { name: 'fountain-ripple-mid', opacity: +ripMidMat.uniforms.uOpacity.value.toFixed(3), y: +ripMid.position.y.toFixed(3) },
         ],
         glowOpacity: +glowMat.opacity.toFixed(3),
+        glowColor: '#' + glowMat.color.getHexString(),
         lightIntensity: [+lightUnder.intensity.toFixed(2), +lightCrown.intensity.toFixed(2)],
+        lightColors: ['#' + lightUnder.color.getHexString(), '#' + lightCrown.color.getHexString()],
+        showLevel: +(waterMats[0] ? waterMats[0].uniforms.uShow.value : 0).toFixed(3),
+        showTint: waterMats[0] ? '#' + waterMats[0].uniforms.uTint.value.getHexString() : null,
       };
     },
   };
