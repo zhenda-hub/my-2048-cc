@@ -109,18 +109,19 @@ export function createPlayer(scene, col) {
     P.pos.x = _cand.x; P.pos.z = _cand.z;
   }
 
-  // inp: { f, b, l, r, run, jump }  camYaw: orbit yaw of the camera
+  // inp: { f, b, l, r, run, jump } — or analog { mf, ms } from the touch joystick (forward / strafe, -1..1)
   P.update = (dt, inp, camYaw, t) => {
     if (P.sitting) { P.sitBlend += (1 - P.sitBlend) * Math.min(1, dt * 8); animate(dt, t); return; }
     if (P.frozen) { P.vel.set(0, 0, 0); P.speed = 0; animate(dt, t); return; }
-    const fwd = (inp.f ? 1 : 0) - (inp.b ? 1 : 0), str = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+    const fwd = inp.mf !== undefined ? inp.mf : (inp.f ? 1 : 0) - (inp.b ? 1 : 0);
+    const str = inp.ms !== undefined ? inp.ms : (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
     const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
     let dx = -sy * fwd + cy * str, dz = -cy * fwd - sy * str;
     const dl = Math.hypot(dx, dz);
     if (dl > 0.01) { dx /= dl; dz /= dl; }
-    const running = !!inp.run && fwd > 0 && dl > 0.01;
+    const running = !!inp.run && fwd > 0.1 && dl > 0.01;
     const boost = P.boost > 0 ? 1.28 : 1;
-    const targetSpeed = dl > 0.01 ? (running ? P.runSpeed : P.walkSpeed) * boost : 0;
+    const targetSpeed = dl > 0.01 ? Math.min(1, dl) * (running ? P.runSpeed : P.walkSpeed) * boost : 0;
     const tx = dx * targetSpeed, tz = dz * targetSpeed;
     const k = (dl > 0.01 ? 12 : 14) * dt; const a = Math.min(1, k);
     P.vel.x += (tx - P.vel.x) * a; P.vel.z += (tz - P.vel.z) * a;

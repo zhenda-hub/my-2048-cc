@@ -15,8 +15,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 
 // ---------------------------------------------------------------- renderer / scene
+const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches); } catch (_) { return false; } })();
+document.body.classList.toggle('touch', isTouch);
+
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
 renderer.setPixelRatio(PIXEL_RATIO);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -97,8 +100,12 @@ function toast(msg, ms = 2800) { game.toastText = msg; game.toastUntil = perform
 
 // ---------------------------------------------------------------- input
 const keys = new Set();
-const inp = { f: false, b: false, l: false, r: false, run: false, jump: false };
+const inp = { f: false, b: false, l: false, r: false, run: false, jump: false, mf: undefined, ms: undefined };
 let jumpQueued = false;
+let sprintToggle = false;   // touch: 「跑」按钮点按切换
+const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
+
+function queueJump() { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
@@ -113,7 +120,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyR') resetToSpawn();
   else if (c === 'KeyH') $('help').classList.toggle('show');
   else if (c === 'KeyM') toggleMute();
-  else if (c === 'Space') { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
+  else if (c === 'Space') queueJump();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
@@ -123,41 +130,119 @@ function readInput() {
   inp.b = keys.has('KeyS') || keys.has('ArrowDown');
   inp.l = keys.has('KeyA') || keys.has('ArrowLeft');
   inp.r = keys.has('KeyD') || keys.has('ArrowRight');
-  inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (sprintToggle && isTouch);
+  if (joy.id !== null && joy.mag > 0.12) {
+    inp.mf = -joy.ny; inp.ms = joy.nx;            // analog: joystick up = forward
+    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint
+  } else { inp.mf = undefined; inp.ms = undefined; }
   inp.jump = jumpQueued; jumpQueued = false;
 }
 
-// mouse: pointer lock on click, drag fallback, wheel zoom
+function applyLook(dx, dy) {
+  if (!dx && !dy) return;
+  if (game.mode === 'cruise') return;
+  if (game.mode === 'riding') {   // free-look around the ride
+    rideLook.yaw -= dx * 0.0042;
+    rideLook.pitch = clamp(rideLook.pitch + dy * 0.0028, -0.42, 0.95);
+    return;
+  }
+  cam.yaw -= dx * 0.0042;
+  cam.pitch = clamp(cam.pitch + dy * 0.0028, 0.05, 1.25);
+}
+
+// pointer: mouse = pointer lock on click / drag fallback / tap to inspect; touch = drag to look / tap to inspect
 let dragging = false, dragMoved = 0, dragStart = { x: 0, y: 0, t: 0 };
 let locked = false;
-canvas.addEventListener('mousedown', (e) => {
+let touchLook = null;   // { id, x, y, moved, t }
+const TOUCH_LOOK_SENS = 1.6;
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    if (touchLook) return;   // one finger looks; a second finger is ignored
+    touchLook = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now() };
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+    return;
+  }
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
   dragging = true; dragMoved = 0; dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
   if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
 });
-window.addEventListener('mouseup', (e) => {
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') {
+    if (!touchLook || e.pointerId !== touchLook.id) return;
+    const dx = e.clientX - touchLook.x, dy = e.clientY - touchLook.y;
+    touchLook.x = e.clientX; touchLook.y = e.clientY;
+    touchLook.moved += Math.abs(dx) + Math.abs(dy);
+    applyLook(dx * TOUCH_LOOK_SENS, dy * TOUCH_LOOK_SENS);
+    return;
+  }
+  let dx = 0, dy = 0;
+  if (document.pointerLockElement === canvas) { dx = e.movementX || 0; dy = e.movementY || 0; }
+  else if (dragging) { dx = e.movementX || 0; dy = e.movementY || 0; dragMoved += Math.abs(dx) + Math.abs(dy); }
+  applyLook(dx, dy);
+});
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') {
+    if (!touchLook || e.pointerId !== touchLook.id) return;
+    const tap = touchLook.moved < 10 && performance.now() - touchLook.t < 400;
+    touchLook = null;
+    if (tap) pickFacilityAt(e.clientX, e.clientY);
+    return;
+  }
   if (!dragging) return;
   dragging = false;
   if (dragMoved < 6 && performance.now() - dragStart.t < 400) pickFacilityAt(e.clientX, e.clientY);
 });
-window.addEventListener('mousemove', (e) => {
-  let dx = 0, dy = 0;
-  if (document.pointerLockElement === canvas) { dx = e.movementX || 0; dy = e.movementY || 0; }
-  else if (dragging) { dx = e.movementX || 0; dy = e.movementY || 0; dragMoved += Math.abs(dx) + Math.abs(dy); }
-  if (dx || dy) {
-    if (game.mode === 'cruise') return;
-    if (game.mode === 'riding') {   // free-look around the ride
-      rideLook.yaw -= dx * 0.0042;
-      rideLook.pitch = clamp(rideLook.pitch + dy * 0.0028, -0.42, 0.95);
-      return;
-    }
-    cam.yaw -= dx * 0.0042;
-    cam.pitch = clamp(cam.pitch + dy * 0.0028, 0.05, 1.25);
-  }
+window.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch') { if (touchLook && e.pointerId === touchLook.id) touchLook = null; return; }
+  dragging = false;
 });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('鼠标已锁定 · 移动鼠标转动视角，Esc 释放', 2200); });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+// touch controls: virtual joystick (bottom-left), action buttons (bottom-right), tappable prompt
+const joyEl = $('joy'), joyKnob = $('joy-knob');
+function setJoyFromEvent(e) {
+  const r = joyEl.getBoundingClientRect();
+  if (!r.width) return;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width * 0.30;
+  let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R;
+  const len = Math.hypot(dx, dy);
+  if (len > 1) { dx /= len; dy /= len; }
+  joy.nx = dx; joy.ny = dy; joy.mag = Math.min(1, len);
+  joyKnob.style.transform = `translate(-50%, -50%) translate(${(dx * R).toFixed(1)}px, ${(dy * R).toFixed(1)}px)`;
+  joyEl.classList.toggle('active', joy.mag > 0.12);
+}
+function endJoy(e) {
+  if (e.pointerId !== joy.id) return;
+  joy.id = null; joy.nx = 0; joy.ny = 0; joy.mag = 0;
+  joyKnob.style.transform = '';
+  joyEl.classList.remove('active');
+}
+joyEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  joy.id = e.pointerId;
+  try { joyEl.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+  setJoyFromEvent(e);
+});
+joyEl.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) setJoyFromEvent(e); });
+joyEl.addEventListener('pointerup', endJoy);
+joyEl.addEventListener('pointercancel', endJoy);
+joyEl.addEventListener('lostpointercapture', endJoy);
+
+const btnJump = $('btn-jump'), btnRun = $('btn-run'), btnInteract = $('btn-interact');
+btnJump.addEventListener('pointerdown', (e) => { e.preventDefault(); queueJump(); });
+btnRun.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  sprintToggle = !sprintToggle;
+  btnRun.classList.toggle('on', sprintToggle);
+  btnRun.setAttribute('aria-pressed', String(sprintToggle));
+  toast(sprintToggle ? '已开启奔跑：推摇杆即跑，再点一次取消' : '已取消奔跑', 1600);
+});
+btnInteract.addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
+$('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
+$('rotate-dismiss').addEventListener('click', () => document.body.classList.add('allow-portrait'));
 
 // HUD buttons
 $('btn-night').addEventListener('click', () => cycleTime());
@@ -426,7 +511,14 @@ function frame() {
   // --- prompt / interaction target ---
   game.nearest = game.mode === 'walk' ? findNearestInteractable() : null;
   let prompt = '';
-  if (game.mode === 'riding' && game.activeRide) {
+  if (isTouch) {
+    if (game.mode === 'riding' && game.activeRide) {
+      const r = game.activeRide;
+      prompt = r.id === 'carousel' ? '下木马 · 点「互动」' : `「${r.name}」 · 点「互动」下车`;
+    } else if (game.mode === 'walk' && game.nearest) {
+      prompt = game.nearest.prompt;
+    } else if (game.mode === 'cruise') prompt = '点「互动」退出巡航';
+  } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide;
     if (r.id === 'carousel') prompt = `[E] 下木马 · 拖动鼠标环视`;
     else prompt = `乘坐中 · 「${r.name}」 · [E] 下车 · 拖动鼠标环视`;
@@ -485,6 +577,7 @@ function frame() {
     hudFps.textContent = `${Math.round(game.fpsAvg)} fps`;
     hudPrompt.classList.toggle('show', !!prompt);
     if (prompt) hudPromptText.textContent = prompt;
+    btnInteract.classList.toggle('ready', !!prompt);
     const showToast = now < game.toastUntil;
     hudToast.classList.toggle('show', showToast);
     if (showToast) hudToast.textContent = game.toastText;
@@ -500,7 +593,7 @@ function frame() {
       if (info) { $('info-name').textContent = info.name; $('info-en').textContent = (info.kind === 'ride' ? '游乐设施' : info.kind === 'shop' ? '摊位' : info.kind === 'service' ? '服务' : '地标') + ' · ' + info.en; $('info-desc').textContent = info.desc; }
       hudInfo.classList.toggle('show', !!info);
     }
-    hudLock.classList.toggle('show', !locked && game.mode === 'walk');
+    hudLock.classList.toggle('show', !locked && game.mode === 'walk' && !isTouch);
     drawMinimap(elapsed);
   }
 
@@ -559,6 +652,7 @@ window.__park = {
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
+  get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
   projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },
   freeCam(px, py, pz, lx, ly, lz) { game.freeCam = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) }; },
   endFreeCam() { game.freeCam = null; },
