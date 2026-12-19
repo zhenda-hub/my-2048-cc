@@ -96,6 +96,7 @@ const game = {
 const cam = { yaw: 0, pitch: 0.11, dist: 9.0, pos: new THREE.Vector3(0, 2.9, 132.4), look: new THREE.Vector3(0, 1.9, 116), fov: 58 };
 const rideLook = { yaw: 0, pitch: 0 };   // free-look offset while riding (relative to the ride camera)
 const CAM_DEFAULT = { pitch: 0.22, dist: 7.2 };
+const CAM_PITCH_MIN = -0.85, CAM_PITCH_MAX = 1.25;   // <0 looks up at the sky (camera dips toward the ground), >0 looks down
 
 // toast: fixed phrases live in #toast as a static pool (so browser translation keeps them in English);
 // only the facility-name value nodes are ever written, and the shown phrase is toggled via .on.
@@ -179,7 +180,7 @@ function applyLook(dx, dy) {
     return;
   }
   cam.yaw -= dx * 0.0042;
-  cam.pitch = clamp(cam.pitch + dy * 0.0028, 0.05, 1.25);
+  cam.pitch = clamp(cam.pitch + dy * 0.0028, CAM_PITCH_MIN, CAM_PITCH_MAX);
 }
 
 // pointer: mouse = pointer lock on click / drag fallback / tap to inspect; touch = drag to look / tap to inspect
@@ -1077,7 +1078,7 @@ function drawMinimap(t) {
 let lastT = performance.now();
 let elapsed = 0, fpsAcc = 0, fpsFrames = 0, fpsT = 0;
 let hudT = 0, wasGround = true;
-const _desiredPos = new THREE.Vector3(), _desiredLook = new THREE.Vector3(), _tgt = new THREE.Vector3(), _off = new THREE.Vector3();
+const _desiredPos = new THREE.Vector3(), _desiredLook = new THREE.Vector3(), _tgt = new THREE.Vector3(), _off = new THREE.Vector3(), _viewDir = new THREE.Vector3();
 const _probe = { x: 0, z: 0 };
 
 function collideCam(tx, ty, tz, pos) {
@@ -1193,8 +1194,21 @@ function frame() {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     _tgt.set(player.pos.x + cy * 0.42, player.pos.y + 1.52, player.pos.z - sy * 0.42);
     _desiredPos.set(_tgt.x + sy * cp * cam.dist, _tgt.y + sp * cam.dist + 0.25, _tgt.z + cy * cp * cam.dist);
+    const lookY = _tgt.y + 0.05;
+    _desiredLook.set(_tgt.x, lookY, _tgt.z);
+    // requested view direction (ideal orbit position → look target); cam.pitch < 0 means looking up at the sky
+    _viewDir.copy(_desiredLook).sub(_desiredPos);
+    const viewLen = _viewDir.length(); _viewDir.divideScalar(viewLen);
     collideCam(_tgt.x, _tgt.y, _tgt.z, _desiredPos);
-    _desiredLook.set(_tgt.x, _tgt.y + 0.05, _tgt.z);
+    if (cam.pitch < 0) {
+      // the floor/collider clamp can keep the camera from dipping under the character; keep the requested
+      // upward elevation by looking along _viewDir from wherever the camera ended up (continuous at the
+      // clamp boundary, where direction-to-target and _viewDir are identical)
+      const hd = Math.hypot(_desiredPos.x - _tgt.x, _desiredPos.z - _tgt.z);
+      const eWant = Math.asin(clamp(_viewDir.y, -1, 1));
+      const eActual = Math.atan2(lookY - _desiredPos.y, hd);
+      if (eWant > eActual + 1e-4) _desiredLook.copy(_desiredPos).addScaledVector(_viewDir, viewLen);
+    }
     smooth = 15;
   }
   const a = 1 - Math.exp(-smooth * dt);
@@ -1291,7 +1305,7 @@ window.__park = {
   teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
-  setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
+  setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,

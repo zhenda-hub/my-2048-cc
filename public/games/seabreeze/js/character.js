@@ -171,16 +171,29 @@ export function createPlayer(scene, col) {
     LL.leg.rotation.z = 0.03 + 0.05 * sb; LR.leg.rotation.z = -0.03 - 0.05 * sb;
     LL.foot.rotation.x = -0.05 + 0.3 * sw * mb * (1 - ab) - 0.2 * ab; LR.foot.rotation.x = -0.05 - 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
     // --- arms ---
-    const armAmp = (0.5 + 0.5 * rb) * mb * (1 - ab);
-    const armL = sw * armAmp, armR = -sw * armAmp;
-    const raise = -2.35 * ab;
-    AL.arm.rotation.x = armL * (1 - ab) + raise * ab + (-0.45) * sb;
-    AR.arm.rotation.x = armR * (1 - ab) + (raise + 0.25) * ab + (-0.45) * sb;
-    AL.arm.rotation.z = 0.1 + 0.05 * mb + 0.35 * ab + 0.1 * sb; AR.arm.rotation.z = -0.1 - 0.05 * mb - 0.35 * ab - 0.1 * sb;
-    AL.fore.rotation.x = -(0.22 + 0.85 * rb + 0.3 * Math.abs(sw)) * mb * (1 - ab) - 0.35 * ab - 0.9 * sb;
-    AR.fore.rotation.x = -(0.22 + 0.85 * rb + 0.3 * Math.abs(cw)) * mb * (1 - ab) - 0.35 * ab - 0.9 * sb;
-    // right arm holds the balloon strings slightly raised when carrying them
-    if (P.hasBalloons) { AR.arm.rotation.x = -0.55 + sw * 0.08 * mb - 2.0 * ab; AR.fore.rotation.x = -1.15; }
+    // Natural human arm swing: the upper arm swings fore/aft around the shoulder and stays beside the
+    // torso; the elbow bends forward a moderate amount (a bit more on the forward swing). The total
+    // forward reach is capped at ~87° from straight down so the forearm never points up past horizontal
+    // (the old swing 1.0 rad + elbow 1.37 rad stacked into an overhead "raised arm" look). The jump
+    // (air) pose keeps the arms down beside the body too — only slightly back/out, never raised; sitting /
+    // balloon poses keep their dedicated angles.
+    const armSwing = (0.36 + 0.22 * rb) * mb * (1 - ab);   // ±0.36 rad walking · ±0.58 rad (~33°) running
+    const sL = sw, sR = -sw;                               // +1 = that arm swung back, -1 = forward (opposite its leg)
+    const armL = sL * armSwing, armR = sR * armSwing;
+    const bendBase = (0.26 + 0.52 * rb) * mb * (1 - ab);   // elbow: ~0.26 rad walking · ~0.78 rad running
+    const bendFwd = (0.10 + 0.18 * rb) * mb * (1 - ab);    // extra bend when that arm swings forward
+    const maxBend = Math.max(0, 1.52 - armSwing);          // armSwing + bend ≤ 1.52 rad (forearm at most horizontal)
+    const bendL = Math.min(bendBase + bendFwd * Math.max(0, -sL), maxBend);
+    const bendR = Math.min(bendBase + bendFwd * Math.max(0, -sR), maxBend);
+    // jump / airborne: arms stay low at the sides (tiny back swing + small outward splay, light elbow bend)
+    const airArmL = 0.12, airArmR = 0.07;                  // slightly back, well under shoulder height
+    AL.arm.rotation.x = armL + airArmL * ab + (-0.45) * sb;
+    AR.arm.rotation.x = armR + airArmR * ab + (-0.45) * sb;
+    AL.arm.rotation.z = 0.1 + 0.05 * mb - 0.07 * ab + 0.1 * sb; AR.arm.rotation.z = -0.1 - 0.05 * mb + 0.07 * ab - 0.1 * sb;
+    AL.fore.rotation.x = -bendL - 0.14 * ab - 0.9 * sb;
+    AR.fore.rotation.x = -bendR - 0.14 * ab - 0.9 * sb;
+    // right arm holds the balloon strings slightly raised when carrying them (also stays down in the air)
+    if (P.hasBalloons) { AR.arm.rotation.x = -0.55 + sw * 0.08 * mb * (1 - ab) + 0.07 * ab; AR.fore.rotation.x = -1.15; }
     // --- body ---
     const bob = Math.abs(sw) * 0.045 * mb * (0.6 + 0.8 * rb) * (1 - ab) + Math.sin(t * 1.9) * 0.007 * (1 - mb);
     body.position.y = bob - 0.36 * sb;
@@ -191,6 +204,14 @@ export function createPlayer(scene, col) {
     root.rotation.set(0, P.heading, 0);
     if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
   }
+  // debug / verification: the rig groups + a cheap snapshot of the current limb angles
+  P.rig = { AL, AR, LL, LR, torso, head, body, balloons };
+  P.pose = () => ({
+    armLx: AL.arm.rotation.x, armRx: AR.arm.rotation.x, armLz: AL.arm.rotation.z, armRz: AR.arm.rotation.z,
+    foreLx: AL.fore.rotation.x, foreRx: AR.fore.rotation.x,
+    legLx: LL.leg.rotation.x, legRx: LR.leg.rotation.x,
+    runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend, speed: P.speed,
+  });
   P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
   P.teleport(0, 123.2, Math.PI);
   return P;
