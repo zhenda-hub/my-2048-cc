@@ -39,6 +39,7 @@ export function createJetski(ctx, opts = {}) {
   // Navigable sea = east + north + south seas around the peninsula (west is mainland).
   // Outer box + a coast buffer: any point closer than `shoreGap` metres to land (coastI > -shoreGap) is pushed back out to sea.
   const ARENA = { minX: -140, maxX: 214, minZ: -188, maxZ: 192, shoreGap: 3.2 };
+  const WARN_DIST = 14;   // start warning this many metres before the sea border / shoreline clamp
   const MAX_F = 14.0, MAX_R = -4.2, RADIUS = 1.05;
   // Handlebar grips (boat-local): the rider's hands are posed onto these points in character.js.
   const GRIP_L = [-0.34, 0.97, 0.33], GRIP_R = [0.34, 0.97, 0.33];
@@ -113,23 +114,51 @@ export function createJetski(ctx, opts = {}) {
   const seat = makeSeat(boat, 0, 1.08, -0.35, 0);
   const headMat = M.glassLamp;
 
-  // ---------------------------------------------------------------- wake foam (instanced rings, fixed pool)
-  const WAKE_N = 40;
-  const wakeGeo = new THREE.CircleGeometry(0.45, 10); wakeGeo.rotateX(-Math.PI / 2);
-  const wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: false });
+  // ---------------------------------------------------------------- wake foam + spray (one instanced pool → 1 draw call)
+  // A V-shaped foam trail (two diverging arms + churned centre), a rooster-tail spray while accelerating and a
+  // lateral arc of spray on the outside of a turn. One fixed pool of soft-edged discs rendered by a single
+  // InstancedMesh with a custom shader so each disc fades by alpha (the old MeshBasicMaterial + setColorAt trick
+  // could only dim toward black -> the foam faded out as grey spots instead of dissolving into the water).
+  const WAKE_N = 240;
+  const wakeGeo = new THREE.CircleGeometry(0.5, 12); wakeGeo.rotateX(-Math.PI / 2);
+  const wakeAlpha = new THREE.InstancedBufferAttribute(new Float32Array(WAKE_N), 1);
+  wakeAlpha.setUsage(THREE.DynamicDrawUsage);
+  wakeGeo.setAttribute('aAlpha', wakeAlpha);
+  const wakeMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uColor: { value: new THREE.Color(0xeef8ff) } },
+    vertexShader: [
+      'attribute float aAlpha;',
+      'varying float vAlpha;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vAlpha = aAlpha; vUv = uv;',
+      '  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);',
+      '  gl_Position = projectionMatrix * mv;',
+      '}',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uColor;',
+      'varying float vAlpha;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  float r = length(vUv - 0.5) * 2.0;',
+      '  float a = smoothstep(1.0, 0.2, r) * vAlpha;',
+      '  if (a < 0.004) discard;',
+      '  gl_FragColor = vec4(uColor, a);',
+      '}',
+    ].join('\n'),
+  });
   const wake = new THREE.InstancedMesh(wakeGeo, wakeMat, WAKE_N);
   wake.name = 'jetski-wake'; wake.frustumCulled = false; wake.renderOrder = 3;
-  const wakeCol = new THREE.Color();
-  for (let i = 0; i < WAKE_N; i++) wake.setColorAt(i, wakeCol.setScalar(0));
-  wake.instanceColor.needsUpdate = true;
   scene.add(wake);
-  const wakeParts = Array.from({ length: WAKE_N }, () => ({ life: 0, max: 1, x: 0, y: 0, z: 0, s0: 0.5, s1: 1.5 }));
-  let wakeNext = 0, wakeAcc = 0;
+  const wakeParts = Array.from({ length: WAKE_N }, () => ({ life: 1, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, gy: -99, s0: 0.4, s1: 1.2, a0: 0.8, grav: 0, alpha: 0 }));
+  let wakeNext = 0, wakeAccV = 0, wakeAccC = 0, wakeAccS = 0, wakeAccT = 0;
 
-  function spawnWake(x, z, y, big = 1) {
+  function spawnWake(x, y, z, vx, vy, vz, s0, s1, max, a0, grav = 0) {
     const w = wakeParts[wakeNext]; wakeNext = (wakeNext + 1) % WAKE_N;
-    w.life = 0; w.max = 1.25 + Math.random() * 0.35; w.x = x; w.z = z; w.y = y;
-    w.s0 = 0.5 * big; w.s1 = (1.15 + Math.random() * 0.4) * big;
+    w.life = 0; w.max = max; w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz;
+    w.gy = y - 0.04; w.s0 = s0; w.s1 = s1; w.a0 = a0; w.grav = grav; w.alpha = a0;
   }
 
   // ---------------------------------------------------------------- berth landmark (static, merged into park B): sign + flag + sand ring + marker buoys
@@ -187,6 +216,7 @@ export function createJetski(ctx, opts = {}) {
     x: HOME_X, z: HOME_Z, h: HOME_H, y: 0.05,
     vf: 0, vl: 0, steer: 0, thrust: 0, roll: 0, pitch: 0, riding: false,
     bumps: 0, lastBump: '', edges: 0, oob: 0, edge: '',
+    edgeMargin: 999, edgeSide: '', warn: false, warnKind: 'border',
   };
   const _obstacles = [];
   const _pt = { x: 0, z: 0 };
@@ -195,6 +225,7 @@ export function createJetski(ctx, opts = {}) {
   function stopAt(x, z, h) {
     st.x = x; st.z = z; st.h = h; vel.x = 0; vel.z = 0; st.vf = 0; st.vl = 0;
     st.roll = 0; st.pitch = 0; st.steer = 0; st.thrust = 0;
+    st.edgeMargin = 999; st.edgeSide = ''; st.warn = false; st.warnKind = 'border';
   }
   stopAt(HOME_X, HOME_Z, HOME_H);
 
@@ -309,6 +340,23 @@ export function createJetski(ctx, opts = {}) {
     return !!kind;
   }
 
+  // Metres to the nearest impassable limit (outer sea border or the shoreline clamp), which side it is on and the
+  // unit normal pointing back into safe water. Used for the early boundary warning (long before the boat is stopped).
+  const _em = { d: 999, side: 'east', safeX: 0, safeZ: 0 };
+  function edgeInfo() {
+    let d = ARENA.maxX - st.x, side = 'east', sx = -1, sz = 0;      // border east: safe water lies to −x
+    let v = st.x - ARENA.minX; if (v < d) { d = v; side = 'west'; sx = 1; sz = 0; }
+    v = st.z - ARENA.minZ; if (v < d) { d = v; side = 'north'; sx = 0; sz = 1; }
+    v = ARENA.maxZ - st.z; if (v < d) { d = v; side = 'south'; sx = 0; sz = -1; }
+    const e = shoreX(st.z) - st.x, push = westPush(st.x);
+    const n = st.z - northShore(st.x) + push, so = southShore(st.x) - st.z + push;
+    const i = Math.min(e, n, so);
+    const ds = -ARENA.shoreGap - i;         // metres until the coast clamp kicks in (i > -shoreGap → 0 = at the limit)
+    if (ds < d) { d = ds; side = 'shore'; if (i === e) { sx = 1; sz = 0; } else if (i === n) { sx = 0; sz = -1; } else { sx = 0; sz = 1; } }
+    _em.d = d; _em.side = side; _em.safeX = sx; _em.safeZ = sz;
+    return _em;
+  }
+
   function step(dt, t, inp) {
     const thrust = inp ? (inp.mf !== undefined ? clamp(inp.mf, -1, 1) : (inp.f ? 1 : 0) - (inp.b ? 1 : 0)) : 0;
     const steer = inp ? (inp.ms !== undefined ? clamp(inp.ms, -1, 1) : (inp.r ? 1 : 0) - (inp.l ? 1 : 0)) : 0;   // + = right / D
@@ -365,14 +413,67 @@ export function createJetski(ctx, opts = {}) {
     st.vl = vel.x * -Math.cos(st.h) + vel.z * Math.sin(st.h);
     st.steer = steer; st.thrust = thrust;
 
-    // wake: spawn foam discs behind the stern while moving
-    const sp = Math.abs(st.vf);
-    wakeAcc += sp * dt;
-    const gap = 0.62;
-    while (wakeAcc > gap) {
-      wakeAcc -= gap;
-      const bx = st.x - f3x * 1.25, bz = st.z - f3z * 1.25;
-      spawnWake(bx + (Math.random() - 0.5) * 0.45, bz + (Math.random() - 0.5) * 0.45, waveY(bx, bz, t) + 0.08, sp > 7 ? 1.2 : 1);
+    // early boundary warning state: within WARN_DIST of a limit AND closing in on it (or already touching it)
+    const em = edgeInfo();
+    st.edgeMargin = Math.max(0, em.d);
+    st.edgeSide = em.side;
+    const closing = -(vel.x * em.safeX + vel.z * em.safeZ);    // > 0 = moving toward the limit
+    st.warn = st.edgeMargin < WARN_DIST && (closing > 0.25 || st.edgeMargin <= 0.08);
+    st.warnKind = em.side === 'shore' ? 'shore' : 'border';
+
+    // wake: V-shaped foam arms + churned centre behind the stern, spray when accelerating, side arc when turning.
+    // Everything scales with speed; nothing spawns when stopped / parked, so the trail fades out by itself.
+    const wSp = Math.abs(st.vf), wSpK = clamp(wSp / MAX_F, 0, 1);
+    const lx = Math.cos(st.h), lz = -Math.sin(st.h);        // hull LEFT in world (boat-local +x)
+    const sx0 = st.x - f3x * 1.25, sz0 = st.z - f3z * 1.25;  // stern centre
+    const sy0 = waveY(sx0, sz0, t) + 0.07;
+    // 1) V arms: overlapping foam discs every 0.42 m travelled, pushed outward → two continuous diverging bands
+    wakeAccV += wSp * dt * (0.9 + 0.45 * wSpK);
+    while (wakeAccV > 0.42) {
+      wakeAccV -= 0.42;
+      const out = (0.5 + 0.65 * wSpK) * (0.85 + Math.random() * 0.3);
+      for (const side of [-1, 1]) {
+        spawnWake(sx0 + lx * side * 0.34, sy0, sz0 + lz * side * 0.34,
+          lx * side * out - f3x * 0.15, 0, lz * side * out - f3z * 0.15,
+          0.52, 1.75 + 0.5 * wSpK, 1.55 + 0.55 * wSpK, 0.62);
+      }
+    }
+    // 2) centre churn: smaller, shorter-lived foam right behind the jet nozzle (fills the middle of the V)
+    wakeAccC += wSp * dt;
+    while (wakeAccC > 0.3) {
+      wakeAccC -= 0.3;
+      const j = (Math.random() - 0.5) * 0.5;
+      spawnWake(sx0 + lx * j, sy0 + 0.005, sz0 + lz * j,
+        lx * j * 0.9 + (Math.random() - 0.5) * 0.3, 0, lz * j * 0.9 + (Math.random() - 0.5) * 0.3,
+        0.6, 1.45 + 0.25 * wSpK, 0.78 + 0.3 * wSpK, 0.55);
+    }
+    // 3) acceleration spray (rooster tail): droplets thrown up and back from the stern, visible above the hull
+    if (thrust > 0.1 && wSp > 2.2) {
+      wakeAccS += dt * (2 + 16 * wSpK) * thrust;
+      while (wakeAccS > 1) {
+        wakeAccS -= 1;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const off = 0.1 + Math.random() * 0.22;
+        spawnWake(st.x - f3x * (0.85 + Math.random() * 0.35) + lx * side * off, waveY(st.x, st.z, t) + 0.14,
+          st.z - f3z * (0.85 + Math.random() * 0.35) + lz * side * off,
+          lx * side * (0.3 + Math.random() * 0.55) - f3x * (1.4 + Math.random() * 1.4), 1.5 + Math.random() * 1.4,
+          lz * side * (0.3 + Math.random() * 0.55) - f3z * (1.4 + Math.random() * 1.4),
+          0.12, 0.34 + 0.12 * wSpK, 0.5 + Math.random() * 0.18, 0.9, 5.6);
+      }
+    }
+    // 4) turn arc: when steering, a fan of spray is thrown out on the OUTSIDE of the turn (turning right → the hull's
+    // left side), drifting sideways while the boat moves on → an arc that curves away from the wake
+    if (Math.abs(steer) > 0.12 && wSp > 2) {
+      wakeAccT += dt * Math.abs(steer) * (6 + 26 * wSpK);
+      while (wakeAccT > 1) {
+        wakeAccT -= 1;
+        const side = steer > 0 ? 1 : -1;     // local +x (left) is the outside of a right turn
+        const along = 0.5 - Math.random() * 1.1;   // fan from bow-side to stern-side of the hull
+        const out = (0.9 + 1.35 * wSpK) * side;
+        spawnWake(st.x + lx * side * 0.52 + f3x * along, waveY(st.x, st.z, t) + 0.1, st.z + lz * side * 0.52 + f3z * along,
+          lx * out - f3x * (0.35 + Math.random() * 0.45), 0.2 + Math.random() * 0.5, lz * out - f3z * (0.35 + Math.random() * 0.45),
+          0.2, 0.78 + 0.18 * wSpK, 0.8 + Math.random() * 0.35, 0.74);
+      }
     }
     placeBoat(t, dt);
   }
@@ -384,17 +485,29 @@ export function createJetski(ctx, opts = {}) {
       if (w.life < w.max) {
         w.life += dt;
         const u = clamp(w.life / w.max, 0, 1);
-        s = w.s0 + (w.s1 - w.s0) * u;
-        fade = (1 - u) * (1 - u);
+        w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt;
+        if (w.grav > 0) {
+          w.vy -= w.grav * dt;
+          if (w.y <= w.gy) { w.life = w.max; w.alpha = 0; }   // droplets fall back into the sea
+        } else {
+          const drag = Math.exp(-1.1 * dt); w.vx *= drag; w.vz *= drag;   // foam loses its sideways push in the water
+          w.y += (w.gy + 0.04 - w.y) * Math.min(1, dt * 6);
+        }
+        if (w.life < w.max) {
+          const u1 = w.life / w.max;
+          s = w.s0 + (w.s1 - w.s0) * (1 - (1 - u1) * (1 - u1));           // ease-out growth
+          fade = w.a0 * (1 - u1) * (1 - u1) * Math.min(1, 0.35 + u1 * 10);
+          w.alpha = fade;
+        }
       }
       _s3.set(s, 1, s);
       _p3.set(w.x, w.y, w.z);
       _m4.compose(_p3, _q, _s3);
       wake.setMatrixAt(i, _m4);
-      wake.setColorAt(i, wakeCol.setScalar(fade));
+      wakeAlpha.setX(i, fade);
     }
     wake.instanceMatrix.needsUpdate = true;
-    if (wake.instanceColor) wake.instanceColor.needsUpdate = true;
+    wakeAlpha.needsUpdate = true;
   }
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3();
 
@@ -466,6 +579,8 @@ export function createJetski(ctx, opts = {}) {
     grips: { left: GRIP_L.slice(), right: GRIP_R.slice() },
     get x() { return st.x; }, get z() { return st.z; }, get y() { return st.y; },
     get heading() { return st.h; }, get speedNow() { return Math.abs(st.vf); }, get speed() { return st.vf; },
+    get warn() { return st.warn; }, get warnKind() { return st.warnKind; },
+    get edgeMargin() { return st.edgeMargin; }, get edgeSide() { return st.edgeSide; },
     get riding() { return st.riding; },
     get state() {
       return {
@@ -473,6 +588,8 @@ export function createJetski(ctx, opts = {}) {
         vf: +st.vf.toFixed(2), vl: +st.vl.toFixed(2), steer: +st.steer.toFixed(2), thrust: +st.thrust.toFixed(2),
         roll: +st.roll.toFixed(3), pitch: +st.pitch.toFixed(3), bumps: st.bumps, lastBump: st.lastBump,
         edges: st.edges, edge: st.edge, oob: st.oob, visitedIsland, lastBumpName: BUMP_NAME[st.lastBump] || '',
+        edgeMargin: +st.edgeMargin.toFixed(2), edgeSide: st.edgeSide, warn: st.warn, warnKind: st.warnKind,
+        wakeActive: wakeParts.reduce((n, w) => n + (w.life < w.max ? 1 : 0), 0), wakePool: WAKE_N,
         home: { x: +HOME_X.toFixed(2), z: HOME_Z, heading: HOME_H }, arena: ARENA,
         anchor: anchor ? { x: +anchor.x.toFixed(2), z: +anchor.z.toFixed(2) } : null,
       };
@@ -495,7 +612,7 @@ export function createJetski(ctx, opts = {}) {
     },
     board() {
       // board wherever the jet ski is parked (home berth or the last shoreline); velocity is already zero
-      st.riding = true; this.done = false; wakeAcc = 0;
+      st.riding = true; this.done = false; wakeAccV = wakeAccC = wakeAccS = wakeAccT = 0;
       placeBoat(0, 1);
       playerSync();
       this.seat = seat; return seat;
