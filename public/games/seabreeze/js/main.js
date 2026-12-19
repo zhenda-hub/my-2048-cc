@@ -107,19 +107,36 @@ let sprintToggle = false;   // touch: 「跑」按钮点按切换
 const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
 
 function queueJump() { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
+// keys that drive the character: ignored while a map panel (zoomed big map or 1× destination popup) is open
+const MAP_BLOCKED_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyR']);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 window.addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   audio.unlock();
   const c = e.code;
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
   if (e.repeat) return;
+  if (isHelpOpen()) {                        // how-to-play dialog is modal: only close it (H / Esc / its focused button)
+    if (c === 'KeyH' || c === 'Escape') { e.preventDefault(); closeHelp(); return; }
+    if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') return;   // native activation of the focused 开始游玩 button
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
+    return;                                  // character & map shortcuts paused while the instructions are open
+  }
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
+  // --- map shortcuts (F / L / Esc / list focus) come first so they never reach the movement keys ---
+  if (c === 'KeyF') { e.preventDefault(); mapFocusShortcut(); return; }
+  if (c === 'KeyL') { e.preventDefault(); mapListShortcut(); return; }
+  if (c === 'Escape') { if (handleMapEsc()) e.preventDefault(); return; }
+  if (isMapOverlayOpen()) {
+    if (c === 'ArrowUp' || c === 'ArrowDown' || c === 'Home' || c === 'End') { e.preventDefault(); moveMapListFocus(c); return; }
+    if (c === 'Enter' || c === 'NumpadEnter') { activateMapListFocus(); return; }
+    if (MAP_BLOCKED_KEYS.has(c)) return;   // character movement / run / jump / interact / reset paused while the map is open
+  }
   keys.add(c);
   if (c === 'KeyN') cycleTime();
   else if (c === 'KeyC') setCruise(game.mode !== 'cruise');
   else if (c === 'KeyE') tryInteract();
   else if (c === 'KeyR') resetToSpawn();
-  else if (c === 'KeyH') $('help').classList.toggle('show');
+  else if (c === 'KeyH') openHelp();
   else if (c === 'KeyM') toggleMute();
   else if (c === 'Space') queueJump();
 });
@@ -248,8 +265,28 @@ $('rotate-dismiss').addEventListener('click', () => document.body.classList.add(
 // HUD buttons
 $('btn-night').addEventListener('click', () => cycleTime());
 $('btn-cruise').addEventListener('click', () => setCruise(game.mode !== 'cruise'));
-$('btn-help').addEventListener('click', () => $('help').classList.toggle('show'));
-$('help-close').addEventListener('click', () => $('help').classList.remove('show'));
+
+// how-to-play dialog (#help): auto-opened once after loading, re-opened with H / the ? 说明 button, closed with 开始游玩 / Esc / H
+const helpEl = $('help'), helpCloseBtn = $('help-close'), helpBtn = $('btn-help');
+function isHelpOpen() { return helpEl.classList.contains('show'); }
+function openHelp() {
+  if (isHelpOpen()) return;
+  helpEl.classList.add('show');
+  helpBtn.setAttribute('aria-expanded', 'true');
+  keys.clear(); jumpQueued = false; releasePointerLock();
+  try { helpCloseBtn.focus({ preventScroll: true }); } catch (_) { helpCloseBtn.focus(); }
+}
+function closeHelp() {
+  if (!isHelpOpen()) return;
+  helpEl.classList.remove('show');
+  helpBtn.setAttribute('aria-expanded', 'false');
+  if (helpEl.contains(document.activeElement)) document.activeElement.blur();
+  audio.click();
+}
+function toggleHelp() { if (isHelpOpen()) closeHelp(); else openHelp(); }
+helpBtn.setAttribute('aria-expanded', 'false');
+helpBtn.addEventListener('click', () => toggleHelp());
+helpCloseBtn.addEventListener('click', () => closeHelp());
 
 const btnMute = $('btn-mute');
 function refreshMute() { btnMute.textContent = ''; btnMute.append((audio.muted ? '🔇 静音 ' : '🔊 声音 ')); const k = document.createElement('kbd'); k.textContent = 'M'; btnMute.append(k); btnMute.classList.toggle('off', audio.muted); }
@@ -409,6 +446,7 @@ const facilityColor = (kind) => KIND_COLOR[kind] || '#4fe0d0';
 const MAP_ZOOM_MIN = 1;
 let mapZoom = 1;
 const mapZoomIn = $('map-zoom-in'), mapZoomOut = $('map-zoom-out'), mapZoomBadge = $('map-zoom-badge');
+const mapOpenBtn = $('map-open-btn'), mapCloseBtn = $('map-close'), mapTip = $('map-tip');
 // mirrors the CSS token --s: clamp(11.3px, 1.9vmin, 16px) and the 1× map size (12.6--s desktop / 9.8--s touch)
 function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.innerHeight) / 100, 11.3, 16); }
 // biggest map that still fits the viewport together with the guide sidebar (width) and 90% of the short side (height)
@@ -419,25 +457,40 @@ function mapZoomMax() {
   const availW = window.innerWidth * 0.94 - pad - s * 18.4 - 1; // sidebar 17--s + gap 0.7--s + divider padding 0.7--s + 1px
   return clamp(Math.min(availW, availH) / base, MAP_ZOOM_MIN, 6);
 }
+function isMapZoomed() { return mapZoom > MAP_ZOOM_MIN + 0.001; }
+function isMapOverlayOpen() { return isMapZoomed() || !mmList.hidden; }
+function releasePointerLock() { if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (_) { /* ignore */ } } }
+let mapWasZoomed = false;
 function applyMapZoom() {
   mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
-  mapWrap.classList.toggle('zoomed', mapZoom > MAP_ZOOM_MIN + 0.001);
+  const zoomed = isMapZoomed(), wasZoomed = mapWasZoomed;
+  mapWasZoomed = zoomed;
+  mapWrap.classList.toggle('zoomed', zoomed);
+  document.body.classList.toggle('map-open', zoomed);
+  mapOpenBtn.setAttribute('aria-pressed', String(zoomed));
   mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
   mapZoomIn.disabled = mapZoom >= mapZoomMax() - 0.01;
   mapZoomOut.disabled = mapZoom <= MAP_ZOOM_MIN + 0.001;
-  if (mapZoom > MAP_ZOOM_MIN + 0.001) {          // when enlarged, the sidebar list replaces the popup destination list
+  if (zoomed) {                                   // when enlarged, the sidebar list replaces the popup destination list
     mmList.hidden = true;
     document.body.classList.remove('mm-list-open');
     mmListBtn.setAttribute('aria-expanded', 'false');
     mmListBtn.classList.remove('on');
     updateSideDistances();
+    syncRoving();
+  } else if (wasZoomed && mapWrap.contains(document.activeElement)) {
+    // leaving the big map (button / Esc) hands focus back to the 1× map entry
+    sideFocusId = null;
+    mapOpenBtn.focus({ preventScroll: true });
   }
 }
 function setMapZoom(z) {
   const mx = mapZoomMax();
   const nz = (+z || 1) > (MAP_ZOOM_MIN + mx) / 2 ? mx : MAP_ZOOM_MIN;
   if (nz === mapZoom) return;
+  const opening = nz > MAP_ZOOM_MIN + 0.001;
   mapZoom = nz;
+  if (opening) { releasePointerLock(); keys.clear(); jumpQueued = false; }
   applyMapZoom();
 }
 mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
@@ -473,7 +526,7 @@ const sideRows = new Map();        // id -> { btn, km, t }
     const h = document.createElement('div'); h.className = 'map-dest-group'; h.textContent = label; frag.appendChild(h);
     for (const t of items) {
       const btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'map-dest'; btn.dataset.id = t.id;
+      btn.type = 'button'; btn.className = 'map-dest'; btn.dataset.id = t.id; btn.tabIndex = -1;
       const dot = document.createElement('i'); dot.style.background = facilityColor(t.kind);
       const nm = document.createElement('span'); nm.className = 'map-dest-name'; nm.textContent = t.name;
       const km = document.createElement('span'); km.className = 'map-dest-km';
@@ -489,8 +542,8 @@ const sideRows = new Map();        // id -> { btn, km, t }
 (function buildMmList() {
   for (const t of navTargets) {
     const btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'mm-item'; btn.dataset.id = t.id;
-    btn.setAttribute('role', 'option'); btn.setAttribute('aria-selected', 'false');
+    btn.type = 'button'; btn.className = 'mm-item'; btn.dataset.id = t.id; btn.tabIndex = -1;
+    btn.setAttribute('aria-current', 'false');
     const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = facilityColor(t.kind);
     const name = document.createElement('span'); name.className = 'mm-item-name'; name.textContent = t.name;
     const dist = document.createElement('span'); dist.className = 'mm-item-dist';
@@ -517,15 +570,106 @@ function updateSideDistances() {
 }
 function toggleDestList(force) {
   const show = force === undefined ? mmList.hidden : !!force;
+  const wasOpen = !mmList.hidden;
   mmList.hidden = !show;
   document.body.classList.toggle('mm-list-open', show);
   mmListBtn.setAttribute('aria-expanded', String(show));
   mmListBtn.classList.toggle('on', show);
-  if (show) updateListDistances();
+  if (show) { keys.clear(); jumpQueued = false; updateListDistances(); syncRoving(); }
+  else if (wasOpen && mmList.contains(document.activeElement)) mmListBtn.focus({ preventScroll: true });
 }
 mmListBtn.addEventListener('click', () => toggleDestList());
 mmListClose.addEventListener('click', () => toggleDestList(false));
 navCancel.addEventListener('click', () => cancelNav(true));
+
+// ---- keyboard focus management for both destination lists (sidebar when zoomed, popup when 1×)
+// roving tabindex: exactly one row per list is tabbable; ↑/↓/Home/End move focus, Enter activates (native button click)
+let sideFocusId = null, mmFocusId = null;
+const sideListBtns = () => Array.from(sideListEl.querySelectorAll('.map-dest'));
+const mmItemBtns = () => Array.from(mmListRows.children);
+function setRoving(btns, activeBtn) { for (const b of btns) b.tabIndex = b === activeBtn ? 0 : -1; }
+function syncRoving() {
+  const s = sideListBtns();
+  if (s.length) setRoving(s, s.find((b) => b.dataset.id === sideFocusId) || s.find((b) => nav.target && b.dataset.id === nav.target.id) || s[0]);
+  const m = mmItemBtns();
+  if (m.length) setRoving(m, m.find((b) => b.dataset.id === mmFocusId) || m.find((b) => nav.target && b.dataset.id === nav.target.id) || m[0]);
+}
+function activeMapList() {
+  if (isMapZoomed()) return { kind: 'side', btns: sideListBtns() };
+  if (!mmList.hidden) return { kind: 'mm', btns: mmItemBtns() };
+  return null;
+}
+function focusMapRow(btn, kind) {
+  if (!btn) return false;
+  const btns = kind === 'side' ? sideListBtns() : mmItemBtns();
+  setRoving(btns, btn);
+  if (kind === 'side') sideFocusId = btn.dataset.id; else mmFocusId = btn.dataset.id;
+  try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
+  if (btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+function preferredRow(btns, lastId) {
+  return (nav.target && btns.find((b) => b.dataset.id === nav.target.id)) || btns.find((b) => b.dataset.id === lastId) || btns[0];
+}
+function moveMapListFocus(c) {
+  const al = activeMapList(); if (!al || !al.btns.length) return false;
+  let i = al.btns.indexOf(document.activeElement);
+  if (i < 0) i = al.btns.indexOf(preferredRow(al.btns, al.kind === 'side' ? sideFocusId : mmFocusId));
+  if (i < 0) i = 0;
+  if (c === 'Home') i = 0;
+  else if (c === 'End') i = al.btns.length - 1;
+  else if (c === 'ArrowUp') i = Math.max(0, i - 1);
+  else if (c === 'ArrowDown') i = Math.min(al.btns.length - 1, i + 1);
+  return focusMapRow(al.btns[i], al.kind);
+}
+function activateMapListFocus() {
+  const al = activeMapList(); if (!al || !al.btns.length) return false;
+  // when a row itself has focus, the browser's native Enter → click already activates it (no double toggle)
+  if (document.activeElement && al.btns.includes(document.activeElement)) return false;
+  const btn = preferredRow(al.btns, al.kind === 'side' ? sideFocusId : mmFocusId);
+  if (!btn) return false;
+  btn.click();
+  return true;
+}
+function mapFocusShortcut() {
+  if (isMapZoomed()) {
+    sideFocusId = null;
+    setMapZoom(MAP_ZOOM_MIN);       // applyMapZoom hands focus back to the 1× map entry button
+    mapOpenBtn.focus({ preventScroll: true });
+    return;
+  }
+  setMapZoom(mapZoomMax());         // releases pointer lock + clears held movement keys
+  const btns = sideListBtns();
+  focusMapRow(preferredRow(btns, null), 'side');
+}
+function mapListShortcut() {
+  if (isMapZoomed()) {
+    focusMapRow(sideListBtns()[0], 'side');   // zoomed: the sidebar is the list — focus its first row
+    return;
+  }
+  const show = mmList.hidden;
+  toggleDestList(show);
+  if (show) focusMapRow(preferredRow(mmItemBtns(), mmFocusId), 'mm');
+  else mmListBtn.focus({ preventScroll: true });
+}
+function handleMapEsc() {
+  if (!mmList.hidden) { toggleDestList(false); mmListBtn.focus({ preventScroll: true }); return true; }
+  if (isMapZoomed()) {
+    const ae = document.activeElement;
+    if (ae && sideListEl.contains(ae)) {   // first Esc: step out of the list, second Esc: close the big map
+      if (ae.dataset && ae.dataset.id) sideFocusId = ae.dataset.id;
+      if (ae.blur) ae.blur();
+      return true;
+    }
+    sideFocusId = null;
+    setMapZoom(MAP_ZOOM_MIN);
+    mapOpenBtn.focus({ preventScroll: true });
+    return true;
+  }
+  return false;
+}
+mapOpenBtn.addEventListener('click', () => mapFocusShortcut());
+mapCloseBtn.addEventListener('click', () => { if (isMapZoomed()) { sideFocusId = null; setMapZoom(MAP_ZOOM_MIN); mapOpenBtn.focus({ preventScroll: true }); } });
 
 function refreshNavUi() {
   const active = !!nav.target;
@@ -545,11 +689,15 @@ function refreshNavUi() {
   } else {
     navActiveEl.hidden = true; navEmptyEl.hidden = false;
   }
-  for (const [id, o] of sideRows) o.btn.classList.toggle('on', active && nav.target.id === id);
+  for (const [id, o] of sideRows) {
+    const on = active && nav.target.id === id;
+    o.btn.classList.toggle('on', on);
+    o.btn.setAttribute('aria-current', String(on));
+  }
   for (const btn of mmListRows.children) {
     const on = active && btn.dataset.id === nav.target.id;
     btn.classList.toggle('active', on);
-    btn.setAttribute('aria-selected', String(on));
+    btn.setAttribute('aria-current', String(on));
   }
   if (!mmList.hidden) updateListDistances();
   if (mapZoom > MAP_ZOOM_MIN + 0.001) updateSideDistances();
@@ -644,8 +792,8 @@ function completeNav() {
 }
 $('map-nav-clear').addEventListener('click', () => cancelNav(true));
 
-// click / tap a facility marker on the minimap (either size) to navigate there
-function hitTestMapTarget(clientX, clientY) {
+// nearest destination marker within 22 CSS px of a client point (shared by click/tap and mouse hover)
+function findTargetAt(clientX, clientY) {
   const rect = mini.getBoundingClientRect(); if (!rect.width) return null;
   const b = clientToBacking(clientX, clientY, rect, MMSIZE);
   const hitR = 22 * MMSIZE / rect.width;   // 22 CSS px in backing pixels
@@ -654,9 +802,33 @@ function hitTestMapTarget(clientX, clientY) {
     const p = mapXY(t.x, t.z), d = Math.hypot(p.X - b.x, p.Z - b.y);
     if (d <= hitR && d < bd) { bd = d; best = t; }
   }
+  return best;
+}
+// click / tap a facility marker on the minimap (either size) to navigate there
+function hitTestMapTarget(clientX, clientY) {
+  const best = findTargetAt(clientX, clientY);
   if (best) { if (!mmList.hidden) toggleDestList(false); toggleDestination(best.id); return best.id; }
   return null;
 }
+
+// desktop mouse hover: highlight the marker under the cursor on the canvas + show its name in #map-tip, cursor pointer
+let mapHover = null;
+function setMapHover(t) {
+  const id = t ? t.id : null;
+  if (id === mapHover) return;
+  mapHover = id;
+  mini.style.cursor = id ? 'pointer' : '';
+  if (t) { mapTip.textContent = t.name; mapTip.hidden = false; }
+  else { mapTip.hidden = true; mapTip.textContent = ''; }
+  drawMinimap(elapsed);   // repaint at once instead of waiting for the 10 Hz HUD tick
+}
+mini.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;      // touch uses tap, never hover
+  if (mapPts.size) { setMapHover(null); return; }   // dragging / pinching: no hover highlight
+  setMapHover(findTargetAt(e.clientX, e.clientY));
+});
+mini.addEventListener('pointerleave', () => setMapHover(null));
+mini.addEventListener('pointercancel', () => setMapHover(null));
 
 applyMapZoom();
 refreshNavUi();
@@ -733,6 +905,24 @@ function drawMinimap(t) {
       mctx.strokeStyle = `rgba(242,184,75,${0.75 + 0.25 * on})`; mctx.lineWidth = 4.4 * k;
       mctx.beginPath(); mctx.arc(p.X, p.Z, (14.8 + on * 2.4) * k, 0, 7); mctx.stroke();
     }
+  }
+  // hovered marker (desktop mouse): cream highlight ring + name tooltip anchored above the dot
+  if (mapHover) {
+    const ht = navById.get(mapHover);
+    if (ht) {
+      const hp = mapXY(ht.x, ht.z);
+      const hr = 20 + 1.4 * Math.sin(t * 6);
+      mctx.strokeStyle = 'rgba(16,38,63,0.85)'; mctx.lineWidth = 8 * k;
+      mctx.beginPath(); mctx.arc(hp.X, hp.Z, hr * k, 0, 7); mctx.stroke();
+      mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 4.4 * k;
+      mctx.beginPath(); mctx.arc(hp.X, hp.Z, hr * k, 0, 7); mctx.stroke();
+      const rect = mini.getBoundingClientRect();
+      if (rect.width && !mapTip.hidden) {
+        const lx = clamp(hp.X * rect.width / MMSIZE, rect.width * 0.16, rect.width * 0.84);
+        mapTip.style.left = `${lx.toFixed(1)}px`;
+        mapTip.style.top = `${(hp.Z * rect.height / MMSIZE).toFixed(1)}px`;
+      }
+    } else { mapHover = null; mini.style.cursor = ''; mapTip.hidden = true; mapTip.textContent = ''; }
   }
   // destination pin at the endpoint (boarding / entrance spot)
   if (nav.target && nav.endpoint) {
@@ -925,8 +1115,12 @@ function frame() {
 function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
 
 // ---------------------------------------------------------------- boot
-$('loading').classList.add('done');
-setTimeout(() => $('loading').remove(), 900);
+const loadingEl = $('loading');
+loadingEl.classList.add('done');
+setTimeout(() => {
+  loadingEl.remove();
+  openHelp();   // onboarding: show the how-to-play card once the loading veil is gone
+}, 900);
 toast('欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧', 5200);
 refreshNavUi();
 drawMinimap(0);
@@ -973,8 +1167,13 @@ window.__park = {
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
+  get helpOpen() { return isHelpOpen(); },
+  openHelp, closeHelp,
   get mapZoom() { return mapZoom; },
   get mapZoomMax() { return mapZoomMax(); },
+  get mapOpen() { return isMapZoomed(); },
+  get mapHover() { return mapHover; },
+  get mapListOpen() { return !mmList.hidden; },
   setMapZoom,
   map: {
     get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -140, x1: 200, z0: -125, z1: 128 } }; },
