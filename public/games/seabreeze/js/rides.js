@@ -1,0 +1,749 @@
+// Dynamic rides & attractions. Each ride exposes: id, board(), canExit(), exit(), update(dt,t),
+// camera(pos, look) and a `done` flag that main.js polls to detach the player.
+import * as THREE from './vendor/three.module.js';
+import { GeoBuilder, natH } from './world.js';
+import { fence, lamp, bench, bin, planter } from './park.js';
+
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const _p = new THREE.Vector3(), _t = new THREE.Vector3(), _p2 = new THREE.Vector3(), _t2 = new THREE.Vector3();
+
+function makeSeat(parent, x, y, z, ry = 0) {
+  const s = new THREE.Object3D();
+  s.position.set(x, y, z); s.rotation.y = ry;
+  parent.add(s);
+  return s;
+}
+// Merge a small GeoBuilder into a new Group.
+function dynGroup(M, atlas, parent, builderFn) {
+  const g = new THREE.Group();
+  const gb = new GeoBuilder(M, atlas);
+  builderFn(gb);
+  gb.finalize(g);
+  parent.add(g);
+  return { group: g, tris: gb.tris };
+}
+
+export function buildRides(ctx) {
+  const { B, M, atlas, col, fx, facilities: fac, interactables: inter, scene } = ctx;
+  const rides = {};
+
+  // =====================================================================
+  // 1. FERRIS WHEEL  "海风之眼"  — 57 m to the top, 24 gondolas
+  // =====================================================================
+  {
+    const CX = -62, CZ = 6, HUB = 31, R = 26, N = 24, STEP = TAU / N, OMEGA = TAU / 66;   // one revolution in 66 s
+    const legZ = (s, y) => CZ + s * (1.25 + (0.72 - 1.25) * (y - 0.4) / (HUB - 0.7));
+    // --- static support frames ---
+    for (const sz of [-1, 1]) {
+      for (const sx of [-1, 1]) {
+        B.beam('steelWhite', [CX + sx * 15.5, 0.4, legZ(sz, 0.4)], [CX + sx * 1.3, HUB - 0.3, legZ(sz, HUB - 0.3)], 0.72, 0.72);
+        B.boxB('concrete', 2.4, 0.6, 2.4, CX + sx * 15.5, 0, legZ(sz, 0.4));
+        col.addCircle(CX + sx * 15.5, legZ(sz, 0.4), 1.45, 'ferris-leg');
+      }
+      B.beam('steelWhite', [CX - 15.5, 0.45, legZ(sz, 0.45)], [CX + 15.5, 0.45, legZ(sz, 0.45)], 0.34, 0.34);
+      for (const yy of [8.6, 15.8, 23.0]) {
+        const half = 15.5 - (15.5 - 1.3) * (yy - 0.4) / (HUB - 0.7);
+        B.beam('steelRed', [CX - half, yy, legZ(sz, yy)], [CX + half, yy, legZ(sz, yy)], 0.28, 0.28);
+      }
+      // diagonal bracing inside each A-frame
+      B.beam('steelWhite', [CX - 9.5, 0.5, legZ(sz, 0.5)], [CX + 5.5, 15.8, legZ(sz, 15.8)], 0.16, 0.16);
+      B.beam('steelWhite', [CX + 9.5, 0.5, legZ(sz, 0.5)], [CX - 5.5, 15.8, legZ(sz, 15.8)], 0.16, 0.16);
+    }
+    // connectors between the two frames + axle housing
+    for (const [yy, half] of [[8.6, 9.65], [15.8, 6.2], [23.0, 2.85], [HUB - 0.3, 1.3]]) {
+      for (const sx of [-1, 1]) B.beam('steelWhite', [CX + sx * half, yy, legZ(-1, yy)], [CX + sx * half, yy, legZ(1, yy)], 0.3, 0.3);
+    }
+    B.beam('steelRed', [CX - 6.2, 15.8, legZ(-1, 15.8)], [CX + 6.2, 15.8, legZ(1, 15.8)], 0.18, 0.18);
+    B.beam('steelRed', [CX + 6.2, 15.8, legZ(-1, 15.8)], [CX - 6.2, 15.8, legZ(1, 15.8)], 0.18, 0.18);
+    B.cyl('steelDark', 0.95, 0.95, 7.2, CX, HUB, CZ, { rx: Math.PI / 2, seg: 14 });
+    B.cyl('steelCoral', 1.7, 1.7, 1.0, CX, HUB, CZ, { rx: Math.PI / 2, seg: 18 });
+    B.sphere('brass', 0.55, CX, HUB, CZ - 3.7, { seg: 10 }); B.sphere('brass', 0.55, CX, HUB, CZ + 3.7, { seg: 10 });
+    B.sign('海风之眼', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRIS WHEEL · 57m · 24 观景轿厢' }, 7.0, 1.7, CX, 2.6, CZ + 3.2, 0);
+    // --- boarding platform, queue rails and entrance arch ---
+    B.boxB('planks', 10.4, 0.36, 3.2, CX, 0, CZ + 6.4);
+    B.boxB('concrete', 10.8, 0.36, 0.3, CX, 0, CZ + 4.9);
+    col.addBox(CX, CZ + 6.4, 5.2, 1.6, 0, 'ferris-platform', 0.36);
+    for (const sx of [-1, 1]) {
+      fence(B, col, CX + sx * 5.1, CZ + 4.9, CX + sx * 5.1, CZ + 9.6, { h: 1.0, mat: 'steelWhite' });
+      fence(B, col, CX + sx * 5.1, CZ + 9.6, CX + sx * 1.7, CZ + 9.6, { h: 1.0, mat: 'steelWhite' });
+      fence(B, col, CX + sx * 1.7, CZ + 9.6, CX + sx * 1.7, CZ + 14.6, { h: 1.0, mat: 'steelWhite' });
+      // arch posts
+      B.boxB('steelTeal', 0.36, 5.2, 0.36, CX + sx * 2.8, 0, CZ + 14.4);
+      col.addCircle(CX + sx * 2.8, CZ + 14.4, 0.3, 'arch');
+    }
+    B.box('steelTeal', 6.4, 0.4, 0.4, CX, 5.0, CZ + 14.4);
+    B.box('stuccoNavy', 6.2, 1.3, 0.2, CX, 5.75, CZ + 14.4);
+    B.sign('海风之眼 · 摩天轮', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRIS WHEEL · 57m' }, 6.1, 1.25, CX, 5.75, CZ + 14.52, 0);
+    for (let i = 0; i < 9; i++) { B.sphere('bulbWarm', 0.1, CX - 2.8 + i * 0.7, 5.28, CZ + 14.62, { seg: 5 }); fx.bulbs.push(CX - 2.8 + i * 0.7, 5.28, CZ + 14.62); }
+    // operator hut
+    B.pushFrame(CX + 8.6, 0, CZ + 9.6, -0.5);
+    B.boxB('stuccoTeal', 2.8, 2.5, 2.4, 0, 0, 0); B.box('stuccoCream', 3.1, 0.18, 2.7, 0, 2.59, 0);
+    B.box('glass', 2.0, 1.0, 0.08, 0, 1.75, 1.22); B.box('planks', 2.2, 0.08, 0.45, 0, 1.2, 1.4);
+    B.box('stuccoNavy', 2.6, 0.6, 0.12, 0, 2.95, 1.2); B.sign('操作间', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a' }, 2.4, 0.5, 0, 2.95, 1.27, 0);
+    B.popFrame();
+    col.addBox(CX + 8.6, CZ + 9.6, 1.6, 1.4, -0.5, 'hut');
+    // --- rotating wheel ---
+    const wheelGroup = new THREE.Group(); wheelGroup.position.set(CX, HUB, CZ); scene.add(wheelGroup);
+    const wg = new GeoBuilder(M, atlas);
+    for (const sz of [-1.15, 1.15]) {
+      wg.torus('steelWhite', R, 0.32, 0, 0, sz, { rs: 8, ts: 72 });
+      wg.torus('steelRed', R - 0.42, 0.12, 0, 0, sz, { rs: 6, ts: 72 });
+      wg.torus('steelWhite', R * 0.52, 0.2, 0, 0, sz, { rs: 6, ts: 48 });
+      wg.cyl('steelCoral', 2.3, 2.3, 0.55, 0, 0, sz, { rx: Math.PI / 2, seg: 18 });
+    }
+    for (let i = 0; i < N; i++) {
+      const a = i * STEP, c = Math.cos(a), s = Math.sin(a);
+      for (const sz of [-1.15, 1.15]) {
+        wg.rod('steelWhite', c * 1.8, s * 1.8, sz, c * R, s * R, sz, 0.075, 6);
+        wg.sphere('bulbWarm', 0.19, c * (R + 0.1), s * (R + 0.1), sz + (sz > 0 ? 0.38 : -0.38), { seg: 7 });
+        wg.sphere('steelYellow', 0.22, c * R * 0.52, s * R * 0.52, sz + (sz > 0 ? 0.3 : -0.3), { seg: 7 });
+      }
+      const a2 = (i + 0.5) * STEP;
+      wg.rod('steelWhite', c * R, s * R, -1.15, Math.cos(a2) * R, Math.sin(a2) * R, 1.15, 0.05, 5);
+      wg.rod('steelWhite', c * R, s * R, 1.15, Math.cos(a2) * R, Math.sin(a2) * R, -1.15, 0.05, 5);
+      wg.rod('steelCoral', c * R * 0.52, s * R * 0.52, -1.15, Math.cos(a2) * R * 0.52, Math.sin(a2) * R * 0.52, 1.15, 0.045, 5);
+    }
+    wg.finalize(wheelGroup);
+    // --- 24 gondolas (2 meshes each: coloured shell + shared glass band) ---
+    const paintKeys = ['steelCoral', 'steelTeal', 'steelYellow'];
+    const glassMat = M.glass;
+    const gondolas = [];
+    // cached merged geometry per paint colour
+    const shellByColor = {};
+    for (const pk of paintKeys) {
+      const gb = new GeoBuilder({ ...M, _p: M[pk] }, atlas);
+      const k = '_p';
+      gb.tube(k, [[0, 0, 0], [0, -1.1, 0]], 0.08, { radial: 6, segs: 2 });
+      gb.rod(k, -0.98, -1.1, 0, 0.98, -1.1, 0, 0.06, 6);
+      for (const sx of [-0.95, 0.95]) gb.tube(k, [[sx, -1.1, 0], [sx * 0.6, -1.45, 0], [sx * 0.5, -1.62, 0]], 0.045, { radial: 5, step: 0.5 });
+      gb.sphere(k, 1.04, 0, -1.68, 0, { seg: 14, sy: 0.42 });
+      gb.cyl(k, 0.95, 1.02, 0.5, 0, -2.02, 0, { seg: 14 });
+      gb.cyl(k, 1.03, 1.03, 0.42, 0, -3.36, 0, { seg: 14 });
+      gb.cyl(k, 1.04, 0.86, 0.26, 0, -3.68, 0, { seg: 14 });
+      gb.cyl(k, 1.06, 1.06, 0.07, 0, -2.26, 0, { seg: 14 });
+      gb.cyl(k, 1.06, 1.06, 0.07, 0, -3.08, 0, { seg: 14 });
+      for (let j = 0; j < 6; j++) { const a = j / 6 * TAU + 0.5; gb.box(k, 0.1, 0.84, 0.1, Math.cos(a) * 1.04, -2.67, Math.sin(a) * 1.04, -a); }
+      gb.sphere('brass', 0.16, 0, -3.88, 0, { seg: 8 });
+      const grp = new THREE.Group(); gb.finalize(grp);
+      shellByColor[pk] = grp.children.find(c => c.name === 'static:_p').geometry;
+    }
+    // glass band geometry (shared)
+    const gbGlass = new GeoBuilder({ ...M, _g: glassMat }, atlas);
+    gbGlass.cyl('_g', 1.0, 1.0, 0.82, 0, -2.67, 0, { seg: 14, open: true });
+    const glassGrp = new THREE.Group(); gbGlass.finalize(glassGrp);
+    const glassGeo = glassGrp.children[0].geometry;
+    for (let i = 0; i < N; i++) {
+      const g = new THREE.Group();
+      const pk = paintKeys[i % 3];
+      const shell = new THREE.Mesh(shellByColor[pk], M[pk]); shell.castShadow = true; g.add(shell);
+      const gl = new THREE.Mesh(glassGeo, glassMat); gl.castShadow = false; g.add(gl);
+      g.userData.seat = makeSeat(g, 0.05, -3.12, 0, Math.PI / 2); // faces radially outward (gondola local +x)
+      wheelGroup.add(g); gondolas.push(g);
+    }
+    let angle = 0, riderIdx = -1, rotAccum = 0, orbit = 0.6, done = false;
+    B.cylB('concrete', 2.2, 2.6, 0.5, CX, 0, CZ, { seg: 16 });
+    col.addCircle(CX, CZ, 2.9, 'ferris-base');
+    const ride = {
+      id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null, 
+      stat: '轮盘半径 26m · 轮心高 31m · 最高点 57m · 24 个轿厢',
+      board() {
+        const target = -Math.PI / 2;
+        let best = 0, bd = 9;
+        for (let i = 0; i < N; i++) { const a = angle + i * STEP; let d = Math.abs(Math.atan2(Math.sin(a - target), Math.cos(a - target))); if (d < bd) { bd = d; best = i; } }
+        riderIdx = best; rotAccum = 0; orbit = 0.6; done = false; this.done = false;
+        this.seat = gondolas[best].userData.seat; return this.seat;
+      },
+      canExit() { return riderIdx >= 0; },   // step-off is assisted: any time while riding
+      exit() { riderIdx = -1; this.seat = null; return { x: CX, z: CZ + 11.4, heading: 0 }; },
+      update(dt, t) {
+        const da = OMEGA * dt; angle += da;
+        wheelGroup.rotation.z = angle;
+        for (let i = 0; i < N; i++) { const a = angle + i * STEP; gondolas[i].position.set(Math.cos(a) * R, Math.sin(a) * R, 0); gondolas[i].rotation.z = -a; }
+        if (riderIdx >= 0) {
+          rotAccum += da; orbit += dt * 0.16;
+          if (rotAccum >= TAU * 0.985 && Math.sin(angle + riderIdx * STEP) < -0.95) { this.done = true; }
+        }
+      },
+      camera(pos, look) {
+        const g = gondolas[riderIdx]; wheelGroup.updateMatrixWorld(true);
+        g.getWorldPosition(_p);
+        // camera rides on the gondola: radially outside the rim (lifted over the top), always on the park (+z) side of the wheel plane
+        const radX = (_p.x - CX) / R, radY = (_p.y - HUB) / R, lift = Math.max(0, radY);
+        const out = 4.6 + 3.6 * lift;
+        let px = _p.x + radX * out + Math.sin(orbit) * 3.6;
+        let py = _p.y + radY * out + 1.9;
+        let pz = _p.z + 6.8 + Math.cos(orbit) * 1.6;
+        if (py < 2.3) py = 2.3;
+        // look mostly back toward the park so the ride doubles as a sight-seeing tour
+        let ly = _p.y + (16 - _p.y) * 0.3 + 0.2;
+        const lx = _p.x + (-8 - _p.x) * 0.55, lz = _p.z + (0 - _p.z) * 0.55;
+        // sight-line guard: if the ray camera->look would cut through the wheel disc (spokes), lift the look target so it passes over the rim
+        const t = (pz - CZ) / (pz - lz);
+        if (t > 0 && t < 1) {
+          const xc = px + (lx - px) * t, yc = py + (ly - py) * t;
+          const dxc = xc - CX;
+          if (Math.abs(dxc) < R + 2) { const need = HUB + Math.sqrt((R + 2.5) * (R + 2.5) - dxc * dxc) + 0.6; if (yc < need) ly = py + (need - py) / t; }
+        }
+        pos.set(px, py, pz);
+        look.set(lx, ly, lz);
+      },
+    };
+    rides.ferris = ride;
+    inter.push({ id: 'ferris', name: ride.name, prompt: '乘坐摩天轮（免费）', x: CX, z: CZ + 13.4, r: 3.4, y: 0, iy: 2.0 });
+    fac.push({ id: 'ferris', name: ride.name, en: 'Breeze Eye Ferris Wheel', desc: '57m 高的海滨摩天轮，24 个观景轿厢缓缓旋转，登顶可俯瞰全园与大海。', x: CX, z: CZ, icon: 'ferris', kind: 'ride', r: 34 });
+  }
+
+  // =====================================================================
+  // 2. COASTER  "怒海狂涛"  — closed track ≈ 380 m, crest 26.6 m, 3-car train
+  // =====================================================================
+  {
+    const PTS = [
+      [-96.00, 3.00, -36.00], [-118.00, 3.00, -36.00], [-126.00, 3.60, -43.00], [-127.50, 6.00, -56.00],
+      [-126.00, 12.00, -72.00], [-124.00, 18.50, -88.00], [-121.50, 24.00, -100.00], [-118.00, 26.50, -106.00],
+      [-108.00, 26.00, -107.00], [-97.00, 23.50, -103.00], [-88.00, 16.50, -97.00], [-83.00, 10.60, -91.00],
+      [-80.50, 11.20, -82.00], [-76.20, 12.10, -74.60], [-70.99, 12.11, -60.25], [-63.22, 11.62, -58.03],
+      [-55.80, 11.14, -61.24], [-52.10, 10.65, -68.43], [-53.81, 10.16, -76.34], [-60.14, 9.68, -81.36],
+      [-68.23, 9.19, -81.23], [-74.39, 8.70, -76.00], [-75.84, 8.21, -68.05], [-71.91, 7.72, -60.98],
+      [-64.39, 7.24, -58.01], [-56.69, 6.75, -60.48], [-52.31, 6.26, -67.28], [-53.24, 5.77, -75.31],
+      [-59.05, 5.29, -80.93], [-67.11, 4.80, -81.59], [-75.00, 4.80, -84.50], [-84.00, 4.90, -82.00],
+      [-90.50, 4.50, -74.00], [-92.50, 4.10, -62.00], [-92.00, 3.90, -50.00], [-90.00, 3.70, -42.00],
+      [-88.00, 3.50, -36.00],
+    ];
+    const curve = new THREE.CatmullRomCurve3(PTS.map(p => V3(p[0], p[1], p[2])), true, 'centripetal');
+    curve.arcLengthDivisions = 1500; curve.updateArcLengths();
+    const L = curve.getLength();
+    const NS = 720; let yc = 0, uCrest = 0, uLiftStart = 0.05;
+    for (let i = 0; i <= NS; i++) { const y = curve.getPointAt(i / NS).y; if (y > yc) { yc = y; uCrest = i / NS; } }
+    for (let i = 0; i <= NS; i++) { if (curve.getPointAt(i / NS).y > 3.13) { uLiftStart = i / NS; break; } }
+    // --- track geometry: 2 rails + spine + ties ---
+    const railL = [], railR = [], spine = [];
+    const nTies = Math.round(L / 1.25);
+    for (let i = 0; i < nTies; i++) {
+      const u = i / nTies; curve.getPointAt(u, _p); curve.getTangentAt(u, _t);
+      const nx = -_t.z, nz = _t.x, nl = Math.hypot(nx, nz) || 1, ax = nx / nl, az = nz / nl;
+      railL.push([_p.x + ax * 0.62, _p.y, _p.z + az * 0.62]);
+      railR.push([_p.x - ax * 0.62, _p.y, _p.z - az * 0.62]);
+      spine.push([_p.x, _p.y - 0.62, _p.z]);
+      B.beam('steelDark', [_p.x + ax * 0.82, _p.y - 0.1, _p.z + az * 0.82], [_p.x - ax * 0.82, _p.y - 0.1, _p.z - az * 0.82], 0.12, 0.1);
+      if (i % 2 === 0) B.beam('steelWhite', [_p.x, _p.y - 0.6, _p.z], [_p.x + ax * 0.7, _p.y - 0.12, _p.z + az * 0.7], 0.08, 0.08);
+      if (i % 2 === 0) B.beam('steelWhite', [_p.x, _p.y - 0.6, _p.z], [_p.x - ax * 0.7, _p.y - 0.12, _p.z - az * 0.7], 0.08, 0.08);
+    }
+    B.tube('steelRed', railL, 0.15, { radial: 6, closed: true, segs: 420, step: 1 });
+    B.tube('steelRed', railR, 0.15, { radial: 6, closed: true, segs: 420, step: 1 });
+    B.tube('steelWhite', spine, 0.3, { radial: 6, closed: true, segs: 380, step: 1 });
+    // --- supports ---
+    let nSupports = 0;
+    for (let s = 4; s < L; s += 6.2) {
+      curve.getPointAt(s / L, _p);
+      if (_p.y < 3.45) continue;
+      if (_p.z > -41 && _p.x > -120 && _p.x < -92) continue; // station structure
+      const top = _p.y - 0.75;
+      B.boxB('concrete', 1.3, 0.5, 1.3, _p.x, 0, _p.z);
+      B.cylB('steelWhite', 0.24, 0.34, top, _p.x, 0, _p.z, { seg: 8 });
+      B.cyl('steelRed', 0.42, 0.42, 0.35, _p.x, Math.max(0.7, top - 0.2), _p.z, { seg: 8 });
+      if (top > 6.5) {
+        B.beam('steelWhite', [_p.x + 2.6, 0.4, _p.z], [_p.x + 0.1, top * 0.6, _p.z], 0.16, 0.16);
+        B.beam('steelWhite', [_p.x - 2.6, 0.4, _p.z], [_p.x - 0.1, top * 0.6, _p.z], 0.16, 0.16);
+        B.beam('steelWhite', [_p.x - 1.5, 0.4, _p.z], [_p.x + 0.1, top * 0.6, _p.z], 0.12, 0.12);
+        B.beam('steelWhite', [_p.x + 1.5, 0.4, _p.z], [_p.x - 0.1, top * 0.6, _p.z], 0.12, 0.12);
+        B.boxB('concrete', 0.9, 0.35, 0.9, _p.x + 2.6, 0, _p.z); B.boxB('concrete', 0.9, 0.35, 0.9, _p.x - 2.6, 0, _p.z);
+      }
+      col.addCircle(_p.x, _p.z, 0.5, 'coaster-support');
+      nSupports++;
+    }
+    // --- station, roof, queue ---
+    {
+      const zc = -36;
+      B.boxB('planks', 24.5, 0.32, 2.7, -107, 2.45, -34.35);
+      B.boxB('concrete', 24.5, 2.45, 0.4, -107, 0, -33.2);
+      for (const x of [-117.5, -110, -102.5, -95.5]) { B.boxB('concrete', 0.5, 2.45, 0.5, x, 0, -33.9); B.boxB('steelDark', 0.24, 4.0, 0.24, x, 2.45, -30.6); col.addCircle(x, -33.9, 0.45, 'station'); col.addCircle(x, -30.6, 0.3, 'station'); }
+      for (const x of [-117.5, -106, -94.5]) B.beam('steelDark', [x, 6.45, -39.0], [x, 6.45, -30.6], 0.2, 0.24);
+      B.box('roofTeal', 25.5, 0.16, 4.9, -107, 7.25, -35.75, 0, 0.33, 0);
+      B.box('roofTeal', 25.5, 0.16, 4.9, -107, 7.25, -33.45, 0, -0.33, 0);
+      B.box('steelWhite', 25.5, 0.16, 0.3, -107, 8.05, -34.6);
+      B.box('stuccoNavy', 23.5, 1.25, 0.22, -107, 6.15, -30.55);
+      B.sign('怒海狂涛', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: `RAGING TIDE COASTER · 轨道 ${Math.round(L)}m · 最高 ${Math.round(yc)}m` }, 23.2, 1.2, -107, 6.15, -30.42, 0);
+      for (let i = 0; i < 22; i++) { B.sphere('bulbWarm', 0.12, -118 + i * 1.05, 5.42, -30.35, { seg: 5 }); fx.bulbs.push(-118 + i * 1.05, 5.42, -30.35); }
+      B.boxB('stuccoCream', 22, 1.4, 0.22, -107, 2.45, -39.0);
+      B.boxB('planks', 2.2, 0.38, 2.2, -105, 0, -30.4); // little step box
+      // exit stairs at west end (visual)
+      for (let i = 0; i < 7; i++) B.boxB('planks', 2.4, 0.36, 0.36, -119.4, 2.2 - i * 0.36, -34.6 + i * 0.34);
+      // queue rails + entrance arch
+      for (const sx of [-1, 1]) {
+        fence(B, col, -104 + sx * 1.6, -31.2, -104 + sx * 1.6, -25.4, { h: 1.0, mat: 'steelWhite' });
+        B.boxB('steelRed', 0.34, 4.4, 0.34, -104 + sx * 2.5, 0, -24.8); col.addCircle(-104 + sx * 2.5, -24.8, 0.28, 'arch');
+      }
+      B.box('steelRed', 5.7, 0.36, 0.36, -104, 4.2, -24.8);
+      B.box('stuccoNavy', 5.4, 1.15, 0.2, -104, 4.95, -24.8);
+      B.sign('怒海狂涛 · 过山车', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: 'COASTER · 按 E 发车' }, 5.3, 1.1, -104, 4.95, -24.68, 0);
+      col.addBox(-107, -35.6, 12.3, 3.6, 0, 'station');
+    }
+    // --- train template ---
+    const carProto = (() => {
+      const gb = new GeoBuilder({ ...M, _body: M.steelRed, _trim: M.steelYellow }, atlas);
+      gb.box('steelDark', 1.55, 0.24, 4.1, 0, 0.3, 0);
+      gb.box('_body', 1.6, 0.62, 3.7, 0, 0.72, -0.1);
+      gb.sphere('_body', 0.8, 0, 0.72, 1.85, { seg: 10, sx: 1.0, sy: 0.55, sz: 1.15 });
+      gb.box('_body', 1.66, 0.16, 0.4, 0, 1.06, 1.75);
+      gb.box('_trim', 0.16, 0.16, 3.9, 0.82, 0.74, 0); gb.box('_trim', 0.16, 0.16, 3.9, -0.82, 0.74, 0);
+      gb.box('steelDark', 1.5, 0.5, 0.16, 0, 0.85, -1.95);
+      for (const rz of [-0.5, 0.55]) for (const sx of [-0.4, 0.4]) {
+        gb.box('steelNavy', 0.58, 0.14, 0.55, sx, 0.66, rz);
+        gb.box('steelNavy', 0.58, 0.78, 0.14, sx, 1.05, rz - 0.34, 0, -0.15);
+        gb.box('_trim', 0.38, 0.3, 0.14, sx, 1.52, rz - 0.42, 0, -0.15);
+        gb.box('_trim', 0.5, 0.1, 0.5, sx, 0.96, rz + 0.02);
+      }
+      gb.box('steelDark', 0.9, 0.9, 0.3, 0, 1.0, 1.55);
+      for (const wx of [-0.74, 0.74]) for (const wz of [-1.35, 1.35]) gb.cyl('rubber', 0.2, 0.2, 0.16, wx, 0.08, wz, { seg: 10, rz: Math.PI / 2 });
+      const grp = new THREE.Group(); gb.finalize(grp);
+      return grp;
+    })();
+    const train = [];
+    for (let k = 0; k < 3; k++) { const c = k === 0 ? carProto : carProto.clone(true); c.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(c); train.push(c); }
+    const seat = makeSeat(train[0], 0.0, 0.86, 0.58, 0);
+    let u = 0, v = 0, riding = false, speedNow = 0;
+    const CAR_GAP = 4.9 / L;
+    const setCar = (car, uu, lag) => {
+      uu = ((uu - lag) % 1 + 1) % 1;
+      curve.getPointAt(uu, _p); curve.getTangentAt(uu, _t);
+      car.position.set(_p.x, _p.y + 0.12, _p.z);
+      car.lookAt(_p.x + _t.x, _p.y + 0.12 + _t.y, _p.z + _t.z);
+      curve.getPointAt((uu + 0.006) % 1, _p2); curve.getTangentAt((uu + 0.006) % 1, _t2);
+      const ny = _t.z * _t2.x - _t.x * _t2.z; // horizontal curvature proxy
+      car.rotateZ(clamp(ny * Math.min(speedNow, 20) * 0.35, -0.42, 0.42));
+    };
+    const placeTrain = (uu) => { for (let k = 0; k < 3; k++) setCar(train[k], uu, k * CAR_GAP); };
+    placeTrain(0);
+    const ride = {
+      id: 'coaster', name: '怒海狂涛 · 过山车', done: false, seat: null, 
+      stat: `轨道总长 ${Math.round(L)}m · 主坡 ${Math.round(yc)}m · 3 节车厢 · 最高约 72km/h`,
+      trackLength: L, crestHeight: yc,
+      board() { u = 0; v = 0; riding = true; this.done = false; speedNow = 0; placeTrain(0); this.seat = seat; return seat; },
+      canExit() { return riding; },   // [E] bails out safely to the station
+      exit() { riding = false; this.seat = null; return { x: -104, z: -27.6, heading: 0 }; },
+      update(dt) {
+        if (riding && !this.done) {
+          const y = curve.getPointAt(Math.min(u, 0.9999)).y;
+          let nv;
+          if (u < uLiftStart) nv = Math.min(4.8, v + 3.4 * dt);
+          else if (u < uCrest - 0.012) nv = v + (4.8 - v) * Math.min(1, dt * 4);
+          else {
+            const energy = Math.sqrt(26 + 2 * 9.8 * Math.max(0, yc - y));
+            nv = clamp(energy, 5.2, 23.5);
+            if (u > 0.95) nv = Math.max(2.8, Math.min(nv, v) - 13 * dt);       // brake run before the station
+          }
+          if (u > 0.992) nv = Math.max(0, Math.min(nv, v) - 7 * dt);           // final stop at the platform
+          v = nv; speedNow = v;
+          u = Math.min(0.9998, u + v * dt / L);
+          if (v < 0.3 && u > 0.96) this.done = true;                           // rolled to a stop in the station
+        } else { speedNow *= 0.9; }
+        placeTrain(u);
+      },
+      camera(pos, look) {
+        curve.getPointAt(u, _p); curve.getTangentAt(u, _t);
+        pos.set(_p.x - _t.x * 9.0, Math.max(_p.y + 2.2, _p.y - _t.y * 4.5 + 4.2), _p.z - _t.z * 9.0);
+        look.set(_p.x + _t.x * 7.0, _p.y + 1.0 + _t.y * 4.0, _p.z + _t.z * 7.0);
+      },
+    };
+    rides.coaster = ride;
+    inter.push({ id: 'coaster', name: ride.name, prompt: '登上过山车发车（免费）', x: -104, z: -28.4, r: 3.0, y: 0, iy: 2.2 });
+    fac.push({ id: 'coaster', name: ride.name, en: 'Raging Tide Coaster', desc: `轨道总长 ${Math.round(L)}m 的钢制过山车：26m 提升坡、俯冲、连续驼峰与 1.75 圈螺旋俯冲。`, x: -104, z: -28.4, icon: 'coaster', kind: 'ride', r: 15 });
+  }
+
+  // =====================================================================
+  // 3. DROP TOWER  "海天极速"  — 40 m tall, 38 m free-fall
+  // =====================================================================
+  {
+    const TX = -108, TZ = 48, TOP = 38.4;
+    B.boxB('concrete', 8.4, 0.5, 8.4, TX, 0, TZ);
+    B.boxB('stuccoNavy', 8.8, 0.25, 8.8, TX, 0, TZ);
+    for (const sx of [-1.1, 1.1]) for (const sz of [-1.1, 1.1]) {
+      B.boxB('steelWhite', 0.3, TOP, 0.3, TX + sx, 0.5, TZ + sz);
+      B.cyl('steelCoral', 0.34, 0.34, 0.5, TX + sx, 1.2, TZ + sz, { seg: 6 });
+      col.addCircle(TX + sx, TZ + sz, 0.4, 'tower');
+    }
+    const L1 = 3.4;
+    for (let y = 0.5, k = 0; y < TOP - 1; y += L1, k++) {
+      const ph = k % 2;
+      for (const s of [-1.1, 1.1]) {
+        B.beam('steelCoral', [TX + s, y, TZ - 1.1], [TX - s, y + L1, TZ - 1.1], 0.11, 0.11);
+        B.beam('steelCoral', [TX + s, y, TZ + 1.1], [TX - s, y + L1, TZ + 1.1], 0.11, 0.11);
+        B.beam('steelCoral', [TX - 1.1, y, TZ + s], [TX - 1.1, y + L1, TZ - s], 0.11, 0.11);
+        B.beam('steelCoral', [TX + 1.1, y, TZ + s], [TX + 1.1, y + L1, TZ - s], 0.11, 0.11);
+      }
+      B.box('steelWhite', 2.6, 0.14, 0.14, TX, y + L1, TZ - 1.1); B.box('steelWhite', 2.6, 0.14, 0.14, TX, y + L1, TZ + 1.1);
+      B.box('steelWhite', 0.14, 0.14, 2.6, TX - 1.1, y + L1, TZ); B.box('steelWhite', 0.14, 0.14, 2.6, TX + 1.1, y + L1, TZ);
+    }
+    // elevator rails & top machinery cap
+    B.box('steelDark', 0.12, TOP + 1, 0.12, TX - 1.6, 0.5, TZ); B.box('steelDark', 0.12, TOP + 1, 0.12, TX + 1.6, 0.5, TZ);
+    B.box('steelCoral', 4.6, 1.2, 4.6, TX, TOP + 1.0, TZ);
+    B.box('steelNavy', 4.9, 0.3, 4.9, TX, TOP + 0.45, TZ);
+    B.geo('roofRed', new THREE.CylinderGeometry(0.05, 1.0, 1.0, 4, 1), TX, TOP + 2.4, TZ, 0, Math.PI / 4, 0, 3.4, 1.4, 3.4);
+    B.cylB('brass', 0.06, 0.1, 1.3, TX, TOP + 2.9, TZ, { seg: 6 }); B.sphere('brass', 0.22, TX, TOP + 4.3, TZ, { seg: 8 });
+    B.box('stuccoNavy', 3.4, 1.1, 0.2, TX, 34.6, TZ + 1.9);
+    B.sign('海天极速', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: 'SKY DROP · 40m' }, 3.3, 1.05, TX, 34.6, TZ + 2.02, 0);
+    for (let i = 0; i < 18; i++) { const y = 4 + i * 1.95; B.sphere('bulbWarm', 0.11, TX + 1.42, y, TZ + 1.3, { seg: 5 }); fx.bulbs.push(TX + 1.42, y, TZ + 1.3); }
+    // fence with a gap on the south side
+    fence(B, col, TX - 6.2, TZ - 6.2, TX + 6.2, TZ - 6.2, { h: 1.05 });
+    fence(B, col, TX - 6.2, TZ - 6.2, TX - 6.2, TZ + 6.2, { h: 1.05 });
+    fence(B, col, TX + 6.2, TZ - 6.2, TX + 6.2, TZ + 6.2, { h: 1.05 });
+    fence(B, col, TX - 6.2, TZ + 6.2, TX - 2.0, TZ + 6.2, { h: 1.05 }); fence(B, col, TX + 2.0, TZ + 6.2, TX + 6.2, TZ + 6.2, { h: 1.05 });
+    for (const sx of [-1, 1]) {
+      B.boxB('steelCoral', 0.3, 4.2, 0.3, TX + sx * 2.6, 0, TZ + 9.0); col.addCircle(TX + sx * 2.6, TZ + 9.0, 0.26, 'arch');
+      fence(B, col, TX + sx * 1.4, TZ + 6.3, TX + sx * 1.4, TZ + 8.6, { h: 1.0, mat: 'steelWhite' });
+    }
+    B.box('steelCoral', 5.8, 0.34, 0.34, TX, 4.0, TZ + 9.0);
+    B.box('stuccoNavy', 5.4, 1.05, 0.2, TX, 4.7, TZ + 9.0);
+    B.sign('海天极速 · 跳楼机', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: 'SKY DROP · 40m · 按 E 入座' }, 5.3, 1.0, TX, 4.7, TZ + 9.12, 0);
+    // carriage
+    const car = new THREE.Group(); scene.add(car);
+    {
+      const gb = new GeoBuilder(M, atlas);
+      // collar frame (open square around the tower)
+      for (const s of [-1, 1]) {
+        gb.box('steelYellow', 5.0, 0.5, 0.4, 0, 0, s * 2.05); gb.box('steelYellow', 0.4, 0.5, 4.5, s * 2.3, 0, 0);
+        gb.box('steelDark', 0.3, 0.3, 1.0, s * 1.25, 0, 0, 0, 0, 0.6);
+      }
+      gb.cyl('steelDark', 2.4, 2.4, 0.2, 0, 0.3, 0, { seg: 16 });
+      for (let i = 0; i < 8; i++) {
+        const side = (i / 2) | 0, k = i % 2 ? 1 : -1;
+        const a = side * Math.PI / 2, ox = Math.sin(a) * 2.45, oz = Math.cos(a) * 2.45, sx = Math.cos(a), sz = -Math.sin(a);
+        gb.pushFrame(ox, 0, oz, a);
+        const px = k * 1.25;
+        gb.box('steelCoral', 0.95, 0.14, 0.85, px, 0.55, 0.15); // seat
+        gb.box('steelCoral', 0.95, 0.95, 0.14, px, 1.02, -0.32, 0, -0.12); // back
+        gb.box('steelYellow', 0.5, 0.26, 0.16, px, 1.5, -0.36, 0, -0.12); // headrest
+        gb.box('steelDark', 0.08, 0.5, 0.08, px + 0.46, 0.85, 0.5); gb.box('steelDark', 0.08, 0.5, 0.08, px - 0.46, 0.85, 0.5);
+        gb.box('steelYellow', 0.98, 0.09, 0.09, px, 1.08, 0.52); gb.box('steelYellow', 0.98, 0.09, 0.5, px, 1.08, 0.28);
+        gb.sphere('bulbWarm', 0.09, px, 0.36, 0.6, { seg: 5 });
+        gb.popFrame();
+      }
+      gb.finalize(car);
+    }
+    const seats = [];
+    for (let i = 0; i < 8; i++) {
+      const side = (i / 2) | 0, k = i % 2 ? 1 : -1, a = side * Math.PI / 2;
+      seats.push(makeSeat(car, Math.sin(a) * 2.45 + Math.cos(a) * k * 1.25, 0.64, Math.cos(a) * 2.45 - Math.sin(a) * k * 1.25, a));
+    }
+    // use the south-facing seat (a = 0) for boarding
+    let t = 0, riding = false;
+    const Y0 = 1.05, YTOP = 33.2;
+    const smooth = (x) => x * x * (3 - 2 * x);
+    const ride = {
+      id: 'drop', name: '海天极速 · 跳楼机', done: false, seat: null, 
+      stat: '塔高 40m · 提升 32m · 自由落体 2.1s',
+      board() { t = 0; riding = true; this.done = false; this.seat = seats[0]; return seats[0]; },
+      canExit() { return riding; },   // [E] bails out safely to the boarding gate
+      exit() { riding = false; this.seat = null; return { x: TX, z: TZ + 11.2, heading: 0 }; },
+      update(dt) {
+        if (riding) t += dt;
+        let y = Y0;
+        if (t < 0.9) y = Y0;
+        else if (t < 5.4) y = Y0 + (YTOP - Y0) * smooth((t - 0.9) / 4.5);
+        else if (t < 7.3) y = YTOP;
+        else if (t < 9.5) { const tt = t - 7.3; y = YTOP - 0.5 * 21 * tt * tt; if (y < 4.6) y = 4.6; }
+        else if (t < 11.6) { const tt = t - 9.5; y = 4.6 + 9 * Math.exp(-tt * 3.2) * Math.abs(Math.sin(tt * 8.5)); }
+        else if (t < 14.2) y = 4.6 + (Y0 - 4.6) * smooth((t - 11.6) / 2.6);
+        else { y = Y0; if (riding) this.done = true; }
+        car.position.set(TX, y, TZ); this.tNow = t;
+      },
+      camera(pos, look) {
+        const y = car.position.y;
+        if (t > 5.0 && t < 7.45) { const o = 0.6 + (t - 5.0) * 0.55; pos.set(TX + Math.sin(o) * 9.5, y + 1.6, TZ + 8.5 + Math.cos(o) * 2.0); look.set(TX * 0.35, y + 2.5, TZ * 0.35); }
+        else { pos.set(TX + 2.0, y + 1.6, TZ + 9.0); look.set(TX, y + 0.4, TZ); }
+        if (pos.y < 2.0) pos.y = 2.0;
+      },
+    };
+    rides.drop = ride;
+    inter.push({ id: 'drop', name: ride.name, prompt: '乘坐跳楼机（免费）', x: TX, z: TZ + 8.6, r: 3.2, y: 0, iy: 2.4 });
+    fac.push({ id: 'drop', name: ride.name, en: 'Sky Drop Tower', desc: '40m 高的钢桁架跳楼机，升至 33m 高空停留后自由落体，再弹跳缓降。', x: TX, z: TZ, icon: 'drop', kind: 'ride', r: 16 });
+  }
+
+  // =====================================================================
+  // 4. PENDULUM  "怒海摆锤"  (ambient, 31 m frame, ±62° swing)
+  // =====================================================================
+  {
+    const PX = -78, PZ = 52, PY = 26, ARM = 22;
+    for (const sz of [-3.2, 3.2]) {
+      for (const sx of [-1, 1]) {
+        B.beam('steelNavy', [PX + sx * 12.5, 0.3, PZ + sz], [PX + sx * 1.5, PY, PZ + sz * 0.62], 0.6, 0.6);
+        B.boxB('concrete', 2.4, 0.5, 2.4, PX + sx * 12.5, 0, PZ + sz); col.addCircle(PX + sx * 12.5, PZ + sz, 1.4, 'pend-leg');
+      }
+      B.beam('steelNavy', [PX - 12.5, 0.4, PZ + sz], [PX + 12.5, 0.4, PZ + sz], 0.3, 0.3);
+      B.beam('steelCoral', [PX - 6.2, 12.4, PZ + sz * 0.82], [PX + 6.2, 12.4, PZ + sz * 0.82], 0.26, 0.26);
+      B.beam('steelWhite', [PX - 11, 0.5, PZ + sz], [PX + 5.2, 12.4, PZ + sz * 0.82], 0.14, 0.14);
+      B.beam('steelWhite', [PX + 11, 0.5, PZ + sz], [PX - 5.2, 12.4, PZ + sz * 0.82], 0.14, 0.14);
+    }
+    for (const sx of [-1, 1]) B.beam('steelNavy', [PX + sx * 1.5, PY, PZ - 2.0], [PX + sx * 1.5, PY, PZ + 2.0], 0.3, 0.3);
+    B.sign('怒海摆锤', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'PENDULUM · 摆角 ±62°' }, 5.2, 1.3, PX, 12.8, PZ + 2.7, 0);
+    // fence (gap on the south side)
+    fence(B, col, PX - 13.2, PZ - 5.2, PX + 13.2, PZ - 5.2, { h: 1.05 });
+    fence(B, col, PX - 13.2, PZ - 5.2, PX - 13.2, PZ + 5.2, { h: 1.05 }); fence(B, col, PX + 13.2, PZ - 5.2, PX + 13.2, PZ + 5.2, { h: 1.05 });
+    fence(B, col, PX - 13.2, PZ + 5.2, PX - 2.4, PZ + 5.2, { h: 1.05 }); fence(B, col, PX + 2.4, PZ + 5.2, PX + 13.2, PZ + 5.2, { h: 1.05 });
+    for (const sx of [-1, 1]) { B.boxB('steelNavy', 0.34, 5.4, 0.34, PX + sx * 3.0, 0, PZ + 7.6); col.addCircle(PX + sx * 3.0, PZ + 7.6, 0.28, 'arch'); }
+    B.box('steelNavy', 6.6, 0.36, 0.36, PX, 5.2, PZ + 7.6);
+    B.box('stuccoNavy', 6.2, 1.2, 0.2, PX, 6.0, PZ + 7.6);
+    B.sign('怒海摆锤', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'PENDULUM · 31m' }, 6.1, 1.15, PX, 6.0, PZ + 7.72, 0);
+    const arm = new THREE.Group(); arm.position.set(PX, PY, PZ); scene.add(arm);
+    {
+      const gb = new GeoBuilder(M, atlas);
+      for (const sz of [-1.25, 1.25]) {
+        gb.box('steelYellow', 0.5, ARM + 1.2, 0.5, 0, -ARM / 2 + 0.3, sz);
+        gb.rod('steelDark', -0.3, -ARM * 0.45, sz, -1.2, -ARM, sz, 0.14, 6); gb.rod('steelDark', 0.3, -ARM * 0.45, sz, 1.2, -ARM, sz, 0.14, 6);
+      }
+      gb.cyl('steelDark', 0.42, 0.42, 4.2, 0, 0, 0, { rx: Math.PI / 2, seg: 10 });
+      gb.box('steelCoral', 4.6, 0.5, 3.2, 0, 0.3, 0);
+      gb.finalize(arm);
+    }
+    const gond = new THREE.Group(); gond.position.set(0, -ARM, 0); arm.add(gond);
+    {
+      const gb = new GeoBuilder(M, atlas);
+      gb.cyl('steelCoral', 3.5, 3.3, 0.5, 0, 0, 0, { seg: 20 });
+      gb.cyl('steelDark', 3.6, 3.6, 0.12, 0, 0.31, 0, { seg: 24, open: true });
+      gb.torus('steelDark', 3.55, 0.08, 0, 0.62, 0, { rx: Math.PI / 2, ts: 28, rs: 6 });
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * TAU, cx = Math.cos(a) * 2.75, cz = Math.sin(a) * 2.75;
+        gb.pushFrame(cx, 0, cz, Math.atan2(-Math.cos(a), -Math.sin(a)));
+        gb.box('steelNavy', 0.9, 0.18, 0.8, 0, 0.6, 0); gb.box('steelNavy', 0.9, 0.9, 0.16, 0, 1.05, -0.36, 0, -0.15);
+        gb.box('steelYellow', 0.5, 0.25, 0.16, 0, 1.52, -0.4, 0, -0.15);
+        gb.box('steelYellow', 0.94, 0.1, 0.5, 0, 1.06, 0.15);
+        gb.popFrame();
+        gb.rod('steelDark', Math.cos(a) * 2.2, 0.56, Math.sin(a) * 2.2, Math.cos(a) * 3.5, 0.56, Math.sin(a) * 3.5, 0.045, 5);
+        gb.sphere('bulbWarm', 0.13, Math.cos(a + 0.26) * 3.5, 0.1, Math.sin(a + 0.26) * 3.5, { seg: 6 });
+      }
+      gb.finalize(gond);
+    }
+    const ride = {
+      id: 'pendulum', name: '怒海摆锤', update(dt, t) {
+        const th = 1.08 * Math.sin(t * 0.78);
+        arm.rotation.z = th; gond.rotation.y = t * 1.1;
+      },
+    };
+    rides.pendulum = ride;
+    fac.push({ id: 'pendulum', name: '怒海摆锤', en: 'Pendulum', desc: '31m 高的 A 字支架大摆锤，以 ±62° 摆角来回呼啸，座舱同时自转。', x: PX, z: PZ, icon: 'pendulum', kind: 'ride', r: 16 });
+  }
+
+  // =====================================================================
+  // 5. CAROUSEL  "海风旋转木马"  (boardable)
+  // =====================================================================
+  {
+    const CX = -48, CZ = 47, R = 9;
+    B.cylB('concrete', 10.2, 10.6, 0.18, CX, 0, CZ, { seg: 36 });
+    col.addCircle(CX, CZ, 10.4, 'carousel');
+    const car = new THREE.Group(); car.position.set(CX, 0.18, CZ); scene.add(car);
+    {
+      const gb = new GeoBuilder(M, atlas);
+      gb.cyl('planks', R, R, 0.3, 0, 0.15, 0, { seg: 36 });
+      gb.cyl('steelCoral', R + 0.05, R + 0.05, 0.22, 0, 0.02, 0, { seg: 36, open: true });
+      gb.cyl('stuccoCoral', 1.15, 1.3, 4.3, 0, 2.45, 0, { seg: 20 });
+      for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; gb.box('glass', 0.75, 1.5, 0.06, Math.cos(a) * 1.2, 2.6, Math.sin(a) * 1.2, -a + Math.PI / 2); gb.box('brass', 0.84, 0.08, 0.1, Math.cos(a) * 1.22, 1.8, Math.sin(a) * 1.22, -a + Math.PI / 2); gb.box('brass', 0.84, 0.08, 0.1, Math.cos(a) * 1.22, 3.4, Math.sin(a) * 1.22, -a + Math.PI / 2); }
+      gb.cyl('brass', 1.42, 1.42, 0.22, 0, 4.7, 0, { seg: 20 });
+      // canopy: striped cone + valance + bulbs
+      gb.cyl('fabricCoral', 0.35, 9.9, 2.5, 0, 6.0, 0, { seg: 28 });
+      gb.cyl('fabricCoral', 10.0, 10.0, 0.55, 0, 4.72, 0, { seg: 28, open: true });
+      gb.torus('brass', 9.95, 0.09, 0, 5.02, 0, { rx: Math.PI / 2, ts: 32, rs: 6 });
+      gb.torus('brass', 9.9, 0.07, 0, 4.42, 0, { rx: Math.PI / 2, ts: 32, rs: 6 });
+      gb.cyl('steelCoral', 0.3, 0.5, 0.8, 0, 7.55, 0, { seg: 10 });
+      gb.sphere('brass', 0.36, 0, 8.2, 0, { seg: 10 }); gb.cylB('brass', 0.04, 0.07, 1.2, 0, 8.3, 0, { seg: 6 });
+      for (let i = 0; i < 28; i++) { const a = i / 28 * TAU; gb.sphere('bulbWarm', 0.13, Math.cos(a) * 10.02, 4.42, Math.sin(a) * 10.02, { seg: 6 }); }
+      for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * TAU; gb.sphere('bulbWarm', 0.1, Math.cos(a) * 10.04, 5.02, Math.sin(a) * 10.04, { seg: 5 }); }
+      gb.cyl('steelCoral', 8.8, 8.8, 0.5, 0, 5.35, 0, { seg: 28, open: false, rx: 0 });
+      // horses on brass poles
+      const hcols = ['steelCoral', 'steelTeal', 'steelYellow', 'steelMint'];
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * TAU, rr = 6.3, hx = Math.cos(a) * rr, hz = Math.sin(a) * rr, hy = 1.25 + (i % 3) * 0.32;
+        gb.cyl('brass', 0.05, 0.05, 3.8, hx, 2.3, hz, { seg: 6 });
+        gb.pushFrame(hx, hy, hz, -a + Math.PI / 2);
+        const c = hcols[i % 4];
+        gb.sphere(c, 0.5, 0, 0, 0, { seg: 10, sx: 0.62, sy: 0.62, sz: 1.45 });
+        gb.box(c, 0.26, 0.62, 0.3, 0, 0.35, 0.55, 0, -0.45);
+        gb.box(c, 0.24, 0.3, 0.56, 0, 0.66, 0.82, 0, 0.25);
+        gb.box(c, 0.07, 0.3, 0.07, 0, 0.86, 0.76); gb.box('steelNavy', 0.1, 0.6, 0.14, 0, 0.42, 0.52, 0, -0.5);
+        for (const [lx, lz, rot] of [[-0.16, 0.42, 0.5], [0.16, 0.42, 0.5], [-0.16, -0.42, -0.5], [0.16, -0.42, -0.5]]) gb.box(c, 0.09, 0.5, 0.1, lx, -0.42, lz, 0, rot);
+        gb.box('fabricCoral', 0.62, 0.08, 0.5, 0, 0.26, -0.05); gb.box('steelYellow', 0.3, 0.2, 0.5, 0, 0.3, -0.55, 0, 0.4);
+        gb.popFrame();
+      }
+      gb.finalize(car);
+    }
+    const seats = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU, rr = 6.3;
+      seats.push(makeSeat(car, Math.cos(a) * rr, 1.78, Math.sin(a) * rr, -a + Math.PI / 2));
+    }
+    let riding = false, riderSeat = -1, orbit = 0;
+    const ride = {
+      id: 'carousel', name: '海风旋转木马', done: false, seat: null,
+      stat: '直径 18m · 12 匹木马 · 转速 4 rpm',
+      board() { riding = true; riderSeat = 0; this.done = false; orbit = 0.9; this.seat = seats[0]; return seats[0]; },
+      canExit() { return riding; },
+      exit() { riding = false; this.seat = null; return { x: CX, z: CZ + 12.2, heading: 0 }; },
+      update(dt, t) {
+        car.rotation.y = t * 0.42;
+        if (riding) orbit += dt * 0.22;
+      },
+      camera(pos, look) {
+        seats[riderSeat].getWorldPosition(_p);
+        pos.set(CX + Math.sin(orbit) * 15.5, 5.6, CZ + Math.cos(orbit) * 15.5);
+        look.set(_p.x * 0.6 + CX * 0.4, _p.y + 0.6, _p.z * 0.6 + CZ * 0.4);
+      },
+    };
+    rides.carousel = ride;
+    inter.push({ id: 'carousel', name: ride.name, prompt: '骑上旋转木马', x: CX, z: CZ + 11.4, r: 3.2, y: 0, iy: 2.0 });
+    fac.push({ id: 'carousel', name: ride.name, en: 'Carousel', desc: '直径 18m 的经典旋转木马，12 匹彩绘木马在珊瑚色条纹顶棚下起伏。', x: CX, z: CZ, icon: 'carousel', kind: 'ride', r: 13 });
+  }
+
+  // =====================================================================
+  // 6. BUMPER CARS PAVILION at (-104,-2) — ambient, 8 moving cars
+  // =====================================================================
+  {
+    const PX = -104, PZ = -2;
+    B.boxB('asphalt', 17.6, 0.1, 11.6, PX, 0, PZ);
+    B.boxB('paintWhite', 18.6, 0.12, 0.18, PX, 0.04, PZ - 6.1); B.boxB('paintWhite', 18.6, 0.12, 0.18, PX, 0.04, PZ + 6.1);
+    B.boxB('paintWhite', 0.18, 0.12, 12.4, PX - 9.1, 0.04, PZ); B.boxB('paintWhite', 0.18, 0.12, 12.4, PX + 9.1, 0.04, PZ);
+    for (const sx of [-8.6, -2.9, 2.9, 8.6]) for (const sz of [-5.4, 5.4]) { B.boxB('steelDark', 0.24, 4.3, 0.24, PX + sx, 0.1, PZ + sz); col.addCircle(PX + sx, PZ + sz, 0.22, 'pav-post'); }
+    for (const sz of [-5.4, 5.4]) B.box('steelDark', 17.6, 0.24, 0.24, PX, 4.4, PZ + sz);
+    for (const sx of [-8.6, -5.8, -2.9, 0, 2.9, 5.8, 8.6]) B.beam('steelDark', [PX + sx, 4.5, PZ - 5.4], [PX + sx, 4.5, PZ + 5.4], 0.16, 0.16);
+    B.box('roofSlate', 19.2, 0.16, 6.6, PX, 5.05, PZ - 2.75, 0, 0.16, 0); B.box('roofSlate', 19.2, 0.16, 6.6, PX, 5.05, PZ + 2.75, 0, -0.16, 0);
+    B.box('steelWhite', 19.4, 0.2, 0.3, PX, 5.6, PZ);
+    B.box('fabricTeal', 19.2, 0.7, 0.06, PX, 4.72, PZ + 5.6); B.box('fabricTeal', 0.06, 0.7, 11.4, PX + 8.75, 4.72, PZ);
+    B.box('stuccoNavy', 8.5, 1.4, 0.22, PX, 5.95, PZ + 5.62);
+    B.sign('碰碰车', { bg: '#1f3556', fg: '#fff6e0', accent: '#3fe0ff', sub: 'BUMPER CARS · 海风湾电玩馆' }, 8.4, 1.32, PX, 5.95, PZ + 5.75, 0);
+    for (let i = 0; i < 16; i++) { B.sphere('bulbWarm', 0.11, PX - 8.2 + i * 1.09, 4.82, PZ + 5.68, { seg: 5 }); fx.bulbs.push(PX - 8.2 + i * 1.09, 4.82, PZ + 5.68); }
+    fence(B, col, PX - 9.0, PZ + 6.3, PX - 2.2, PZ + 6.3, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + 2.2, PZ + 6.3, PX + 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' });
+    fence(B, col, PX - 9.0, PZ - 6.3, PX + 9.0, PZ - 6.3, { h: 1.0, mat: 'steelYellow' });
+    fence(B, col, PX - 9.0, PZ - 6.3, PX - 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + 9.0, PZ - 6.3, PX + 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' });
+    const cols = ['steelCoral', 'steelTeal', 'steelYellow', 'steelMint', 'steelNavy', 'steelCoral', 'steelYellow', 'steelTeal'];
+    const cars = [];
+    for (let i = 0; i < 8; i++) {
+      const c = new THREE.Group();
+      const gb = new GeoBuilder({ ...M, _b: M[cols[i]] }, atlas);
+      gb.sphere('_b', 0.95, 0, 0.52, 0, { seg: 12, sx: 1.0, sy: 0.55, sz: 1.25 });
+      gb.cyl('rubber', 0.98, 0.98, 0.3, 0, 0.24, 0, { seg: 14 });
+      gb.box('steelDark', 0.7, 0.36, 0.5, 0, 0.85, -0.18); gb.sphere('steelDark', 0.24, 0, 1.2, 0, { seg: 8 });
+      gb.sphere('steelYellow', 0.1, 0.45, 0.9, 0.6, { seg: 6 }); gb.sphere('steelYellow', 0.1, -0.45, 0.9, 0.6, { seg: 6 });
+      gb.finalize(c);
+      scene.add(c); cars.push(c);
+    }
+    rides.bumper = {
+      id: 'bumper', name: '碰碰车', update(dt, t) {
+        for (let i = 0; i < 8; i++) {
+          const a = t * (0.42 + (i % 3) * 0.12) + i * 0.9, rr = 3.2 + (i % 4) * 1.15;
+          const x = PX + Math.cos(a) * rr * 1.22, z = PZ + Math.sin(a * 1.0 + i) * rr * 0.52;
+          cars[i].position.set(x, 0.12, z);
+          cars[i].rotation.y = a * 1.0 + 1.2 + Math.sin(t * 2.1 + i) * 0.6;
+        }
+      },
+    };
+    fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里的碰碰车大棚，8 辆小车在场内追逐碰撞。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 13 });
+  }
+
+  // =====================================================================
+  // 7. FERRY BOAT  "海风号" — 环灯塔航线, boardable from the pier
+  // =====================================================================
+  {
+    const HOME = [144, 27.5];
+    const path = new THREE.CatmullRomCurve3([
+      V3(144, 0, 27.5), V3(160, 0, 31), V3(177, 0, 22), V3(185, 0, -6), V3(176, 0, -46), V3(154, 0, -76),
+      V3(132, 0, -70), V3(122, 0, -38), V3(124, 0, -6), V3(132, 0, 14),
+    ], true, 'centripetal');
+    path.arcLengthDivisions = 800; path.updateArcLengths();
+    const L = path.getLength();
+    // dock: floating pontoon + gangway + mooring posts (static)
+    B.boxB('planks', 9.0, 0.22, 2.0, 144, 0.42, 25.6);
+    B.boxB('steelDark', 0.3, 0.6, 2.4, 140.2, -0.2, 25.6); B.boxB('steelDark', 0.3, 0.6, 2.4, 147.8, -0.2, 25.6);
+    B.box('planks', 1.6, 0.08, 2.8, 144, 1.32, 24.0, 0, 0.42, 0);
+    for (const sx of [-0.75, 0.75]) B.rod('steelWhite', 144 + sx, 1.38, 23.0, 144 + sx, 1.72, 23.0, 0.035, 5);
+    for (const sx of [-0.75, 0.75]) B.rod('steelWhite', 144 + sx, 1.72, 23.0, 144 + sx, 1.12, 25.2, 0.04, 5);
+    for (const sx of [-0.75, 0.75]) for (const zz of [23.05, 25.1]) B.rod('steelWhite', 144 + sx, 1.12, zz, 144 + sx, 1.75, zz, 0.04, 5);
+    B.rod('steelWhite', 143.25, 1.75, 23.05, 144.75, 1.75, 23.05, 0.04, 5); B.rod('steelWhite', 143.25, 1.75, 25.1, 144.75, 1.75, 25.1, 0.04, 5);
+    for (const zz of [23.05, 25.1]) B.rod('steelWhite', 143.25, 1.75, zz, 144.75, 1.75, zz, 0.04, 5);
+    for (const sx of [-4.2, 4.2]) { B.cylB('steelDark', 0.16, 0.2, 1.5, 144 + sx, 0.4, 25.9, { seg: 8 }); B.cyl('steelDark', 0.3, 0.3, 0.14, 144 + sx, 1.9, 25.9, { seg: 10 }); }
+    B.pushFrame(146.5, 1.33, 17.6, 0);
+    B.boxB('steelTeal', 0.14, 2.6, 0.14, -1.4, 0, 0); B.boxB('steelTeal', 0.14, 2.6, 0.14, 1.4, 0, 0);
+    B.box('steelTeal', 3.2, 0.16, 0.16, 0, 2.7, 0); B.box('stuccoNavy', 3.0, 1.0, 0.12, 0, 3.25, 0);
+    B.sign('海风号 · 摆渡船', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 按 E 登船' }, 3.0, 0.96, 0, 3.25, 0.07, 0);
+    B.sign('海风号 · 摆渡船', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 3.0, 0.96, 0, 3.25, -0.07, Math.PI);
+    B.popFrame();
+    col.addCircle(146.5 - 1.4, 17.6, 0.18, 'p'); col.addCircle(146.5 + 1.4, 17.6, 0.18, 'p');
+    // boat model
+    const boat = new THREE.Group(); scene.add(boat);
+    {
+      const gb = new GeoBuilder({ ...M, _h: M.steelWhite, _c: M.stuccoCoral, _t: M.steelTeal }, atlas);
+      gb.box('_h', 3.6, 1.1, 8.2, 0, 0.15, -0.3);
+      gb.sphere('_h', 1.8, 0, 0.15, 3.7, { seg: 14, sx: 1.0, sy: 0.6, sz: 1.5 });
+      gb.box('_t', 3.72, 0.2, 8.3, 0, -0.3, -0.3);
+      gb.sphere('_t', 1.86, 0, -0.3, 3.7, { seg: 14, sx: 1.0, sy: 0.13, sz: 1.55 });
+      gb.box('planks', 3.4, 0.1, 8.0, 0, 0.78, -0.3);
+      gb.box('_h', 3.7, 0.14, 0.16, 0, 1.25, -4.4);
+      for (const sx of [-1.72, 1.72]) { gb.rod('_h', sx, 1.2, -4.3, sx, 1.2, 2.2, 0.06, 6); gb.sphere('steelCoral', 0.2, sx * 1.04, 0.95, 0.6, { seg: 8 }); }
+      gb.rod('_h', -1.72, 1.2, 2.2, 0, 1.2, 4.9, 0.06, 6); gb.rod('_h', 1.72, 1.2, 2.2, 0, 1.2, 4.9, 0.06, 6);
+      // canopy on six posts
+      for (const sx of [-1.55, 1.55]) for (const sz of [-3.2, -0.6, 2.0]) gb.cylB('_h', 0.055, 0.065, 2.0, sx, 0.83, sz, { seg: 6 });
+      gb.box('fabricCoral', 3.9, 0.12, 6.0, 0, 2.9, -0.6);
+      gb.box('fabricCoral', 3.9, 0.34, 0.06, 0, 2.7, 2.42); gb.box('fabricCoral', 3.9, 0.34, 0.06, 0, 2.7, -3.62);
+      for (let i = 0; i < 12; i++) gb.sphere('bulbWarm', 0.08, -1.65 + i * 0.3, 2.62, 2.46, { seg: 5 });
+      // helm cabin at stern
+      gb.box('_c', 2.5, 1.7, 1.9, 0, 1.72, -3.25); gb.box('_h', 2.9, 0.14, 2.3, 0, 2.63, -3.25);
+      gb.box('glass', 2.1, 0.7, 0.08, 0, 2.1, -2.28); gb.box('glass', 0.08, 0.7, 1.4, 1.27, 2.1, -3.25); gb.box('glass', 0.08, 0.7, 1.4, -1.27, 2.1, -3.25);
+      gb.cyl('steelNavy', 0.34, 0.4, 1.5, 0, 3.45, -3.6, { seg: 10 }); gb.cyl('steelYellow', 0.37, 0.37, 0.26, 0, 3.75, -3.6, { seg: 10 });
+      gb.cyl('steelDark', 0.2, 0.24, 0.4, 0, 4.35, -3.6, { seg: 8 });
+      // benches
+      for (const sx of [-1.05, 1.05]) for (const sz of [-1.0, 0.6]) { gb.box('planks', 0.7, 0.09, 1.4, sx, 1.22, sz); gb.box('planks', 0.1, 0.55, 1.4, sx * 1.32, 1.48, sz); gb.box('steelDark', 0.5, 0.42, 0.1, sx, 1.03, sz - 0.6); gb.box('steelDark', 0.5, 0.42, 0.1, sx, 1.03, sz + 0.6); }
+      // bow mast + flag
+      gb.cylB('_h', 0.04, 0.06, 2.6, 0, 0.83, 3.6, { seg: 6 }); gb.plane('fabricTeal', 1.1, 0.6, 0.57, 3.1, 3.6, 0, 0, 0);
+      gb.finalize(boat);
+    }
+    const seat = makeSeat(boat, 1.0, 1.3, 0.6, 0);
+    let u = 0, v = 0, riding = false, speed = 0;
+    const place = (uu) => {
+      path.getPointAt(uu % 1, _p); path.getTangentAt(uu % 1, _t);
+      boat.position.set(_p.x, Math.sin(uu * L * 0.35) * 0.05, _p.z);
+      boat.lookAt(_p.x + _t.x, boat.position.y, _p.z + _t.z);
+    };
+    place(0);
+    const ride = {
+      id: 'ferry', name: '海风号 · 摆渡船', done: false, seat: null, 
+      stat: `航线约 ${Math.round(L)}m · 航速 6.5m/s · 途经灯塔外海`,
+      board() { u = 0; v = 0; riding = true; speed = 0; this.done = false; this.seat = seat; return seat; },
+      canExit() { return riding; },   // [E] returns to the pier dock
+      exit() { riding = false; this.seat = null; return { x: 144, z: 20, heading: 0 }; },
+      update(dt, t) {
+        if (riding && !this.done) {
+          if (u < 0.03) v = Math.min(6.2, v + 2.0 * dt);
+          else if (u > 0.94) v = Math.max(0, v - 0.95 * dt);
+          else v += (6.2 - v) * Math.min(1, dt * 1.5);
+          speed = v; u += v * dt / L;
+          if (u >= 0.995 || (u > 0.94 && v < 0.06)) { v = 0; this.done = true; }
+        }
+        place(Math.min(u, 0.9999));
+        boat.rotateZ(Math.sin(t * 1.15) * 0.035); boat.rotateX(Math.sin(t * 0.9) * 0.018 + (riding ? clamp(speed * 0.006, 0, 0.04) : 0));
+      },
+      camera(pos, look) {
+        path.getPointAt(Math.min(u, 0.9999), _p); path.getTangentAt(Math.min(u, 0.9999), _t);
+        pos.set(_p.x - _t.x * 15 + _t.z * 3, 6.4, _p.z - _t.z * 15 - _t.x * 3);
+        look.set(_p.x + _t.x * 8, 1.8, _p.z + _t.z * 8);
+      },
+    };
+    rides.ferry = ride;
+    inter.push({ id: 'ferry', name: ride.name, prompt: '登上「海风号」出海（免费）', x: 144, z: 20, r: 3.4, y: 1.2, iy: 2.0 });
+    fac.push({ id: 'ferry', name: ride.name, en: 'Sea Breeze Ferry', desc: '从海风码头出发的环灯塔航线：沿栈桥出海，绕过 30m 灯塔外海再返回，全程约 1 分钟。', x: 144, z: 20, icon: 'ferry', kind: 'ride', r: 12 });
+  }
+
+  // =====================================================================
+  // 8. Lighthouse rotating beam (night only)
+  // =====================================================================
+  {
+    const lh = fx.lighthouse;
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const bg = new THREE.Group(); bg.position.set(lh.x, lh.y, lh.z); scene.add(bg);
+    const bgGeo = new THREE.CylinderGeometry(0.35, 4.2, 70, 14, 1, true);
+    bgGeo.translate(0, 35, 0); bgGeo.rotateX(Math.PI / 2); // now along +z from 0..70
+    for (const a of [0, Math.PI]) { const m = new THREE.Mesh(bgGeo, beamMat); m.rotation.y = a; m.rotation.x = 0.035; m.frustumCulled = false; bg.add(m); }
+    rides.lighthouseBeam = { id: 'lhbeam', update(dt, t, night) { bg.rotation.y = t * 0.55; beamMat.opacity = 0.14 * night; } };
+  }
+
+  rides.list = [rides.pendulum, rides.bumper, rides.lighthouseBeam];
+  return rides;
+}

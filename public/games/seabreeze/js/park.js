@@ -1,0 +1,905 @@
+// Static park content: grounds, entrance, main street stalls, central garden, beach, pier, lighthouse,
+// shared street furniture builders (also used by rides.js / npc.js).
+import * as THREE from './vendor/three.module.js';
+import { GeoBuilder, walkH, natH, shoreX } from './world.js';
+import { rng } from './textures.js';
+
+// ============================ shared furniture ============================
+export function lamp(B, col, fx, x, z, o = {}) {
+  const h = o.h || 5.0, ry = o.ry || 0, y0 = o.y || 0;
+  B.cylB('concreteDark', 0.24, 0.32, 0.45, x, y0, z, { seg: 8 });
+  B.cylB('steelDark', 0.065, 0.11, h, x, y0 + 0.45, z, { seg: 8 });
+  B.cyl('brass', 0.13, 0.13, 0.12, x, y0 + 0.64, z, { seg: 8 });
+  B.cyl('brass', 0.1, 0.1, 0.1, x, y0 + 0.45 + h - 0.3, z, { seg: 8 });
+  const top = y0 + 0.45 + h;
+  const dirs = o.double ? [1, -1] : [o.side ?? 1];
+  for (const d of dirs) {
+    const ax = Math.cos(ry) * d, az = -Math.sin(ry) * d;
+    B.tube('steelDark', [[x, top - 0.32, z], [x + ax * 0.4, top - 0.12, z + az * 0.4], [x + ax * 0.9, top + 0.12, z + az * 0.9]], 0.035, { radial: 5, step: 0.6 });
+    const lx = x + ax * 0.9, lz = z + az * 0.9;
+    B.cylB('steelDark', 0.2, 0.25, 0.08, lx, top + 0.06, lz, { seg: 8 });
+    B.cyl('glassLamp', 0.19, 0.13, 0.46, lx, top - 0.18, lz, { seg: 8 });
+    B.cyl('steelDark', 0.03, 0.24, 0.2, lx, top + 0.18, lz, { seg: 8 });
+    B.sphere('bulbWarm', 0.11, lx, top - 0.18, lz, { seg: 6 });
+    fx.bulbs.push(lx, top - 0.18, lz);
+  }
+  if (o.banner) {
+    const bx = x + Math.cos(ry) * 0.6, bz = z - Math.sin(ry) * 0.6;
+    B.box('brass', 0.62, 0.04, 0.04, bx, top - 2.25, bz);
+    B.plane(o.bannerMat || 'fabricCoral', 0.52, 1.4, bx, top - 2.98, bz, 0, ry, 0);
+  }
+  if (col) col.addCircle(x, z, 0.24, 'lamp');
+}
+
+export function fence(B, col, x1, z1, x2, z2, o = {}) {
+  const h = o.h ?? 1.05, mat = o.mat || 'steelWhite', y0 = o.y || 0;
+  const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz); if (len < 0.4) return;
+  const n = Math.max(1, Math.round(len / (o.step || 2.4)));
+  for (let i = 0; i <= n; i++) { const t = i / n; B.boxB(mat, 0.085, h + 0.06, 0.085, x1 + dx * t, y0, z1 + dz * t); }
+  B.beam(mat, [x1, y0 + h, z1], [x2, y0 + h, z2], 0.07, 0.07);
+  B.beam(mat, [x1, y0 + h * 0.55, z1], [x2, y0 + h * 0.55, z2], 0.05, 0.05);
+  if (o.picket) { const m = Math.round(len / 0.3); for (let i = 1; i < m; i++) { const t = i / m; B.boxB(mat, 0.03, h - 0.14, 0.03, x1 + dx * t, y0 + 0.06, z1 + dz * t); } }
+  if (o.collide !== false && col) col.addSeg(x1, z1, x2, z2, 0.14, 'fence');
+}
+// Fence along an arc (angles in radians, measured in XZ: x = cx + R cos a, z = cz + R sin a)
+export function fenceArc(B, col, cx, cz, R, a0, a1, o = {}) {
+  const n = Math.max(1, Math.round(Math.abs(a1 - a0) * R / 2.4));
+  for (let i = 0; i < n; i++) {
+    const s = a0 + (a1 - a0) * i / n, e = a0 + (a1 - a0) * (i + 1) / n;
+    fence(B, col, cx + Math.cos(s) * R, cz + Math.sin(s) * R, cx + Math.cos(e) * R, cz + Math.sin(e) * R, o);
+  }
+}
+
+export function bench(B, col, x, z, ry, o = {}) {
+  const y0 = o.y || 0;
+  B.pushFrame(x, y0, z, ry);
+  for (const sx of [-0.78, 0.78]) {
+    B.box('steelDark', 0.08, 0.44, 0.5, sx, 0.22, 0.02);
+    B.box('steelDark', 0.08, 0.52, 0.08, sx, 0.68, -0.25, 0, -0.2);
+    B.box('steelDark', 0.08, 0.05, 0.56, sx, 0.6, 0.02);
+  }
+  for (let i = 0; i < 3; i++) B.box('planks', 1.82, 0.05, 0.14, 0, 0.46, -0.12 + i * 0.16);
+  for (let i = 0; i < 3; i++) B.box('planks', 1.82, 0.13, 0.045, 0, 0.67 + i * 0.16, -0.24 - i * 0.045, 0, -0.2);
+  B.popFrame();
+  if (col) col.addBox(x, z, 0.95, 0.34, ry, 'bench', y0 + 0.5);
+}
+
+export function bin(B, col, x, z, o = {}) {
+  const y0 = o.y || 0, m = o.mat || 'steelTeal';
+  B.cylB('steelDark', 0.3, 0.26, 0.08, x, y0, z, { seg: 10 });
+  B.cylB(m, 0.3, 0.26, 0.82, x, y0 + 0.08, z, { seg: 10 });
+  B.cyl('steelDark', 0.33, 0.33, 0.07, x, y0 + 0.92, z, { seg: 10 });
+  B.cyl('steelDark', 0.1, 0.26, 0.12, x, y0 + 1.02, z, { seg: 10 });
+  if (col) col.addCircle(x, z, 0.34, 'bin');
+}
+
+// Flower blob cluster in the current frame (y is the height of the soil surface)
+export function flowers(B, n, seed, rx, rz, y) {
+  const r = rng(seed);
+  const mats = ['steelCoral', 'steelYellow', 'steelWhite', 'stuccoCoral', 'steelMint', 'neonPink'];
+  for (let i = 0; i < n; i++) {
+    B.box('hedge', 0.3, 0.14, 0.3, (r() - 0.5) * rx, y + 0.05, (r() - 0.5) * rz, r() * 3);
+    const m = mats[(r() * (r() < 0.9 ? 5 : 6)) | 0];
+    B.sphere(m, 0.07 + r() * 0.07, (r() - 0.5) * rx, y + 0.2 + r() * 0.14, (r() - 0.5) * rz, { seg: 5 });
+  }
+}
+export function planter(B, col, x, z, w, d, ry = 0, o = {}) {
+  const h = o.h || 0.5, y0 = o.y || 0;
+  B.pushFrame(x, y0, z, ry);
+  B.box('concrete', w, h, d, 0, h / 2, 0);
+  B.box('curb', w + 0.14, 0.09, d + 0.14, 0, h + 0.01, 0);
+  B.box('soil', w - 0.2, 0.08, d - 0.2, 0, h + 0.05, 0);
+  if (o.flowers !== false) flowers(B, Math.max(4, Math.round(w * d * 1.6)), o.seed || 7, w - 0.5, d - 0.5, h + 0.08);
+  if (o.shrub) { for (let i = 0; i < 3; i++) B.sphere('hedge', 0.42 + (i % 2) * 0.12, (i - 1) * w * 0.26, h + 0.42, 0, { seg: 7 }); }
+  B.popFrame();
+  if (col) col.addBox(x, z, w / 2 + 0.06, d / 2 + 0.06, ry, 'planter', y0 + h + 0.1);
+}
+export function hedgeRow(B, col, x, z, w, d, h = 0.85, ry = 0) {
+  B.boxB('hedge', w, h, d, x, 0, z, ry);
+  B.boxB('hedge', w * 0.96, 0.12, d * 0.9, x, h, z, ry);
+  if (col) col.addBox(x, z, w / 2, d / 2, ry, 'hedge');
+}
+export function treeRound(B, col, x, z, s = 1, o = {}) {
+  const y0 = o.y || 0, seed = (x * 13.7 + z * 7.3) | 0;
+  const r = rng(Math.abs(seed) + 3);
+  B.cylB('bark', 0.13 * s, 0.24 * s, 2.9 * s, x, y0, z, { seg: 7 });
+  B.cylB('bark', 0.08 * s, 0.13 * s, 1.3 * s, x + 0.45 * s, y0 + 2.0 * s, z, { seg: 6, rz: -0.55 });
+  const blobs = [[0, 4.3, 0, 1.75], [0.95, 3.8, 0.35, 1.25], [-0.9, 3.9, -0.3, 1.3], [0.2, 5.3, -0.2, 1.2], [-0.3, 4.1, 0.95, 1.15], [0.35, 3.6, -0.9, 1.1]];
+  for (const [bx, by, bz, br] of blobs) {
+    const j = 0.85 + r() * 0.3;
+    B.sphere('hedge', br * s * j, x + bx * s, y0 + by * s, z + bz * s, { seg: 7, sy: 0.88 });
+  }
+  if (col) col.addCircle(x, z, 0.32 * s, 'tree');
+}
+export function treePine(B, col, x, z, s = 1, o = {}) {
+  const y0 = o.y || 0;
+  B.cylB('bark', 0.1 * s, 0.2 * s, 2.2 * s, x, y0, z, { seg: 6 });
+  for (let i = 0; i < 4; i++) B.cyl('hedge', 0.03, (1.8 - i * 0.36) * s, 2.0 * s, x, y0 + (2.5 + i * 1.22) * s, z, { seg: 8, ry: i * 0.8 });
+  if (col) col.addCircle(x, z, 0.28 * s, 'tree');
+}
+export function palm(B, col, x, z, s = 1, ry = 0, o = {}) {
+  const y0 = o.y || 0, dx = Math.cos(ry), dz = -Math.sin(ry);
+  const pts = [];
+  for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push([x + dx * 1.0 * s * t * t, y0 + 5.0 * s * t, z + dz * 1.0 * s * t * t]); }
+  B.tube('bark', pts, 0.17 * s, { radial: 6, step: 0.8 });
+  const tx = x + dx * 1.0 * s, ty = y0 + 5.0 * s, tz = z + dz * 1.0 * s;
+  for (let k = 0; k < 9; k++) {
+    const a = k / 9 * Math.PI * 2 + ry * 0.7, droop = 0.28 + (k % 2) * 0.3;
+    B.geo('hedge', new THREE.SphereGeometry(1, 6, 4), tx + Math.cos(a) * 1.45 * s, ty + 0.1 * s - droop * 0.55 * s, tz + Math.sin(a) * 1.45 * s, 0, -a, -droop, 1.75 * s, 0.07 * s, 0.36 * s);
+    B.geo('hedge', new THREE.SphereGeometry(1, 5, 3), tx + Math.cos(a + 0.25) * 1.15 * s, ty - 0.05 * s - droop * 0.4 * s, tz + Math.sin(a + 0.25) * 1.15 * s, 0, -(a + 0.25), -droop * 0.7, 1.25 * s, 0.06 * s, 0.28 * s);
+  }
+  for (let k = 0; k < 3; k++) B.sphere('bark', 0.14 * s, tx + Math.cos(k * 2.1) * 0.26 * s, ty - 0.22 * s, tz + Math.sin(k * 2.1) * 0.26 * s, { seg: 6 });
+  if (col) col.addCircle(x, z, 0.3 * s, 'tree');
+}
+export function signpost(B, col, x, z, ry, items) {
+  B.cylB('steelDark', 0.055, 0.075, 3.2, x, 0, z, { seg: 8 });
+  B.sphere('brass', 0.11, x, 3.25, z, { seg: 8 });
+  items.forEach((it, i) => {
+    const yy = 2.95 - i * 0.46, off = (i % 2 ? 1 : -1) * 0.5;
+    const a = ry + off;
+    B.sign(it.t, { bg: it.bg || '#1f3556', fg: '#fff6e0', accent: it.accent || '#f2b84b' }, 1.75, 0.44, x + Math.sin(a) * 0.08, yy, z + Math.cos(a) * 0.08, a);
+  });
+  if (col) col.addCircle(x, z, 0.16, 'sign');
+}
+
+// ============================ park content ============================
+export function buildPark(ctx) {
+  const { B, M, atlas, col, fx } = ctx;
+  const T = ctx.T;
+  const fac = ctx.facilities, inter = ctx.interactables;
+  const addFac = (f) => { fac.push(f); return f; };
+
+  // ---------------- A. Grounds: roads & plazas ----------------
+  // Forecourt (south of entrance)
+  B.boxB('plaza', 86, 0.04, 13, 0, 0.0, 120.5);
+  // Main street paving
+  B.boxB('paving', 18, 0.05, 109, 0, 0, 39.5);
+  // Curb stones along main street
+  for (const sx of [-1, 1]) { B.boxB('curb', 0.35, 0.14, 109, sx * 9.15, 0, 39.5); }
+  // Raised entrance plaza
+  B.boxB('concrete', 56, 0.6, 16, 0, 0, 104);
+  B.boxB('plaza', 55.6, 0.06, 15.6, 0, 0.6, 104);
+  B.boxB('curb', 56.3, 0.16, 0.4, 0, 0.56, 112.1); B.boxB('curb', 56.3, 0.16, 0.4, 0, 0.56, 95.9);
+  // North steps (z 94→96, 6 steps)
+  for (let i = 0; i < 6; i++) B.boxB('plaza', 24, 0.1 * (i + 1), 0.34, 0, 0, 94 + i * 0.333 + 0.165);
+  // South steps (z 112→114.5)
+  for (let i = 0; i < 6; i++) B.boxB('plaza', 28, 0.6 - 0.1 * i, 0.42, 0, 0, 112 + i * 0.416 + 0.2);
+  // Colliders + balustrades for the plaza edges
+  for (const sx of [-1, 1]) {
+    col.addSeg(sx * 28, 96, sx * 28, 112, 0.3, 'plaza-edge');
+    fence(B, null, sx * 27.8, 96.2, sx * 27.8, 111.8, { h: 1.0, y: 0.6, step: 2.2 });
+    fence(B, null, sx * 14.2, 112, sx * 27.8, 112, { h: 1.0, y: 0.6, step: 2.3 });
+    fence(B, null, sx * 12.2, 96, sx * 27.8, 96, { h: 1.0, y: 0.6, step: 2.3 });
+  }
+  // Left/right raised plaza side faces get brick cladding
+  for (const sx of [-1, 1]) B.boxB('brick', 0.12, 0.62, 16, sx * 28.06, -0.01, 104);
+
+  // ---------------- B. Entrance arch (18 m wide, 13.5 m high) ----------------
+  {
+    const gz = 104;
+    for (const sx of [-1, 1]) {
+      const px = sx * 9.5;
+      B.boxB('concrete', 3.4, 0.9, 3.4, px, 0.6, gz);
+      B.boxB('stuccoCoral', 2.5, 9.6, 2.5, px, 1.5, gz);
+      B.box('stuccoCream', 2.9, 0.4, 2.9, px, 6.4, gz); B.box('stuccoCream', 2.9, 0.4, 2.9, px, 9.4, gz);
+      B.box('brass', 3.0, 0.5, 3.0, px, 11.3, gz);
+      B.box('stuccoNavy', 3.2, 0.5, 3.2, px, 11.8, gz);
+      // fluted pilasters on the front & back faces
+      for (const fz of [-1, 1]) for (const fx2 of [-0.75, 0, 0.75]) B.box('stuccoCream', 0.35, 9.0, 0.14, px + fx2, 6.4, gz + fz * 1.28);
+      // flag pole + pennant
+      B.cylB('steelWhite', 0.05, 0.07, 3.2, px, 12.0, gz, { seg: 6 });
+      B.sphere('brass', 0.14, px, 15.25, gz, { seg: 8 });
+      B.plane(sx < 0 ? 'fabricCoral' : 'fabricTeal', 1.5, 0.8, px + 0.8, 14.4, gz, 0, 0, 0);
+      col.addBox(px, gz, 1.45, 1.45, 0, 'gate');
+      // uplight boxes at pylon feet
+      B.box('steelDark', 0.5, 0.25, 0.5, px - sx * 1.9, 0.73, gz + 1.2);
+      B.sphere('bulbWarm', 0.12, px - sx * 1.9, 0.95, gz + 1.2, { seg: 6 });
+    }
+    // arch ribs (two parallels) + lattice between
+    const archPts = (dz) => [[-9.5, 11.2, gz + dz], [-8.2, 12.5, gz + dz], [-5.5, 13.6, gz + dz], [-2.5, 14.35, gz + dz], [0, 14.6, gz + dz], [2.5, 14.35, gz + dz], [5.5, 13.6, gz + dz], [8.2, 12.5, gz + dz], [9.5, 11.2, gz + dz]];
+    B.tube('stuccoCream', archPts(-0.9), 0.45, { radial: 8, step: 0.7 });
+    B.tube('stuccoCream', archPts(0.9), 0.45, { radial: 8, step: 0.7 });
+    B.tube('steelCoral', archPts(-0.9).map(p => [p[0], p[1] + 0.55, p[2]]), 0.12, { radial: 6, step: 0.7 });
+    B.tube('steelCoral', archPts(0.9).map(p => [p[0], p[1] + 0.55, p[2]]), 0.12, { radial: 6, step: 0.7 });
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16, a = Math.PI * (1 - t);
+      const x = Math.cos(a) * 9.5, y = 11.2 + Math.sin(a) * 3.45;
+      B.box('stuccoCoral', 0.16, 0.16, 1.8, x, y, gz);
+      if (i % 2 === 0) for (const dz of [-0.9, 0.9]) { B.sphere('bulbWarm', 0.13, x, y + 0.42, gz + dz, { seg: 6 }); fx.bulbs.push(x, y + 0.42, gz + dz); }
+    }
+    // main sign (both faces)
+    B.box('stuccoNavy', 12.6, 2.6, 0.4, 0, 13.15, gz);
+    B.box('brass', 12.9, 0.12, 0.5, 0, 14.42, gz); B.box('brass', 12.9, 0.12, 0.5, 0, 11.88, gz);
+    atlas.add('海风湾游乐园', { bg: '#1f3556', fg: '#fff3d6', sub: 'S E A   B R E E Z E   B A Y   P A R K', accent: '#f2b84b' });
+    const rect = atlas.last;
+    for (const [dz, ry] of [[0.22, 0], [-0.22, Math.PI]]) {
+      const g = new THREE.PlaneGeometry(12.2, 2.3); const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, rect.u0 + uv.getX(i) * (rect.u1 - rect.u0), rect.v0 + uv.getY(i) * (rect.v1 - rect.v0));
+      B.geo('_sign', g, 0, 13.15, gz + dz, 0, ry, 0);
+    }
+    // top finial: brass star burst
+    B.cylB('brass', 0.12, 0.3, 1.2, 0, 14.9, gz, { seg: 8 });
+    B.sphere('brass', 0.42, 0, 16.3, gz, { seg: 10 });
+    addFac({ id: 'gate', name: '海风湾游乐园 · 正门', en: 'Main Gate', desc: '18m 宽、13.5m 高的珊瑚色迎宾拱门，LED 灯泡串沿弧线排布，是园区的标志。', x: 0, z: 104, icon: 'gate', kind: 'landmark', r: 16 });
+  }
+
+  // ---------------- C. Plaza furniture: visitor centre pavilions (free entry — no tickets), map board, flags, planters ----------------
+  const booth = (bx, bz, label) => {
+    const y0 = 0.6;
+    B.pushFrame(bx, y0, bz, 0);
+    B.boxB('concrete', 4.6, 0.25, 3.6, 0, 0, 0);
+    B.boxB('stuccoCream', 4.2, 2.7, 3.2, 0, 0.25, 0);
+    B.boxB('brick', 4.24, 0.5, 3.24, 0, 0.25, 0);
+    B.box('stuccoCoral', 4.5, 0.25, 3.5, 0, 3.0, 0);
+    // window + counter on the front (+z)
+    B.box('glass', 2.6, 1.15, 0.08, 0, 2.05, 1.61);
+    B.box('brass', 2.9, 0.08, 0.1, 0, 1.42, 1.64); B.box('brass', 2.9, 0.08, 0.1, 0, 2.68, 1.64);
+    B.box('steelDark', 0.08, 1.2, 0.1, 0, 2.05, 1.64); B.box('brass', 0.1, 1.2, 0.12, 0, 2.05, 1.64);
+    B.box('planks', 3.0, 0.09, 0.5, 0, 1.38, 1.85);
+    B.box('stuccoCream', 3.0, 0.5, 0.16, 0, 1.05, 1.68);
+    // awning
+    B.plane('fabricCoral', 4.2, 1.5, 0, 3.25, 2.35, -0.95, 0, 0);
+    B.box('fabricCoral', 4.2, 0.28, 0.04, 0, 2.58, 3.02);
+    // hip roof
+    B.geo('roofTeal', new THREE.CylinderGeometry(0.12, 1.0, 1.0, 4, 1), 0, 3.85, 0, 0, Math.PI / 4, 0, 3.6, 1.5, 2.85);
+    B.cylB('brass', 0.05, 0.1, 0.7, 0, 4.55, 0, { seg: 6 });
+    B.sphere('brass', 0.16, 0, 5.3, 0, { seg: 8 });
+    // fascia sign
+    B.box('stuccoNavy', 3.8, 0.72, 0.14, 0, 3.36, 1.5);
+    B.sign(label, { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'FREE ENTRY · 免费入园' }, 3.7, 0.66, 0, 3.36, 1.6, 0);
+    // hanging tariff board
+    B.box('stuccoNavy', 1.3, 0.8, 0.06, 2.8, 1.9, 1.7);
+    B.sign('免费入园', { bg: '#f2b84b', fg: '#1f3556', accent: '#1f3556' }, 1.25, 0.5, 2.8, 1.9, 1.74, 0);
+    B.popFrame();
+    col.addBox(bx, bz, 2.2, 1.75, 0, 'booth');
+  };
+  booth(-17, 100.2, '游客中心');
+  booth(17, 100.2, '游客中心');
+  // 第五轮：取消买票门槛——游客中心不再是可互动点，全园设施免费畅玩
+  addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园、所有设施免费畅玩，无需购票；园内小吃与气球可用贝壳币随意购买。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
+
+  // Park map board on the plaza
+  {
+    const y0 = 0.6, mx = -8.6, mz = 99.2;
+    for (const sx of [-1, 1]) B.boxB('steelNavy', 0.14, 2.9, 0.14, mx + sx * 1.55, y0, mz);
+    B.box('steelNavy', 3.5, 2.5, 0.16, mx, y0 + 2.25, mz);
+    B.box('stuccoCoral', 3.8, 0.22, 0.3, mx, y0 + 3.55, mz);
+    B.plane('mapBoard', 3.2, 2.2, mx, y0 + 2.25, mz + 0.09, 0, 0, 0);
+    B.box('stuccoNavy', 3.8, 0.5, 0.2, mx, y0 + 3.95, mz);
+    B.sign('园区导览图', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'PARK MAP' }, 3.7, 0.48, mx, y0 + 3.95, mz + 0.13, 0);
+    col.addBox(mx, mz, 1.85, 0.2, 0, 'mapboard');
+  }
+  // Flag row along the plaza south edge
+  {
+    let k = 0;
+    for (const sx of [-1, 1]) for (const fx2 of [5.5, 9.5, 13.5, 17.5, 21.5, 25.2]) {
+      const px = sx * fx2, pz = 111.2;
+      B.cylB('steelWhite', 0.045, 0.075, 8.2, px, 0.6, pz, { seg: 6 });
+      B.sphere('brass', 0.12, px, 8.9, pz, { seg: 6 });
+      B.plane(k % 2 ? 'fabricTeal' : 'fabricCoral', 1.6, 1.0, px + 0.85, 7.85, pz, 0, 0, 0.06);
+      col.addCircle(px, pz, 0.16, 'flag');
+      k++;
+    }
+  }
+  // Plaza planters, benches, bins, lamps
+  for (const sx of [-1, 1]) {
+    planter(B, col, sx * 23, 99.0, 2.6, 2.6, 0.3, { y: 0.66, shrub: true, seed: 5 + sx });
+    planter(B, col, sx * 23, 109.0, 2.6, 2.6, -0.3, { y: 0.66, shrub: true, seed: 9 + sx });
+    planter(B, col, sx * 14.6, 107.5, 1.6, 5.0, 0, { y: 0.66, seed: 21 + sx });
+    bench(B, col, sx * 12.5, 104.0, sx * -Math.PI / 2, { y: 0.6 });
+    bin(B, col, sx * 12.6, 106.2, { y: 0.6 });
+    lamp(B, col, fx, sx * 26.4, 99.5, { y: 0.6, double: true, banner: false, h: 4.6 });
+    lamp(B, col, fx, sx * 26.4, 108.5, { y: 0.6, double: true, banner: false, h: 4.6 });
+    lamp(B, col, fx, sx * 4.6, 96.8, { y: 0.6, h: 4.4, banner: false });
+    lamp(B, col, fx, sx * 4.6, 111.6, { y: 0.6, h: 4.4, banner: false });
+    // forecourt lamps + planters
+    lamp(B, col, fx, sx * 20, 118.5, { double: true, h: 5.2, banner: false });
+    lamp(B, col, fx, sx * 36, 121.5, { double: true, h: 5.2, banner: false });
+    planter(B, col, sx * 30, 124.6, 5.0, 1.6, 0, { shrub: true, seed: 31 + sx });
+    planter(B, col, sx * 12, 124.8, 4.0, 1.6, 0, { seed: 33 + sx });
+    bench(B, col, sx * 24, 123.8, Math.PI, {});
+    bin(B, col, sx * 21.5, 124.2, {});
+  }
+  // Forecourt signs & entrance direction sign
+  signpost(B, col, 5.2, 112.6, 0, [{ t: '主街 · 摩天轮' }, { t: '游客中心 →', bg: '#1f8a86' }, { t: '海滨栈道 →', bg: '#b8482f' }]);
+
+  // ---------------- D. Main street stalls ----------------
+  const signPalette = [
+    { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b' }, { bg: '#b8482f', fg: '#fff3dd', accent: '#ffe2a8' },
+    { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a' }, { bg: '#f2b84b', fg: '#1f2a44', accent: '#1f2a44' },
+    { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffc7a0' },
+  ];
+  function stall(x, z, ry, cfg, idx) {
+    const pal = signPalette[idx % signPalette.length];
+    const wall = cfg.wall || 'stuccoCream';
+    B.pushFrame(x, 0, z, ry);
+    // platform + body
+    B.boxB('planks', 5.8, 0.16, 4.0, 0, 0.02, 0);
+    B.boxB(wall, 5.8, 2.95, 0.16, 0, 0.16, -1.92);
+    B.boxB(wall, 0.16, 2.95, 3.8, -2.82, 0.16, 0);
+    B.boxB(wall, 0.16, 2.95, 3.8, 2.82, 0.16, 0);
+    B.box('stuccoNavy', 6.0, 0.22, 4.1, 0, 3.12, 0);
+    // counter
+    B.boxB('planks', 5.5, 0.96, 0.5, 0, 0.16, 1.62);
+    B.box('planks', 5.9, 0.09, 0.78, 0, 1.17, 1.62);
+    B.box('stuccoCoral', 5.7, 0.14, 0.56, 0, 0.3, 1.63);
+    // front posts
+    for (const sx of [-2.7, 2.7]) B.boxB('stuccoCream', 0.14, 3.0, 0.14, sx, 0.16, 1.86);
+    // awning (slopes down toward the street) + valance
+    B.geo(cfg.fabric || 'fabricCoral', new THREE.PlaneGeometry(6.5, 2.7).toNonIndexed(), 0, 2.86, 2.35, -1.02, 0, 0);
+    B.box(cfg.fabric || 'fabricCoral', 6.5, 0.3, 0.05, 0, 2.2, 3.42);
+    B.rod('steelDark', -3.25, 2.2, 3.42, 3.25, 2.2, 3.42, 0.03);
+    // bulbs along valance
+    for (let i = 0; i < 9; i++) { const bx = -2.6 + i * 0.65; B.sphere('bulbWarm', 0.075, bx, 2.04, 3.45, { seg: 5 }); fx.bulbs.push(...B.pt(bx, 2.04, 3.45)); }
+    // fascia sign above awning
+    B.box('stuccoNavy', 5.4, 1.0, 0.18, 0, 3.62, 1.9);
+    B.sign(cfg.name, { ...pal, sub: cfg.en }, 5.25, 0.92, 0, 3.62, 2.0, 0);
+    // roof-top border trim
+    B.box(pal.bg === '#f2b84b' ? 'steelCoral' : 'steelYellow', 6.0, 0.12, 0.12, 0, 3.26, 2.03);
+    // interior shelves + back counter
+    B.boxB('planks', 5.4, 0.9, 0.5, 0, 0.16, -1.55);
+    B.box('steelDark', 5.0, 0.1, 0.6, 0, 1.9, -1.75);
+    B.rod('steelDark', -2.7, 2.6, 1.86, 2.7, 2.6, 1.86, 0.03);
+    // hanging bulbs inside
+    for (let i = 0; i < 4; i++) { const bx = -1.8 + i * 1.2; B.cyl('steelDark', 0.015, 0.015, 0.45, bx, 2.72, 0.4, { seg: 4 }); B.sphere('glassLamp', 0.16, bx, 2.42, 0.4, { seg: 7 }); B.sphere('bulbWarm', 0.09, bx, 2.42, 0.4, { seg: 5 }); fx.bulbs.push(...B.pt(bx, 2.42, 0.4)); }
+    // per-stall goods
+    if (cfg.goods) cfg.goods(B, fx);
+    // little price board
+    if (cfg.price) B.sign(cfg.price, { bg: '#fff6e0', fg: '#b8482f', accent: '#b8482f' }, 1.5, 0.42, 2.05, 1.6, 1.9, -0.25);
+    B.popFrame();
+    col.addBox(x, z, 3.05, 2.15, ry, 'stall');
+    addFac({ id: 'stall' + idx, name: cfg.name, en: cfg.en, desc: cfg.desc || '主街上的特色摊位。', x: x + Math.sin(ry) * 3.0, z: z + Math.cos(ry) * 3.0, icon: 'shop', kind: 'shop', r: 6 });
+  }
+  const balloonGoods = (B, fx) => { // cluster of balloons tied to the stall
+    const cols = ['steelCoral', 'steelYellow', 'steelTeal', 'steelMint', 'paintWhite'];
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.4, rr = 0.2 + (i % 4) * 0.16, bx = -2.0 + (i % 5) * 0.42, by = 3.6 + (i % 3) * 0.5 + (i % 2) * 0.2, bz = -0.4 + Math.sin(a) * 0.4;
+      B.sphere(cols[i % 5], 0.26, bx, by, bz, { seg: 8, sy: 1.18 });
+      B.tube('paintWhite', [[bx, by - 0.3, bz], [bx + (i % 3 - 1) * 0.12, 2.6, 0.9]], 0.012, { radial: 4, step: 0.6 });
+      fx.bulbs.push(...B.pt(bx, by, bz));
+    }
+    // counter basket of balloons
+    for (let i = 0; i < 6; i++) B.sphere(cols[i % 5], 0.2, -1.9 + i * 0.3, 1.75 + (i % 2) * 0.28, 1.55, { seg: 8, sy: 1.15 });
+  };
+  const snackGoods = (B, fx) => {
+    for (let i = 0; i < 6; i++) { B.box('steelDark', 0.7, 0.18, 0.42, -1.9 + i * 0.72, 1.3, 1.6); B.box('steelDark', 0.6, 0.04, 0.34, -1.9 + i * 0.72, 1.41, 1.6); for (let k = 0; k < 3; k++) B.sphere('stuccoCoral', 0.08, -2.1 + i * 0.72 + k * 0.2, 1.46, 1.52 + (k % 2) * 0.12, { seg: 5, sx: 1.6 }); }
+    B.tube('steelDark', [[2.0, 1.21, 1.7], [2.4, 1.21, 1.7]], 0.14, { radial: 8, segs: 4 });
+    B.cylB('steelDark', 0.4, 0.34, 0.25, 2.2, 1.21, 1.35, { seg: 10 });
+  };
+  const genericGoods = (B) => {
+    for (let i = 0; i < 5; i++) { B.boxB('planks', 0.5, 0.3, 0.4, -2.0 + i * 0.95, 1.21, 1.62); B.boxB('stuccoYellow', 0.42, 0.14, 0.34, -2.0 + i * 0.95, 1.5, 1.62); }
+    for (let i = 0; i < 6; i++) B.boxB(['stuccoCoral', 'stuccoTeal', 'stuccoYellow', 'stuccoMint'][i % 4], 0.3, 0.34, 0.3, -2.2 + i * 0.85, 1.96, -1.6);
+  };
+  const ringGoods = (B) => {
+    for (let i = 0; i < 9; i++) { B.cylB('glass', 0.05, 0.09, 0.34, -2.2 + i * 0.55, 1.21, 1.5 + (i % 2) * 0.15, { seg: 7 }); B.cyl('neonPink', 0.1, 0.1, 0.05, -2.2 + i * 0.55, 1.7, 1.5, { seg: 8, rx: 0.3 }); }
+    for (let i = 0; i < 3; i++) B.torus('steelYellow', 0.22, 0.025, 1.6 + i * 0.3, 1.26, 1.7, { rx: Math.PI / 2, ts: 12, rs: 5 });
+  };
+  const hatGoods = (B) => {
+    for (let i = 0; i < 8; i++) { const hx = -1.9 + i * 0.54; B.cyl('stuccoCream', 0.2, 0.22, 0.05, hx, 2.05, -1.74, { seg: 10, rx: 1.2 }); B.cyl(['fabricCoral', 'fabricTeal', 'fabricYellow', 'fabricNavy'][i % 4], 0.12, 0.19, 0.16, hx, 1.99, -1.66, { seg: 10, rx: 1.2 }); }
+  };
+  const parcelGoods = (B) => {
+    for (let i = 0; i < 4; i++) { B.sphere(['steelCoral', 'steelTeal', 'steelYellow', 'steelMint'][i], 0.2, -1.8 + i * 0.55, 1.45, 1.5, { seg: 8 }); B.sphere(['paintWhite', 'steelCoral', 'steelYellow', 'steelTeal'][i], 0.2, -1.8 + i * 0.55, 2.5 + (i % 2) * 0.3, -1.0, { seg: 8 }); B.tube('paintWhite', [[-1.8 + i * 0.55, 2.3, -1.0], [-1.8 + i * 0.55, 2.72, -1.6]], 0.012, { radial: 4, segs: 2 }); }
+  };
+  const drinkGoods = (B) => {
+    for (let i = 0; i < 7; i++) { B.cylB(['stuccoCoral', 'stuccoYellow', 'stuccoMint', 'stuccoCream'][i % 4], 0.11, 0.13, 0.32, -2.1 + i * 0.6, 1.21, 1.5, { seg: 8 }); B.cyl('paintWhite', 0.02, 0.02, 0.3, -2.1 + i * 0.6, 1.68, 1.5, { seg: 4, rz: 0.25 }); }
+    for (let i = 0; i < 4; i++) B.cylB('stuccoCoral', 0.32, 0.36, 0.6, -2.0 + i * 1.3, 1.95, -1.65, { seg: 10 });
+  };
+  const STALLS = [
+    // [x, z, ry, side]
+    [-11.2, 86, Math.PI / 2, 'W'], [-11.2, 74, Math.PI / 2, 'W'], [-11.2, 62, Math.PI / 2, 'W'], [-11.2, 50, Math.PI / 2, 'W'],
+    [-11.2, 38, Math.PI / 2, 'W'], [-11.2, 26, Math.PI / 2, 'W'], [-11.2, 14, Math.PI / 2, 'W'], [-11.2, 2, Math.PI / 2, 'W'],
+    [11.2, 86, -Math.PI / 2, 'E'], [11.2, 74, -Math.PI / 2, 'E'], [11.2, 62, -Math.PI / 2, 'E'], [11.2, 50, -Math.PI / 2, 'E'],
+    [11.2, 38, -Math.PI / 2, 'E'], [11.2, 26, -Math.PI / 2, 'E'], [11.2, 14, -Math.PI / 2, 'E'], [11.2, 2, -Math.PI / 2, 'E'],
+  ];
+  // order matches STALLS: 8 west stalls (z 86→2), then 8 east stalls (z 86→2)
+  const STALL_CFG = [
+    /* W86 */ { name: '棉花糖', en: 'COTTON CANDY', fabric: 'fabricCoral', wall: 'stuccoCream', goods: genericGoods, price: '¥8' },
+    /* W74 */ { name: '爆米花', en: 'POPCORN', fabric: 'fabricYellow', wall: 'stuccoCoral', goods: genericGoods, price: '¥10' },
+    /* W62 */ { name: '鲜榨果汁', en: 'FRESH JUICE', fabric: 'fabricYellow', wall: 'stuccoMint', goods: drinkGoods, price: '¥12' },
+    /* W50 */ { name: '珍珠奶茶', en: 'BUBBLE TEA', fabric: 'fabricCoral', wall: 'stuccoNavy', goods: drinkGoods, price: '¥12' },
+    /* W38 */ { name: '烤玉米', en: 'ROASTED CORN', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥8' },
+    /* W26 */ { name: '椰子水', en: 'COCONUT WATER', fabric: 'fabricTeal', wall: 'stuccoYellow', goods: genericGoods, price: '¥10' },
+    /* W14 */ { name: '遮阳帽', en: 'SUN HATS', fabric: 'fabricYellow', wall: 'stuccoNavy', goods: hatGoods, price: '¥18' },
+    /* W02 */ { name: '章鱼小丸子', en: 'TAKOYAKI', fabric: 'fabricCoral', wall: 'stuccoCream', goods: snackGoods, price: '¥15' },
+    /* E86 */ { name: '气球小铺', en: 'BALLOON SHOP', fabric: 'fabricCoral', wall: 'stuccoCream', goods: balloonGoods, price: '¥5', desc: '按 E 买一束 3 只海风气球，会一路飘在你的手边。' },
+    /* E74 */ { name: '冰淇淋', en: 'GELATO', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥12' },
+    /* E62 */ { name: '海风小吃', en: 'GRILLED SQUID', fabric: 'fabricTeal', wall: 'stuccoCream', goods: snackGoods, price: '¥10', desc: '铁板鱿鱼与章鱼烧。按 E 吃一份，奔跑速度短时提升。' },
+    /* E50 */ { name: '幸运套圈', en: 'RING TOSS', fabric: 'fabricYellow', wall: 'stuccoMint', goods: ringGoods, price: '¥10' },
+    /* E38 */ { name: '纪念品', en: 'SOUVENIRS', fabric: 'fabricNavy', wall: 'stuccoCream', goods: parcelGoods, price: '¥20' },
+    /* E26 */ { name: '面部彩绘', en: 'FACE PAINT', fabric: 'fabricCoral', wall: 'stuccoTeal', goods: genericGoods, price: '¥15' },
+    /* E14 */ { name: '海滨照相馆', en: 'PHOTO BOOTH', fabric: 'fabricTeal', wall: 'stuccoCream', goods: genericGoods, price: '¥15' },
+    /* E02 */ { name: '海风热狗', en: 'HOT DOGS', fabric: 'fabricCoral', wall: 'stuccoYellow', goods: snackGoods, price: '¥10' },
+  ];
+  // cfg index aligned with STALLS order: west 8 first then east 8
+  STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i));
+  // interactive stall anchors (front of stall, on the paving)
+  inter.push({ id: 'balloon', name: '气球小铺', prompt: '买一束海风气球（¥5）', x: 7.6, z: 86, r: 3.0, y: 0, iy: 1.8 });
+  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼（¥10）', x: 7.6, z: 62, r: 3.0, y: 0, iy: 1.8 });
+
+  // Street furniture: lamps between stalls, banners, string lights, benches, bins, trees
+  const streetLampZ = [92, 80, 68, 56, 44, 32, 20, 8];
+  for (const z of streetLampZ) for (const sx of [-1, 1]) {
+    lamp(B, col, fx, sx * 7.9, z, { ry: -sx * Math.PI / 2, side: 1, h: 5.4, banner: true, bannerMat: (z / 12 | 0) % 2 ? 'fabricTeal' : 'fabricCoral' });
+  }
+  // String lights across the street (catenary + bulbs)
+  for (const z of streetLampZ) {
+    const pts = [[-7.9, 5.7, z], [-4, 5.0, z], [0, 4.72, z], [4, 5.0, z], [7.9, 5.7, z]];
+    B.tube('steelDark', pts, 0.022, { radial: 4, step: 0.9 });
+    for (let i = 1; i < 16; i++) {
+      const t = i / 16, x = -7.9 + 15.8 * t, sag = 4.72 + 0.98 * Math.pow(Math.abs(x) / 7.9, 2);
+      B.sphere('bulbWarm', 0.085, x, sag - 0.1, z, { seg: 5 });
+      fx.bulbs.push(x, sag - 0.1, z);
+    }
+  }
+  for (let i = 0; i < 7; i++) {
+    const z = 83 - i * 12.2;
+    const sx = i % 2 ? 1 : -1;
+    bench(B, col, sx * 7.9, z, sx * -Math.PI / 2);
+    bin(B, col, sx * 8.0, z - 1.7, { mat: i % 2 ? 'steelTeal' : 'steelNavy' });
+    planter(B, col, -sx * 7.9, z + 0.2, 1.4, 1.4, 0, { h: 0.55, shrub: true, seed: 40 + i });
+  }
+  for (const z of [80, 68, 56, 44, 32, 20, 8]) for (const sx of [-1, 1]) treeRound(B, col, sx * 14.8, z, 0.95 + ((z * 7 + sx) % 3) * 0.06);
+  // Street entry signs at both ends of the street
+  signpost(B, col, -7.2, 91.5, 0, [{ t: '机械游乐区 ←', bg: '#b8482f' }, { t: '中央花园 ↑' }, { t: '海滨沙滩 →', bg: '#1f8a86' }]);
+  signpost(B, col, 7.2, -13.5, Math.PI, [{ t: '主街 · 市集 ↑', bg: '#b8482f' }, { t: '摩天轮 ←' }, { t: '灯塔 →', bg: '#1f8a86' }]);
+  // Hedge strips behind the stalls to separate the street from garden/rides zones
+  for (const sx of [-1, 1]) {
+    B.boxB('hedge', 0.9, 1.0, 84, sx * 15.4, 0, 44);
+    col.addSeg(sx * 15.4, 2, sx * 15.4, 86, 0.5, 'hedge');
+  }
+
+  // ---------------- E. Central garden ----------------
+  {
+    const fx0 = 2, fz0 = -45;
+    // fountain plaza discs
+    const circ = (key, r, x, z, y, seg = 36) => { const g = new THREE.CircleGeometry(r, seg); g.rotateX(-Math.PI / 2); B.geo(key, g, x, y, z); };
+    circ('paving', 19.5, fx0, fz0, 0.025);
+    circ('plaza', 13.5, fx0, fz0, 0.04);
+    // connecting paths
+    B.boxB('paving', 5.0, 0.05, 19.5, fx0, 0, -23.2);           // main street end -> fountain
+    B.boxB('paving', 14.5, 0.05, 3.6, -18.5, 0, -45);           // fountain -> west gate
+    B.boxB('paving', 24.0, 0.05, 4.0, 27.0, 0, -45);            // fountain -> promenade
+    B.boxB('paving', 4.2, 0.05, 46, fx0, 0, -81);               // fountain -> north lookout
+    B.boxB('paving', 55, 0.05, 4.2, 2.5, 0, -18);               // east-west promenade at z=-18
+    // fountain structure
+    B.cylB('concrete', 8.15, 8.45, 0.72, fx0, 0, fz0, { seg: 36 });
+    B.cyl('curb', 8.3, 8.3, 0.12, fx0, 0.72, fz0, { seg: 36 });
+    B.cyl('pool', 7.8, 7.8, 0.06, fx0, 0.67, fz0, { seg: 36 });
+    B.cylB('concrete', 2.3, 2.7, 1.5, fx0, 0.5, fz0, { seg: 20 });
+    B.cyl('terracotta', 3.5, 2.6, 0.5, fx0, 1.95, fz0, { seg: 24 });
+    B.cyl('pool', 3.2, 3.2, 0.06, fx0, 2.2, fz0, { seg: 24 });
+    B.cylB('concrete', 0.55, 0.8, 1.7, fx0, 2.1, fz0, { seg: 12 });
+    B.cyl('terracotta', 1.3, 0.7, 0.3, fx0, 3.95, fz0, { seg: 16 });
+    B.cylB('brass', 0.12, 0.2, 1.3, fx0, 4.05, fz0, { seg: 8 });
+    B.sphere('brass', 0.3, fx0, 5.45, fz0, { seg: 10 });
+    // 8 decorative fish/urn spouts around the basin
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.39; B.sphere('terracotta', 0.34, fx0 + Math.cos(a) * 8.25, 0.86, fz0 + Math.sin(a) * 8.25, { seg: 8, sx: 0.8, sy: 1.2 }); }
+    col.addCircle(fx0, fz0, 8.55, 'fountain');
+    addFac({ id: 'fountain', name: '海风喷泉', en: 'Breeze Fountain', desc: '中央花园的三层喷泉，夜晚水柱被灯光染色。', x: fx0, z: fz0, icon: 'fountain', kind: 'landmark', r: 15 });
+    // hedge arcs + flower beds ring at r≈17.3 (leave four openings for paths)
+    for (let i = 0; i < 12; i++) {
+      const a0 = i / 12 * Math.PI * 2 + 0.06, a1 = a0 + Math.PI * 2 / 12 - 0.12, am = (a0 + a1) / 2;
+      const ax = fx0 + Math.cos(am) * 17.6, az = fz0 + Math.sin(am) * 17.6;
+      // skip arcs that sit on paths (near 0°, 90°, 180°, 270°)
+      const deg = ((am * 180 / Math.PI) % 360 + 360) % 360;
+      if (deg < 24 || deg > 336 || Math.abs(deg - 90) < 22 || Math.abs(deg - 180) < 22 || Math.abs(deg - 270) < 22) continue;
+      B.pushFrame(ax, 0, az, -am + Math.PI / 2);
+      B.boxB('concrete', 3.6, 0.36, 1.5, 0, 0, 0); B.boxB('soil', 3.4, 0.08, 1.3, 0, 0.36, 0); flowers(B, 14, 100 + i, 3.1, 1.0, 0.42); B.cylB('hedge', 0.4, 0.4, 0.7, -1.2, 0.4, 0, { seg: 7 }); B.cylB('hedge', 0.4, 0.4, 0.7, 1.2, 0.4, 0, { seg: 7 });
+      B.popFrame();
+      col.addBox(ax, az, 1.85, 0.8, -am + Math.PI / 2, 'flowerbed');
+    }
+    // ring of trees at r=22.5
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + 0.26;
+      const deg = ((a * 180 / Math.PI) % 360 + 360) % 360;
+      if (deg < 26 || deg > 334 || Math.abs(deg - 90) < 24 || Math.abs(deg - 180) < 24 || Math.abs(deg - 270) < 24) continue;
+      treeRound(B, col, fx0 + Math.cos(a) * 22.6, fz0 + Math.sin(a) * 22.6, 1.0 + (i % 3) * 0.08);
+    }
+    // benches around the fountain facing it
+    for (const deg of [30, 60, 120, 150, 210, 240, 300, 330]) {
+      const a = deg * Math.PI / 180, r = 15.2;
+      bench(B, col, fx0 + Math.cos(a) * r, fz0 + Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a)));
+    }
+    // lamps along the paths
+    for (const [lx, lz] of [[-3.2, -24], [7.2, -24], [-3.2, -36], [7.2, -36], [-3.0, -62], [7.0, -62], [-3.0, -78], [7.0, -78], [-3.0, -94], [7.0, -94], [-24.5, -42.4], [-16, -42.4], [-24.5, -47.6], [20, -42.4], [30, -42.4], [20, -47.6], [-20, -15.2], [-8, -20.8], [14, -15.2], [26, -20.8]]) {
+      lamp(B, col, fx, lx, lz, { double: false, banner: false, h: 4.2, ry: 0, side: 1 });
+    }
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.3; bin(B, col, fx0 + Math.cos(a) * 14.2, fz0 + Math.sin(a) * 14.2, { mat: i % 2 ? 'steelTeal' : 'steelNavy' }); }
+    // lawn planters / flower islands
+    for (const [px, pz, pw, pd] of [[-14, -26, 6, 2.2], [18, -26, 6, 2.2], [-16, -64, 2.2, 6], [20, -64, 2.2, 6], [-14, -84, 2.4, 5], [18, -82, 2.4, 5], [-14, -100, 5, 2.2], [18, -102, 5, 2.2]]) planter(B, col, px, pz, pw, pd, 0, { h: 0.45, seed: (px * 3 + pz) | 0, shrub: true });
+    // groves of trees
+    const grove = (x0, x1, z0, z1, n, seed, kind = 'round') => {
+      const r = rng(seed);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), s = 0.85 + r() * 0.5;
+        if (kind === 'pine') treePine(B, col, x, z, s); else treeRound(B, col, x, z, s);
+      }
+    };
+    grove(-23, -8, -104, -68, 11, 201); grove(-23, -8, -104, -68, 4, 202, 'pine');
+    grove(10, 28, -104, -72, 10, 203); grove(10, 28, -104, -72, 4, 204, 'pine');
+    grove(-23, -6, -38, -24, 5, 205); grove(10, 28, -38, -24, 5, 206);
+    grove(-22, -6, -98, -58, 3, 207); // extra behind
+    // pergola over the north path
+    for (let z = -64; z >= -96; z -= 4) {
+      for (const sx of [-0.9, 4.9]) {
+        B.boxB('steelWhite', 0.14, 2.9, 0.14, sx, 0, z);
+        col.addCircle(sx, z, 0.14, 'pergola');
+        B.sphere('hedge', 0.45, sx + (sx < 2 ? 0.2 : -0.2), 3.05, z, { seg: 7, sy: 0.7 });
+      }
+      B.beam('steelWhite', [-1.3, 2.95, z], [5.3, 2.95, z], 0.12, 0.16);
+      B.beam('steelWhite', [-1.3, 3.25, z], [5.3, 3.25, z], 0.1, 0.12);
+    }
+    for (let i = 0; i < 12; i++) { const z = -63 - i * 3; B.beam('planks', [-1.5, 3.34, z], [-1.5, 3.34, z - 0.5], 0.08, 3.6); }
+    // North lookout at (2,-105)
+    circ('plaza', 6.5, 2, -105, 0.03);
+    fenceArc(B, col, 2, -105, 6.2, Math.PI * 0.98, Math.PI * 2.02, { h: 1.0, mat: 'steelWhite' });
+    for (const sx of [-3.2, 3.2]) {
+      B.cylB('steelDark', 0.06, 0.09, 1.15, 2 + sx, 0, -108.4, { seg: 8 });
+      B.sphere('brass', 0.2, 2 + sx, 1.2, -108.4, { seg: 8, sx: 0.8, sy: 0.7 });
+      B.cyl('brass', 0.06, 0.12, 0.9, 2 + sx, 1.45, -108.7, { seg: 8, rx: -1.0 });
+    }
+    B.sign('观景台', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'LOOKOUT · 望向大海与灯塔' }, 3.2, 0.8, 0, 2.75, -100.4, 0);
+    for (const sx of [-1.7, 1.7]) B.boxB('steelDark', 0.12, 2.5, 0.12, sx, 0, -100.5);
+    col.addBox(0, -100.5, 1.85, 0.14, 0, 'sign');
+    // flower clock at (19,-98): hedge ring + clock face
+    const cx = 19, cz = -98;
+    const cg = new THREE.CircleGeometry(4.4, 32); cg.rotateX(-Math.PI / 2); B.geo('soil', cg, cx, 0.04, cz);
+    B.cyl('hedge', 4.7, 4.9, 0.55, cx, 0.27, cz, { seg: 28, open: true });
+    B.plane('clockFace', 6.6, 6.6, cx, 0.07, cz, -Math.PI / 2, 0, 0);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; flowersAt(B, cx + Math.cos(a) * 5.2, 0.1, cz + Math.sin(a) * 5.2, 1, 500 + i); }
+    col.addCircle(cx, cz, 5.2, 'clock');
+    // garden signposts
+    signpost(B, col, 6.2, -16.5, 0, [{ t: '喷泉广场 ↑' }, { t: '机械游乐区 ←', bg: '#b8482f' }, { t: '海滨栈道 →', bg: '#1f8a86' }]);
+    signpost(B, col, -10.5, -43.4, -Math.PI / 2 - 0.3, [{ t: '过山车 ↑', bg: '#b8482f' }, { t: '摩天轮 ↖', bg: '#b8482f' }]);
+    signpost(B, col, 15.0, -43.2, Math.PI / 2 + 0.3, [{ t: '沙滩 · 栈道 →', bg: '#1f8a86' }, { t: '灯塔 ↗', bg: '#1f8a86' }]);
+  }
+
+  // ---------------- F. Promenade, boardwalk, beach, lighthouse, pier ----------------
+  {
+    // Promenade x∈[30,44], z∈[-110,110]
+    B.boxB('plaza', 14, 0.06, 220, 37, 0, 0);
+    B.boxB('curb', 0.3, 0.14, 220, 44.1, 0, 0);
+    B.boxB('curb', 0.3, 0.12, 220, 29.9, 0, 0);
+    // Boardwalk deck x∈[44,52] at y=0.38
+    B.boxB('planks', 8, 0.12, 222, 48, 0.26, 0);
+    for (let z = -110; z <= 110; z += 4) B.boxB('bark', 0.22, 1.6, 0.22, 44.3, -1.2, z), B.boxB('bark', 0.22, 1.6, 0.22, 51.7, -1.2, z);
+    // beach access ramps from boardwalk east side
+    for (const z of [-80, -40, 0, 40, 80]) { B.box('planks', 2.2, 0.1, 2.4, 52.9, 0.2, z, 0, 0, -0.24); }
+    // promenade + boardwalk lamps
+    for (let z = -98; z <= 98; z += 14) {
+      lamp(B, col, fx, 30.6, z, { ry: Math.PI / 2, side: 1, h: 4.8, banner: (z / 14 | 0) % 2 ? 'fabricTeal' : 'fabricCoral' });
+      if (z % 28 === 0 || true) { lamp(B, col, fx, 51.1, z + 7, { ry: -Math.PI / 2, side: 1, h: 4.2, banner: false }); }
+    }
+    for (let z = -100; z <= 100; z += 20) {
+      bench(B, col, 32.2, z, Math.PI / 2);
+      bench(B, col, 34.6, z + 10, -Math.PI / 2, { y: 0 });
+      bin(B, col, 31.0, z + 3, { mat: 'steelTeal' });
+      planter(B, col, 34.4, z + 5, 2.4, 1.4, 0, { seed: 300 + z, shrub: true });
+    }
+    // palms along promenade landward edge
+    for (let z = -104; z <= 104; z += 13) palm(B, col, 31.6, z + 2, 1.0 + ((z + 200) % 3) * 0.08, (z % 2) * 1.4 + 0.3);
+    // railings on the boardwalk seaward edge (leave gaps at access ramps)
+    for (const [a, b] of [[-110, -82], [-78, -42], [-38, -2], [2, 38], [42, 78], [82, 110]]) fence(B, col, 51.8, a, 51.8, b, { h: 1.0, y: 0.38, mat: 'steelWhite', step: 2.0 });
+    // Pier: ramp x 102→107, deck x 107→160 at y=1.2, width 6 (z 17..23)
+    B.pushFrame(0, 0, 20, 0);
+    B.geo('planks', new THREE.BoxGeometry(5.2, 0.1, 6), 104.5, 0.62, 0, 0, 0, -0.2155);
+    B.box('planks', 54, 0.22, 6.4, 133.5, 1.22, 0);
+    for (const sz of [-3.0, 3.0]) {
+      B.box('bark', 54, 0.28, 0.22, 133.5, 1.0, sz);
+      fence(B, col, 107, sz, 133.6, sz, { h: 1.05, y: 1.33, mat: 'steelWhite', step: 2.6 });
+    }
+    // pier piles down into the seabed
+    for (let x = 108; x <= 160; x += 4) for (const sz of [-2.9, 2.9]) {
+      const g = natH(x, 20 + sz);
+      B.cylB('bark', 0.2, 0.24, 1.3 - g, x, g, sz, { seg: 7 });
+    }
+    // cross bracing under the pier
+    for (let x = 108; x <= 156; x += 8) B.beam('bark', [x, 0.3, -2.9], [x + 4, 1.0, -2.9], 0.1, 0.14), B.beam('bark', [x, 0.3, 2.9], [x + 4, 1.0, 2.9], 0.1, 0.14);
+    // pier lamps
+    for (let x = 112; x <= 156; x += 11) for (const sz of [-2.75, 2.75]) {
+      B.cylB('steelDark', 0.06, 0.09, 3.6, x, 1.33, sz, { seg: 8 });
+      B.sphere('glassLamp', 0.2, x, 5.15, sz, { seg: 8 }); B.sphere('bulbWarm', 0.1, x, 5.15, sz, { seg: 6 }); B.cyl('steelDark', 0.04, 0.26, 0.2, x, 5.4, sz, { seg: 8 });
+      fx.bulbs.push(x, 5.15, sz);
+    }
+    // End pavilion (octagonal gazebo) at x=158
+    B.cylB('concrete', 3.4, 3.6, 0.3, 158, 1.33, 0, { seg: 8 });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.39; B.cylB('steelWhite', 0.1, 0.12, 3.2, 158 + Math.cos(a) * 3.0, 1.6, Math.sin(a) * 3.0, { seg: 7 }); }
+    B.cyl('stuccoNavy', 0.2, 3.9, 1.3, 158, 5.4, 0, { seg: 8, ry: Math.PI / 8 });
+    B.sphere('brass', 0.22, 158, 6.25, 0, { seg: 8 });
+    B.sign('海风码头', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'SEA BREEZE PIER' }, 3.4, 0.85, 158, 4.1, 0, 0);
+    B.popFrame();
+    col.addCircle(158, 20, 3.4, 'pavilion');
+    // pier entrance sign + kiosk for the ferry
+    B.pushFrame(0, 0, 20, 0);
+    for (const sz of [-3.5, 3.5]) { B.boxB('steelTeal', 0.3, 5.4, 0.3, 104.6, 0.1, sz); col.addCircle(104.6, 20 + sz, 0.25, 'pier-sign'); }
+    B.box('stuccoNavy', 0.3, 1.2, 7.6, 104.6, 5.5, 0);
+    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 5.6, 1.1, 104.8, 5.5, 0, Math.PI / 2);
+    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 5.6, 1.1, 104.4, 5.5, 0, -Math.PI / 2);
+    // ferry kiosk on the pier deck near the start
+    B.boxB('stuccoCream', 2.2, 2.5, 2.0, 110.2, 1.33, -1.6);
+    B.box('stuccoCoral', 2.7, 0.18, 2.5, 110.2, 3.92, -1.6);
+    for (const [dx, dz] of [[-1.05, -0.95], [1.05, -0.95], [-1.05, 0.95], [1.05, 0.95]]) B.boxB('stuccoCoral', 0.12, 0.45, 0.12, 110.2 + dx, 3.83, -1.6 + dz);
+    B.box('glass', 1.8, 1.0, 0.06, 110.2, 2.75, -0.59);
+    B.box('planks', 2.0, 0.08, 0.4, 110.2, 2.2, -0.42);
+    B.sign('摆渡船票', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY TICKET ¥10' }, 2.1, 0.55, 110.2, 3.45, -0.56, 0);
+    B.popFrame();
+    col.addBox(110.2, 18.4, 1.15, 1.05, 0, 'kiosk');
+    addFac({ id: 'pier', name: '海风码头', en: 'Sea Breeze Pier', desc: '160m 长的木栈桥伸入海中，码头尽头有八角凉亭，摆渡船从这里出发绕灯塔一圈。', x: 130, z: 20, icon: 'pier', kind: 'landmark', r: 12 });
+
+    // ---- Beach props ----
+    const r = rng(777);
+    // umbrellas + loungers
+    const umbrellaCols = ['fabricCoral', 'fabricTeal', 'fabricYellow', 'fabricNavy'];
+    const spots = [];
+    for (let i = 0; i < 26; i++) {
+      const z = -100 + (i * 7.9 + r() * 5) % 200, x = 61 + r() * 24 + (Math.abs(z - 20) < 8 ? 10 : 0);
+      if (Math.abs(z - 20) < 5 && x < 110) continue;
+      const d2 = (x - 92) ** 2 + (z + 92) ** 2; if (d2 < 260) continue;
+      if (spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 5.5)) continue;
+      spots.push([x, z]);
+      const y = natH(x, z);
+      if (y < 0.02) continue;
+      const ci = umbrellaCols[i % 4];
+      B.cylB('steelWhite', 0.035, 0.045, 2.5, x, y, z, { seg: 6 });
+      B.cyl(ci, 0.08, 2.3, 0.62, x, y + 2.7, z, { seg: 12 });
+      B.cyl(ci, 2.3, 2.25, 0.12, x, y + 2.36, z, { seg: 12, open: true });
+      B.sphere('brass', 0.09, x, y + 3.05, z, { seg: 6 });
+      col.addCircle(x, z, 0.18, 'umbrella');
+      // loungers
+      for (const [ox, oz, ry] of [[1.5, 0.4, 0.4], [-1.4, -0.7, -0.5]]) {
+        const lx = x + ox, lz = z + oz, ly = natH(lx, lz);
+        B.pushFrame(lx, ly, lz, ry);
+        B.box('planks', 0.68, 0.07, 1.35, 0, 0.32, 0.2);
+        B.box('planks', 0.68, 0.07, 0.75, 0, 0.5, -0.62, 0, 0.62);
+        B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, 0.82); B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, -0.2);
+        B.plane(umbrellaCols[(i + 1) % 4], 0.62, 0.9, 0, 0.37, 0.25, -Math.PI / 2, 0, 0);
+        B.popFrame();
+      }
+    }
+    // lifeguard tower at (76, 14)
+    {
+      const lx = 76, lz = 14, y = natH(lx, lz);
+      B.pushFrame(lx, y, lz, 0.5);
+      for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) B.beam('steelWhite', [dx * 1.3, 0, dz * 1.3], [dx, 2.3, dz], 0.14, 0.14);
+      B.beam('steelWhite', [-1.3, 0.2, -1.3], [1.0, 2.2, 1.0], 0.08, 0.08); B.beam('steelWhite', [1.3, 0.2, -1.3], [-1.0, 2.2, 1.0], 0.08, 0.08);
+      B.boxB('planks', 3.0, 0.14, 3.0, 0, 2.3, 0);
+      B.boxB('stuccoCream', 2.5, 2.0, 2.3, 0, 2.44, -0.2);
+      B.box('glass', 1.8, 0.8, 0.06, 0, 3.5, 0.97);
+      B.geo('roofRed', new THREE.CylinderGeometry(0.05, 1.0, 1.0, 4, 1), 0, 5.25, 0, 0, Math.PI / 4, 0, 2.9, 1.0, 2.7);
+      B.box('stuccoCoral', 3.2, 0.3, 3.2, 0, 2.3, 0);
+      B.sign('救生站', { bg: '#b8482f', fg: '#fff6e0', accent: '#ffd98a', sub: 'LIFEGUARD' }, 2.3, 0.6, 0, 4.05, 1.05, 0);
+      // ramp down to sand
+      B.box('planks', 1.3, 0.08, 4.4, 0, 1.2, 3.4, 0, -0.62);
+      B.popFrame();
+      col.addBox(lx, lz, 1.9, 1.9, 0.5, 'lifeguard');
+    }
+    // surf shop kiosk on the promenade edge (beach side) at (55.5, -30)
+    {
+      const kx = 57, kz = -32, y = natH(kx, kz);
+      B.pushFrame(kx, y, kz, -Math.PI / 2);
+      B.boxB('stuccoCream', 4.0, 2.6, 3.0, 0, 0, 0);
+      B.boxB('brick', 4.04, 0.5, 3.04, 0, 0, 0);
+      B.box('glass', 2.4, 1.1, 0.06, 0, 2.0, 1.52);
+      B.box('planks', 2.6, 0.08, 0.5, 0, 1.38, 1.75);
+      B.geo('roofTeal', new THREE.CylinderGeometry(0.1, 1.0, 1.0, 4, 1), 0, 3.35, 0, 0, Math.PI / 4, 0, 3.4, 1.2, 2.7);
+      B.sign('冲浪小铺', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'SURF SHACK' }, 3.4, 0.7, 0, 2.95, 1.58, 0);
+      for (let i = 0; i < 4; i++) B.geo('steelYellow', new THREE.SphereGeometry(1, 8, 6), -2.5 - i * 0.1, 1.2, 2.0 + i * 0.32, 0.2, 0.5 * i, 0.12, 0.28, 1.25, 0.05);
+      B.popFrame();
+      col.addBox(kx, kz, 1.6, 2.1, -Math.PI / 2, 'surf');
+      addFac({ id: 'surf', name: '冲浪小铺', en: 'Surf Shack', desc: '沙滩边的租板小屋，彩色的冲浪板插在门口。', x: kx, z: kz, icon: 'shop', kind: 'shop', r: 7 });
+    }
+    // beach stage at (72,-62): deck, backdrop truss, speakers, lights
+    {
+      const sx = 73, sz = -62, y = natH(sx, sz);
+      B.pushFrame(sx, y, sz, 0.15);
+      B.boxB('planks', 9, 0.9, 6, 0, 0, 0);
+      B.boxB('steelDark', 9.3, 0.12, 6.3, 0, 0.9, 0);
+      for (const px of [-4.3, 4.3]) for (const pz of [-2.8, 2.8]) B.boxB('steelDark', 0.16, 4.8, 0.16, px, 0.9, pz);
+      B.box('steelDark', 9.0, 0.16, 0.16, 0, 5.7, -2.8); B.box('steelDark', 9.0, 0.16, 0.16, 0, 4.6, -2.8);
+      B.geo('fabricCoral', new THREE.PlaneGeometry(9.4, 5.2).toNonIndexed(), 0, 3.4, -2.9, 0, 0, 0);
+      B.geo('canvasCream', new THREE.PlaneGeometry(9.6, 3.4).toNonIndexed(), 0, 3.5, 2.4, -0.9, 0, 0);
+      for (const px of [-4.6, 4.6]) B.boxB('steelDark', 0.1, 4.6, 0.1, px, 0.9, 2.9);
+      B.sign('海滨舞台', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'BEACH STAGE · 日落乐队 19:30' }, 6.4, 1.2, 0, 5.1, -2.74, 0);
+      for (const px of [-3.2, -1.6, 0, 1.6, 3.2]) { B.cyl('steelDark', 0.16, 0.2, 0.2, px, 5.9, -2.4, { seg: 8, rx: 1.2 }); B.sphere('neonPink', 0.13, px, 5.82, -2.25, { seg: 6 }); fx.bulbs.push(...B.pt(px, 5.82, -2.25)); }
+      for (const px of [-3.9, 3.9]) { B.boxB('rubber', 0.9, 1.5, 0.8, px, 1.02, 1.9); B.cyl('steelDark', 0.28, 0.28, 0.1, px, 1.6, 2.32, { seg: 10, rx: Math.PI / 2 }); }
+      B.popFrame();
+      col.addBox(sx, sz, 4.8, 3.3, 0.15, 'stage');
+      addFac({ id: 'stage', name: '海滨舞台', en: 'Beach Stage', desc: '日落时分的露天演出舞台，晚上霓虹灯亮起。', x: sx, z: sz, icon: 'stage', kind: 'landmark', r: 10 });
+    }
+    // beach volleyball net at (66, 34)
+    {
+      const vx = 68, vz = 36, y = natH(vx, vz);
+      for (const dz of [-4.5, 4.5]) { B.cylB('steelWhite', 0.045, 0.06, 2.5, vx, y, vz + dz, { seg: 6 }); col.addCircle(vx, vz + dz, 0.12, 'pole'); }
+      B.box('fabricNavy', 0.03, 0.8, 9.0, vx, y + 1.98, vz);   // striped mesh net
+      B.box('paintWhite', 0.05, 0.1, 9.0, vx, y + 2.44, vz);
+      B.box('paintWhite', 0.05, 0.08, 9.0, vx, y + 1.56, vz);
+    }
+    // Rocks near lighthouse + scattered beach rocks
+    const rock = (x, z, r, s = 1) => { const y = natH(x, z); B.geo('rock', new THREE.DodecahedronGeometry(r, 0), x, y + r * 0.35 * s, z, (x * 3) % 1, (z * 5) % 3, (x + z) % 1, 1, 0.62 * s, 1); col.addCircle(x, z, r * 0.85, 'rock'); };
+    for (const [x, z, r] of [[87, -86, 2.4], [97, -84, 2.8], [99, -97, 2.2], [86, -100, 2.6], [99, -89, 1.8], [84, -93, 1.5], [90, -78, 1.2], [64, -108, 1.8], [70, -104, 1.2], [60, 60, 1.3], [74, 74, 1.6], [88, 30, 1.2], [72, -20, 0.9], [86, 88, 1.8]]) rock(x, z, r);
+
+    // ---- Lighthouse at (92,-92), 30 m tall ----
+    {
+      const lx = 92, lz = -92, y = natH(lx, lz);
+      B.cylB('rock', 5.6, 6.6, 1.4, lx, y - 0.3, lz, { seg: 12 });
+      B.cylB('concrete', 4.6, 5.0, 0.5, lx, y + 1.1, lz, { seg: 20 });
+      const bands = [[1.6, 4.2, 4.6, 0.0, 'stuccoCream'], [4.2, 8.2, 4.6, 4.2, 'stuccoCoral'], [8.2, 8.2, 4.2, 12.4, 'stuccoCream'], [12.4, 8.2, 3.7, 16.6, 'stuccoCoral'], [16.6, 3.7, 3.15, 22.0, 'stuccoCream']];
+      // stacked tapered rings: [y0, r0, r1, y1, mat]
+      for (const [y0, r0, r1, y1, mat] of [[1.6, 4.6, 4.3, 4.6, 'stuccoCream'], [4.6, 4.3, 4.0, 8.4, 'stuccoCoral'], [8.4, 4.0, 3.6, 12.6, 'stuccoCream'], [12.6, 3.6, 3.2, 17.0, 'stuccoCoral'], [17.0, 3.2, 2.85, 22.2, 'stuccoCream']]) {
+        B.cylB(mat, r1, r0, y1 - y0, lx, y + y0, lz, { seg: 24, ry: 0.2 });
+      }
+      // door + windows
+      B.box('steelNavy', 1.3, 2.3, 0.25, lx, y + 2.75, lz + 4.42);
+      B.box('glass', 1.1, 1.4, 0.2, lx, y + 4.6, lz + 3.72, 0, 0.04); B.box('stuccoCream', 1.3, 0.14, 0.3, lx, y + 5.38, lz + 3.72);
+      B.box('glass', 0.9, 1.2, 0.2, lx, y + 10.2, lz + 3.42, 0, 0.05); B.box('glass', 0.8, 1.1, 0.2, lx, y + 14.8, lz + 2.95, 0, 0.07);
+      // gallery deck at y=22.2
+      B.cylB('concrete', 3.7, 3.4, 0.35, lx, y + 22.2, lz, { seg: 20 });
+      for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; B.cylB('steelDark', 0.035, 0.035, 1.0, lx + Math.cos(a) * 3.5, y + 22.55, lz + Math.sin(a) * 3.5, { seg: 5 }); }
+      B.torus('steelDark', 3.5, 0.05, lx, y + 23.55, lz, { rx: Math.PI / 2, ts: 28, rs: 5 });
+      B.torus('steelDark', 3.5, 0.035, lx, y + 23.05, lz, { rx: Math.PI / 2, ts: 28, rs: 5 });
+      // lantern room 22.55..26.6: glazed cylinder + mullions
+      B.cylB('glassLamp', 2.3, 2.3, 3.6, lx, y + 22.55, lz, { seg: 16, open: true });
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; B.cylB('steelDark', 0.07, 0.07, 3.6, lx + Math.cos(a) * 2.32, y + 22.55, lz + Math.sin(a) * 2.32, { seg: 5 }); }
+      B.cyl('steelDark', 2.5, 2.6, 0.25, lx, y + 26.3, lz, { seg: 16 });
+      B.sphere('bulbWarm', 0.75, lx, y + 24.4, lz, { seg: 12 });
+      // roof cone + finial -> total height ≈ 30.6 m
+      B.cyl('roofRed', 0.12, 2.85, 2.6, lx, y + 27.7, lz, { seg: 16 });
+      B.sphere('brass', 0.34, lx, y + 29.15, lz, { seg: 10 });
+      B.cylB('brass', 0.04, 0.06, 1.5, lx, y + 29.1, lz, { seg: 6 });
+      col.addCircle(lx, lz, 4.6, 'lighthouse');
+      addFac({ id: 'lighthouse', name: '海风灯塔', en: 'Breeze Point Lighthouse', desc: '30m 高的红白条纹灯塔，塔顶玻璃灯室在夜里会旋转光束。', x: lx, z: lz, icon: 'lighthouse', kind: 'landmark', r: 20 });
+      fx.lighthouse = { x: lx, y: y + 24.4, z: lz };
+      // keeper's cottage beside it
+      B.pushFrame(82.5, natH(82.5, -85), -85, 0.5);
+      B.boxB('stuccoCream', 6.4, 3.0, 4.6, 0, 0, 0); B.boxB('brick', 6.5, 0.6, 4.7, 0, 0, 0);
+      B.geo('roofRed', new THREE.CylinderGeometry(0.2, 1.0, 1.0, 4, 1), 0, 4.35, 0, 0, Math.PI / 4, 0, 5.4, 1.7, 4.0);
+      B.box('stuccoCoral', 0.2, 1.9, 0.2, 2.2, 5.1, -1.0); B.box('glass', 1.3, 1.1, 0.1, -1.4, 2.0, 2.32); B.box('steelNavy', 1.2, 2.1, 0.1, 1.2, 1.3, 2.32);
+      B.box('glass', 1.0, 1.0, 0.1, -1.6, 2.0, -2.32); B.box('glass', 1.0, 1.0, 0.1, 1.6, 2.0, -2.32);
+      B.sign('灯塔看守小屋', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: "KEEPER'S COTTAGE" }, 2.6, 0.65, 0, 2.9, 2.36, 0);
+      B.popFrame();
+      col.addBox(82.5, -85, 3.4, 2.5, 0.5, 'cottage');
+    }
+    // beach name sign at boardwalk ramp z=0
+    signpost(B, col, 49.5, 2.6, Math.PI / 2, [{ t: '金湾沙滩', bg: '#1f8a86' }, { t: '灯塔 · 冲浪铺 →', bg: '#b8482f' }, { t: '海滨舞台 ↑' }]);
+    signpost(B, col, 36, 10, Math.PI / 2, [{ t: '沙滩入口 →', bg: '#1f8a86' }, { t: '栈桥 · 码头 ↑', bg: '#b8482f' }, { t: '中央花园 ←' }]);
+  }
+
+  // ---------------- G. Zone fences & greenery along boundaries ----------------
+  // Mechanical zone east boundary fence at x=-25 with openings at z∈[-48,-42] and z∈[-21,-15]
+  fence(B, col, -25, -68, -25, -48, { h: 1.0, mat: 'steelWhite' });
+  fence(B, col, -25, -42, -25, -21, { h: 1.0, mat: 'steelWhite' });
+  fence(B, col, -25, -15, -25, 14, { h: 1.0, mat: 'steelWhite' });
+  fence(B, col, -25, 14, -25, 30, { h: 1.0, mat: 'steelWhite' });
+  for (const z of [-62, -55, -34, -27, 4, 10, 24]) hedgeRow(B, col, -25.9, z, 1.2, 5.0, 0.9, 0);
+  // World edge hedges (south forecourt sides and north edge)
+  hedgeRow(B, col, -30, 125.5, 22, 1.2, 1.1, 0); hedgeRow(B, col, 30, 125.5, 22, 1.2, 1.1, 0);
+  fence(B, col, -42, 127, -8, 127, { h: 1.0 }); fence(B, col, 8, 127, 42, 127, { h: 1.0 });
+  fence(B, col, -42, 114.2, -42, 127, { h: 1.0 }); fence(B, col, 42, 114.2, 42, 127, { h: 1.0 });
+  // North edge of park behind lookout (z=-112)
+  fence(B, col, -24, -112, -6, -112, { h: 1.0 }); fence(B, col, 10, -112, 29, -112, { h: 1.0 });
+  hedgeRow(B, col, -16, -113, 14, 1.2, 1.2, 0); hedgeRow(B, col, 21, -113, 14, 1.2, 1.2, 0);
+  // Far-west boundary trees
+  for (let z = -108; z <= 68; z += 11) treePine(B, col, -129.5, z, 1.15 + ((z + 200) % 3) * 0.1);
+  // Garden south edge hedges with gap for the street path
+  hedgeRow(B, col, -19, -15.2, 9, 1.0, 0.9, 0); hedgeRow(B, col, 23, -15.2, 11, 1.0, 0.9, 0);
+
+  // ---------------- H. Mechanical zone paving, paths & greenery ----------------
+  {
+    const disc = (key, r, x, z, y, seg = 40) => { const g = new THREE.CircleGeometry(r, seg); g.rotateX(-Math.PI / 2); B.geo(key, g, x, y, z); };
+    disc('paving', 24, -62, 6, 0.03);                              // ferris wheel plaza
+    B.boxB('paving', 7.6, 0.05, 5.0, -34.6, 0, 6.0);              // -> ring east leg
+    B.boxB('paving', 4.6, 0.05, 34, -62, 0, 44);                  // -> ring south leg
+    disc('paving', 10.2, -108, 48, 0.035);                        // drop tower pad
+    B.boxB('paving', 4.6, 0.05, 6.4, -108, 0, 58.0);              // -> ring south leg
+    B.boxB('plaza', 30, 0.045, 13.4, -78, 0, 52.4);               // pendulum pad
+    disc('paving', 12.2, -48, 47, 0.04);                          // carousel pad
+    B.boxB('plaza', 20, 0.05, 14, -104, 0, -2);                   // bumper cars pad
+    B.boxB('paving', 5.2, 0.05, 11.4, -104, 0, -14.4);            // -> ring north leg
+    B.boxB('plaza', 12.5, 0.05, 13.4, -104, 0, -25.7);            // coaster queue forecourt
+    // lawn trees & seating inside the mechanical zone
+    for (const [tx, tz, s] of [[-96, 32, 1.05], [-74, 34, 1.2], [-52, 32, 1.0], [-44, 14, 1.1], [-94.5, 14.5, 0.95], [-48, -10.5, 1.1], [-72, -14.5, 1.0], [-90, -12.5, 1.15], [-60, -14.5, 0.95], [-98, 21, 1.0], [-116.5, 30, 1.0]]) treeRound(B, col, tx, tz, s);
+    treePine(B, col, -118, -16, 1.1); treePine(B, col, -118.5, 58, 0.95); treePine(B, col, -42, -16, 1.0);
+    for (const [lx, lz, ry] of [[-68, 31.6, 0], [-56, 31.6, 0], [-86.5, 20, 0.8], [-40.2, 18.5, -0.9], [-34.2, 60.0, 0], [-58.5, 59.4, 0], [-102.5, 60.0, 0], [-113.5, 40.5, 0.5], [-113.5, 55.5, -0.5], [-96, -17.4, 0.4]]) lamp(B, col, fx, lx, lz, { ry, side: 1, h: 4.6, banner: false });
+    bench(B, col, -67, 31.9, Math.PI); bench(B, col, -57, 31.9, Math.PI); bin(B, col, -62, 32.2);
+    bench(B, col, -70, 60.4, 0); bench(B, col, -54, 60.4, 0); bin(B, col, -76, 60.8); bin(B, col, -46, 60.8);
+    bench(B, col, -100.5, -17.4, 0.0); bin(B, col, -97.5, -17.4);
+    signpost(B, col, -66, -17.2, 0, [{ t: '怒海狂涛 · 过山车 →', bg: '#b8482f' }, { t: '碰碰车 →', bg: '#1f8a86' }, { t: '海风之眼 ↑' }]);
+    signpost(B, col, -40.5, 60.6, Math.PI, [{ t: '怒海狂涛 ↑', bg: '#b8482f' }, { t: '海风之眼 ↑' }, { t: '碰碰车 ↖', bg: '#1f8a86' }]);
+    addFac({ id: 'mechzone', name: '机械游乐区', en: 'Thrill Zone', desc: '园区西侧的大型机械游乐区：摩天轮、过山车、跳楼机、大摆锤、旋转木马与碰碰车都集中在这里。', x: -82, z: 20, icon: 'zone', kind: 'landmark', r: 12 });
+  }
+
+  // Map board texture + clock face texture (generated here because they depend on the layout)
+  const mapTex = makeParkMapTexture(ctx);
+  M.mapBoard = new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.7, emissive: 0xffffff, emissiveMap: mapTex, emissiveIntensity: 0.25 });
+  M.mapBoard.userData = { uvScale: 0, cast: false };
+  M.clockFace = new THREE.MeshStandardMaterial({ map: makeClockTexture(), roughness: 0.8 });
+  M.clockFace.userData = { uvScale: 0, cast: false };
+}
+function flowersAt(B, x, y, z, n, seed) {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) B.sphere(['steelCoral', 'steelYellow', 'steelWhite', 'steelMint'][(r() * 4) | 0], 0.12 + r() * 0.08, x + (r() - 0.5) * 0.5, y + 0.16, z + (r() - 0.5) * 0.5, { seg: 5 });
+}
+
+// Schematic park map drawn with 2D canvas; reused for the map board and the HUD minimap.
+export const MAP_BOUNDS = { x0: -140, x1: 200, z0: -125, z1: 128 };
+export function drawParkMap(c, size, opts = {}) {
+  const x = c.getContext('2d');
+  const sc = size / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0);
+  const ox = -MAP_BOUNDS.x0 * sc, oz = -MAP_BOUNDS.z0 * sc, zoff = (size - (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) * sc) / 2;
+  const X = (wx) => ox + wx * sc, Z = (wz) => zoff + oz + wz * sc;
+  const rect = (x0, z0, x1, z1, fill, stroke) => { x.fillStyle = fill; x.fillRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); if (stroke) { x.strokeStyle = stroke; x.lineWidth = Math.max(1, sc * 0.5); x.strokeRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); } };
+  x.fillStyle = opts.bg || '#dfe8cf'; x.fillRect(0, 0, size, size);
+  // sea
+  const g = x.createLinearGradient(X(100), 0, size, 0);
+  g.addColorStop(0, '#7fd0d6'); g.addColorStop(1, '#2f7fa8');
+  x.fillStyle = g; x.beginPath(); x.moveTo(X(100), 0);
+  for (let z = -125; z <= 128; z += 6) x.lineTo(X(shoreX(z)), Z(z));
+  x.lineTo(size, Z(128)); x.lineTo(size, 0); x.closePath(); x.fill();
+  // zones
+  rect(-30, -15, 30, 94, '#e9dcc3');                    // main street
+  rect(-42, 114, 42, 127, '#efe6d2');                   // forecourt
+  rect(-28, 96, 28, 112, '#f3ead8');                    // plaza
+  x.fillStyle = '#b9d6a0'; x.beginPath(); x.arc(X(2), Z(-45), 24 * sc, 0, 7); x.fill(); // garden disc
+  rect(30, -110, 52, 110, '#ead8b0');                   // promenade + boardwalk
+  rect(52, -110, 100, 110, '#f4e2b8');                  // beach
+  // roads in the mechanical zone (ring road)
+  x.strokeStyle = '#8f8a80'; x.lineWidth = 6 * sc; x.lineJoin = 'round'; x.strokeRect(X(-118), Z(-22), 84 * sc, 86 * sc);
+  x.strokeStyle = '#c9c4b8'; x.lineWidth = 5.6 * sc; x.strokeRect(X(-118), Z(-22), 84 * sc, 86 * sc);
+  // main street + paths
+  rect(-9, -15, 9, 94, '#d9c9a8');
+  rect(0, -60, 4.2, -15, '#e6d8bb'); rect(-25, -47, 15, -43, '#e6d8bb'); rect(13, -47, 36, -43, '#e6d8bb');
+  rect(50, -111, 52, -111 + 222, '#a9865e'); // boardwalk edge hint
+  // pier
+  rect(102, 17, 160, 23, '#a9865e');
+  // gate
+  rect(-11, 103, 11, 105, '#e2604c');
+  // ferris wheel
+  x.strokeStyle = '#e2604c'; x.lineWidth = Math.max(1.5, sc * 1.2); x.beginPath(); x.arc(X(-62), Z(6), 26 * sc, 0, 7); x.stroke();
+  x.strokeStyle = 'rgba(226,96,76,0.45)'; x.lineWidth = Math.max(1, sc * 0.4);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(X(-62), Z(6)); x.lineTo(X(-62 + Math.cos(a) * 26), Z(6 + Math.sin(a) * 26)); x.stroke(); }
+  // coaster loop
+  const cp = [[-100, -36], [-122, -36], [-125, -60], [-121, -96], [-104, -102], [-88, -94], [-72, -88], [-54, -84], [-42, -74], [-48, -62], [-68, -58], [-86, -52], [-88, -42], [-80, -36]];
+  x.strokeStyle = '#c0392b'; x.lineWidth = Math.max(1.5, sc * 1.3); x.beginPath(); cp.forEach(([px, pz], i) => i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz))); x.closePath(); x.stroke();
+  // other rides
+  const dot = (wx, wz, r, fill, label) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); if (label) { x.fillStyle = '#fff'; x.font = `700 ${Math.round(size * 0.042)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, X(wx), Z(wz)); } };
+  dot(-108, 48, 6.5, '#b8482f', '塔'); dot(-78, 52, 8, '#d98a2b', '锤'); dot(-38, 48, 9.5, '#7a2f4f', '马'); dot(-104, -2, 9, '#2f6f8a', '车');
+  dot(92, -92, 6.5, '#c0392b', '灯'); dot(2, -45, 8.5, '#2f9ac4', '泉'); dot(73, -62, 5, '#7a2f4f', '台'); dot(19, -98, 5, '#e88fb0', '钟');
+  dot(2, -105, 5.5, '#1f8a86', '望');
+  // stalls
+  for (const z of [86, 74, 62, 50, 38, 26, 14, 2]) { x.fillStyle = '#b8482f'; x.fillRect(X(-14) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); x.fillStyle = '#1f8a86'; x.fillRect(X(11) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); }
+  // trees hint
+  x.fillStyle = 'rgba(70,130,70,0.55)';
+  for (const [tx, tz] of [[-16, -86], [-12, -76], [-19, -95], [18, -88], [23, -80], [14, -98], [-15, -30], [20, -31], [-10, -106], [24, -106]]) { x.beginPath(); x.arc(X(tx), Z(tz), 2.4 * sc, 0, 7); x.fill(); }
+  // border
+  x.strokeStyle = opts.border || '#1f3556'; x.lineWidth = Math.max(2, size * 0.012); x.strokeRect(1, 1, size - 2, size - 2);
+  return { X, Z, sc };
+}
+function makeParkMapTexture(ctx) {
+  const c = document.createElement('canvas'); c.width = 768; c.height = 640;
+  const x = c.getContext('2d');
+  const sc = 768 / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0);
+  const oy = -MAP_BOUNDS.z0 * sc;
+  x.save(); x.translate(0, 0); x.scale(1, 1);
+  // draw via square canvas helper onto a rect region
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = 640;
+  drawParkMap(tmp, 640, { bg: '#e9efe0' });
+  x.fillStyle = '#1f3556'; x.fillRect(0, 0, 768, 640);
+  x.drawImage(tmp, (768 - 640) / 2, 0);
+  x.fillStyle = '#fff6e0'; x.font = '900 34px "Microsoft YaHei",sans-serif'; x.textAlign = 'center';
+  x.fillText('海风湾游乐园 导览图', 384, 44);
+  x.font = '600 20px sans-serif'; x.fillStyle = '#f2b84b'; x.fillText('SEA BREEZE BAY · PARK MAP', 384, 76);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+function makeClockTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.clearRect(0, 0, 256, 256);
+  x.fillStyle = '#fbf3e0'; x.beginPath(); x.arc(128, 128, 124, 0, 7); x.fill();
+  x.strokeStyle = '#b8482f'; x.lineWidth = 10; x.beginPath(); x.arc(128, 128, 116, 0, 7); x.stroke();
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.strokeStyle = '#1f3556'; x.lineWidth = i % 3 ? 5 : 9; x.beginPath(); x.moveTo(128 + Math.cos(a) * 92, 128 + Math.sin(a) * 92); x.lineTo(128 + Math.cos(a) * 108, 128 + Math.sin(a) * 108); x.stroke(); }
+  x.strokeStyle = '#1f3556'; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + 52, 128 - 38); x.stroke();
+  x.lineWidth = 6; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 - 20, 128 - 84); x.stroke();
+  x.fillStyle = '#b8482f'; x.beginPath(); x.arc(128, 128, 10, 0, 7); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}

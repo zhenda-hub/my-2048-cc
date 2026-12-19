@@ -1,0 +1,566 @@
+// Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
+import * as THREE from './vendor/three.module.js';
+import { buildMaterials, rng } from './textures.js';
+import { GeoBuilder, Colliders, walkH, WORLD } from './world.js';
+import { createEnvironment } from './environment.js';
+import { buildPark, drawParkMap } from './park.js';
+import { buildRides } from './rides.js';
+import { createCrowd } from './npc.js';
+import { createPlayer } from './character.js';
+import { createAudio } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('scene');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
+
+// ---------------------------------------------------------------- renderer / scene
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+renderer.setPixelRatio(PIXEL_RATIO);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 1500);
+
+const { M, T } = buildMaterials();
+const env = createEnvironment(scene, renderer, T);
+const col = new Colliders(8);
+const fx = { bulbs: [] };
+const atlas = M._atlas;
+const B = new GeoBuilder(M, atlas);
+const ctx = { B, M, T, atlas, col, fx, facilities: [], interactables: [], scene };
+buildPark(ctx);
+const rides = buildRides(ctx);
+const staticMeshes = B.finalize(scene);
+const staticTris = B.tris;
+
+// night emissive materials: [key, dayIntensity, nightIntensity]
+const NIGHT_EMISSIVE = [
+  ['glassLamp', 0.25, 3.6], ['bulbWarm', 0.9, 3.4], ['neonPink', 1.2, 3.2], ['neonCyan', 1.2, 3.2], ['_sign', 0.36, 1.55],
+  ['facadeCream', 0, 1.15], ['facadeCoral', 0, 1.15], ['facadeTeal', 0, 1.15], ['facadeNavy', 0, 1.15], ['facadeMint', 0, 1.15], ['mapBoard', 0.25, 1.2],
+];
+
+// additive glow sprites at every bulb position (visible at night)
+const glow = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,225,170,1)'); g.addColorStop(0.25, 'rgba(255,190,110,0.65)'); g.addColorStop(0.6, 'rgba(255,150,70,0.18)'); g.addColorStop(1, 'rgba(255,140,60,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(fx.bulbs, 3));
+  const mat = new THREE.PointsMaterial({ map: t, size: 1.05, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffcf8a, opacity: 0, fog: false });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.name = 'bulb-glow'; scene.add(pts);
+  return pts;
+})();
+
+// real point lights that only switch on at night (no shadows: cheap, ~9 extra forward lights)
+const NIGHT_LIGHTS = [
+  // [x, y, z, color, intensity, distance] — main street ×3, plaza, ferris wheel, lighthouse, pier, garden fountain, beach
+  [0, 5.2, 74, 0xffc27a, 55, 30], [0, 5.2, 46, 0xffc27a, 55, 30], [0, 5.2, 16, 0xffb46a, 55, 30],
+  [0, 6.5, 103, 0xffd08a, 80, 38], [-62, 11, 10, 0xff9ec0, 110, 52], [92, 25, -92, 0xbfe6ff, 90, 55],
+  [126, 5.0, 20, 0xffc27a, 55, 30], [2, 4.5, -34, 0x9fe0ff, 55, 28], [68, 4.5, 46, 0xffb46a, 50, 30],
+];
+const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
+  const l = new THREE.PointLight(c, 0, dist, 2); l.position.set(x, y, z); l.visible = false; scene.add(l); return { l, base };
+});
+
+const audio = createAudio();
+const crowd = createCrowd(scene);
+const player = createPlayer(scene, col);
+
+// ---------------------------------------------------------------- game state
+const game = {
+  mode: 'walk',           // 'walk' | 'riding' | 'cruise'
+  activeRide: null,
+  night: 0, nightTarget: 0, noon: 0, noonTarget: 0, timeIdx: 0,   // 0 dusk · 1 night · 2 noon
+  npcPush: 0, rideLookYaw: 0,
+  coins: 60, tickets: 0, boost: 0,   // tickets 仅为兼容旧自检 API 保留，恒为 0（第五轮起取消买票门槛）
+  toastText: '', toastUntil: 0,
+  prompt: '', nearest: null,
+  zone: '', fpsAvg: 60, frameMs: 16,
+  infoFac: null, infoUntil: 0,
+  eCooldown: 0,
+  freeCam: null,
+  started: performance.now(),
+};
+const cam = { yaw: 0, pitch: 0.11, dist: 9.0, pos: new THREE.Vector3(0, 2.9, 132.4), look: new THREE.Vector3(0, 1.9, 116), fov: 58 };
+const rideLook = { yaw: 0, pitch: 0 };   // free-look offset while riding (relative to the ride camera)
+const CAM_DEFAULT = { pitch: 0.22, dist: 7.2 };
+
+function toast(msg, ms = 2800) { game.toastText = msg; game.toastUntil = performance.now() + ms; }
+
+// ---------------------------------------------------------------- input
+const keys = new Set();
+const inp = { f: false, b: false, l: false, r: false, run: false, jump: false };
+let jumpQueued = false;
+window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
+window.addEventListener('keydown', (e) => {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  audio.unlock();
+  const c = e.code;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(c);
+  if (c === 'KeyN') cycleTime();
+  else if (c === 'KeyC') setCruise(game.mode !== 'cruise');
+  else if (c === 'KeyE') tryInteract();
+  else if (c === 'KeyR') resetToSpawn();
+  else if (c === 'KeyH') $('help').classList.toggle('show');
+  else if (c === 'KeyM') toggleMute();
+  else if (c === 'Space') { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => keys.clear());
+
+function readInput() {
+  inp.f = keys.has('KeyW') || keys.has('ArrowUp');
+  inp.b = keys.has('KeyS') || keys.has('ArrowDown');
+  inp.l = keys.has('KeyA') || keys.has('ArrowLeft');
+  inp.r = keys.has('KeyD') || keys.has('ArrowRight');
+  inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  inp.jump = jumpQueued; jumpQueued = false;
+}
+
+// mouse: pointer lock on click, drag fallback, wheel zoom
+let dragging = false, dragMoved = 0, dragStart = { x: 0, y: 0, t: 0 };
+let locked = false;
+canvas.addEventListener('mousedown', (e) => {
+  dragging = true; dragMoved = 0; dragStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ } }
+});
+window.addEventListener('mouseup', (e) => {
+  if (!dragging) return;
+  dragging = false;
+  if (dragMoved < 6 && performance.now() - dragStart.t < 400) pickFacilityAt(e.clientX, e.clientY);
+});
+window.addEventListener('mousemove', (e) => {
+  let dx = 0, dy = 0;
+  if (document.pointerLockElement === canvas) { dx = e.movementX || 0; dy = e.movementY || 0; }
+  else if (dragging) { dx = e.movementX || 0; dy = e.movementY || 0; dragMoved += Math.abs(dx) + Math.abs(dy); }
+  if (dx || dy) {
+    if (game.mode === 'cruise') return;
+    if (game.mode === 'riding') {   // free-look around the ride
+      rideLook.yaw -= dx * 0.0042;
+      rideLook.pitch = clamp(rideLook.pitch + dy * 0.0028, -0.42, 0.95);
+      return;
+    }
+    cam.yaw -= dx * 0.0042;
+    cam.pitch = clamp(cam.pitch + dy * 0.0028, 0.05, 1.25);
+  }
+});
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (locked) toast('鼠标已锁定 · 移动鼠标转动视角，Esc 释放', 2200); });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (game.mode === 'walk') cam.dist = clamp(cam.dist * (1 + e.deltaY * 0.0011), 2.4, 14); }, { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+// HUD buttons
+$('btn-night').addEventListener('click', () => cycleTime());
+$('btn-cruise').addEventListener('click', () => setCruise(game.mode !== 'cruise'));
+$('btn-help').addEventListener('click', () => $('help').classList.toggle('show'));
+$('help-close').addEventListener('click', () => $('help').classList.remove('show'));
+
+const btnMute = $('btn-mute');
+function refreshMute() { btnMute.textContent = ''; btnMute.append((audio.muted ? '🔇 静音 ' : '🔊 声音 ')); const k = document.createElement('kbd'); k.textContent = 'M'; btnMute.append(k); btnMute.classList.toggle('off', audio.muted); }
+function toggleMute() { audio.unlock(); const m = audio.toggleMute(); refreshMute(); toast(m ? '已静音 · 按 M 恢复声音' : '声音已开启'); }
+btnMute.addEventListener('click', () => toggleMute());
+
+const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
+const TIME_TOASTS = ['回到黄金时刻的黄昏', '夜幕降临 · 全园灯火与路灯点亮', '正午 · 阳光高照，园灯熄灭'];
+function setTime(idx) {
+  idx = ((idx % 3) + 3) % 3;
+  game.timeIdx = idx;
+  game.nightTarget = idx === 1 ? 1 : 0;
+  game.noonTarget = idx === 2 ? 1 : 0;
+  toast(TIME_TOASTS[idx]);
+}
+function cycleTime() { setTime(game.timeIdx + 1); }
+function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('已回到入口广场'); }
+
+// ---------------------------------------------------------------- interactions
+const _v = new THREE.Vector3();
+function findNearestInteractable() {
+  let best = null, bd = 1e9;
+  for (const it of ctx.interactables) {
+    const d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
+    if (d < it.r && Math.abs(player.pos.y - (it.y || 0)) < 1.6 && d < bd) { bd = d; best = it; }
+  }
+  return best;
+}
+function boardRide(ride) {
+  game.mode = 'riding'; game.activeRide = ride;
+  rideLook.yaw = 0; rideLook.pitch = 0;
+  audio.unlock(); audio.rideStart(ride.id);
+  const seat = ride.board();
+  seat.add(player.root);
+  player.root.position.set(0, -0.9, 0); player.root.rotation.set(0, 0, 0);
+  player.setSitting(true);
+  if (navigator.vibrate) { /* no-op on desktop */ }
+}
+function exitRide() {
+  const r = game.activeRide; if (!r) return;
+  const res = r.exit();
+  player.root.removeFromParent(); scene.add(player.root);
+  player.setSitting(false);
+  player.teleport(res.x, res.z, res.heading);
+  cam.yaw = res.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
+  // snap the camera rig so there is no long swoop from the ride view
+  cam.pos.set(res.x + Math.sin(cam.yaw) * cam.dist, walkH(res.x, res.z) + 3.2, res.z + Math.cos(cam.yaw) * cam.dist);
+  cam.look.set(res.x, walkH(res.x, res.z) + 1.5, res.z);
+  game.activeRide = null; game.mode = 'walk'; rideLook.yaw = 0; rideLook.pitch = 0; audio.rideStop();
+  toast(`已离开「${r.name}」`);
+}
+function tryInteract() {
+  const now = performance.now();
+  if (now < game.eCooldown) return;
+  game.eCooldown = now + 350;
+  if (game.mode === 'cruise') { setCruise(false); audio.click(); return; }
+  if (game.mode === 'riding') {
+    const r = game.activeRide;
+    if (r.canExit()) exitRide(); else toast('正在运行中，稍后再按 E 下车');
+    return;
+  }
+  const it = game.nearest;
+  if (!it) { return; }
+  switch (it.id) {
+    case 'balloon':
+      if (player.hasBalloons) { toast('手里已经有一束海风气球了'); break; }
+      if (game.coins < 5) { toast('贝壳币不够啦（气球 ¥5）'); break; }
+      game.coins -= 5; player.setBalloons(true); audio.balloon();
+      toast('获得一束 3 只海风气球！它们会一直飘在你手边');
+      break;
+    case 'snack':
+      if (game.coins < 10) { toast('贝壳币不够啦（小吃 ¥10）'); break; }
+      game.coins -= 10; game.boost = 14; audio.snack();
+      toast('铁板鱿鱼下肚！14 秒内奔跑速度提升 28%');
+      break;
+    default: {
+      const ride = rides[it.id];
+      if (!ride) break;
+      // 第五轮：取消买票门槛——所有设施免费直接乘坐，不检查也不扣通票
+      boardRide(ride);
+      if (it.id === 'ferris') toast('轿厢缓缓上升 · 升到顶端可以俯瞰全园，到站后按 E 下轿厢', 3600);
+      else if (it.id === 'coaster') toast('过山车发车！抓紧扶手～', 2400);
+      else if (it.id === 'drop') toast('跳楼机启动：升至 33m 后自由落体', 2600);
+      else if (it.id === 'ferry') toast('海风号启航 · 环灯塔航线', 2600);
+      else if (it.id === 'carousel') toast('旋转木马开始转动 · 按 E 可随时下来', 2600);
+    }
+  }
+}
+
+// click-to-inspect: pick the facility closest to the click in screen space
+const _proj = new THREE.Vector3();
+function pickFacilityAt(cx, cy) {
+  if (game.mode !== 'walk') return;
+  let best = null, bd = 60;
+  for (const f of ctx.facilities) {
+    const dx = f.x - camera.position.x, dz = f.z - camera.position.z; if (Math.hypot(dx, dz) > 160) continue;
+    const dy = (f.kind === 'ride' ? 8 : 2.2) - camera.position.y;
+    _proj.set(f.x, camera.position.y + dy, f.z).project(camera);
+    if (_proj.z > 1 || _proj.z < -1) continue;
+    const sx = (_proj.x * 0.5 + 0.5) * window.innerWidth, sy = (-_proj.y * 0.5 + 0.5) * window.innerHeight;
+    const d = Math.hypot(sx - cx, sy - cy);
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (best) { game.infoFac = best; game.infoUntil = performance.now() + 7000; }
+}
+
+// cruise camera path
+const cruiseCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 46, 152), new THREE.Vector3(-58, 40, 78), new THREE.Vector3(-92, 30, 6), new THREE.Vector3(-56, 34, -64),
+  new THREE.Vector3(26, 28, -86), new THREE.Vector3(88, 16, -30), new THREE.Vector3(82, 20, 50), new THREE.Vector3(30, 28, 108),
+], true, 'centripetal');
+let cruiseT = 0;
+function setCruise(on) {
+  if (on) {
+    if (game.mode === 'riding') return;
+    game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('自动巡航中 · 镜头绕园飞行，按 C 返回角色');
+  } else if (game.mode === 'cruise') {
+    game.mode = 'walk'; player.frozen = false; cam.yaw = player.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
+    cam.pos.set(player.pos.x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.4, player.pos.z + Math.cos(cam.yaw) * cam.dist);
+    cam.look.copy(player.pos).add(new THREE.Vector3(0, 1.5, 0));
+  }
+}
+
+// ---------------------------------------------------------------- zones & HUD
+function zoneName(x, z) {
+  if (z > 114) return '入口广场 · 迎宾前庭';
+  if (z >= 94 && Math.abs(x) <= 30) return '入口广场';
+  if (z > -15 && Math.abs(x) <= 16) return '市集主街';
+  if (x < -25) {
+    if (Math.hypot(x + 62, z - 6) < 34) return '机械游乐区 · 海风之眼';
+    if (Math.hypot(x + 79, z + 80) < 34 || (z < -28 && x < -40)) return '机械游乐区 · 怒海狂涛';
+    if (Math.hypot(x + 108, z - 48) < 14) return '机械游乐区 · 海天极速';
+    if (Math.hypot(x + 84, z - 52) < 20) return '机械游乐区 · 怒海摆锤';
+    if (Math.hypot(x + 48, z - 47) < 15) return '机械游乐区 · 旋转木马';
+    return '机械游乐区';
+  }
+  if (x >= 104 || (z >= 17 && z <= 23 && x >= 100)) return x >= 104 ? '海风码头 · 栈桥' : '金湾沙滩';
+  if (x >= 52) return x > 92 && z < -78 ? '金湾沙滩 · 灯塔岬' : '金湾沙滩';
+  if (x >= 44) return '海滨木栈道';
+  if (x >= 30) return '滨海步道';
+  return '中央花园';
+}
+const hudZone = $('zone'), hudTime = $('timeofday'), hudFps = $('fps'), hudCoins = $('coins'), hudTickets = $('tickets'), hudBoost = $('boost');
+const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudToast = $('toast'), hudInfo = $('infocard'), hudLock = $('lockhint');
+
+// minimap
+const mini = $('minimap'), mctx = mini.getContext('2d');
+const MMSIZE = 440;
+const mapBg = document.createElement('canvas'); mapBg.width = mapBg.height = MMSIZE;
+drawParkMap(mapBg, MMSIZE, { bg: '#22384f', border: '#f2b84b' });
+function mapXY(wx, wz) {
+  const sc = MMSIZE / (200 - (-140));
+  return { X: 140 * sc + wx * sc, Z: (MMSIZE - 253 * sc) / 2 + 125 * sc + wz * sc };
+}
+let mapFrame = 0;
+function drawMinimap(t) {
+  mctx.clearRect(0, 0, MMSIZE, MMSIZE);
+  mctx.drawImage(mapBg, 0, 0);
+  // facilities markers
+  for (const f of ctx.facilities) {
+    const p = mapXY(f.x, f.z);
+    mctx.fillStyle = f.kind === 'ride' ? '#ff7a5c' : f.kind === 'shop' ? '#ffd166' : f.kind === 'service' ? '#ffffff' : '#4fe0d0';
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 4.2, 0, 7); mctx.fill();
+    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 1.5; mctx.stroke();
+  }
+  // interactive anchors: pulse
+  for (const it of ctx.interactables) {
+    const p = mapXY(it.x, it.z), pulse = 0.5 + 0.5 * Math.sin(t * 4 + it.x);
+    mctx.strokeStyle = `rgba(255,240,180,${0.45 + 0.5 * pulse})`; mctx.lineWidth = 2.5;
+    mctx.beginPath(); mctx.arc(p.X, p.Z, 7 + pulse * 4, 0, 7); mctx.stroke();
+  }
+  // crowd dots
+  mctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (let i = 0; i < crowd.npcs.length; i += 1) { const n = crowd.npcs[i]; const p = mapXY(n.x, n.z); mctx.fillRect(p.X - 1.5, p.Z - 1.5, 3, 3); }
+  // player arrow + view cone
+  const p = mapXY(player.pos.x, player.pos.z);
+  const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
+  const ang = Math.atan2(fz2, fx2);
+  const grad = mctx.createRadialGradient(p.X, p.Z, 4, p.X, p.Z, 70);
+  grad.addColorStop(0, 'rgba(255,220,140,0.42)'); grad.addColorStop(1, 'rgba(255,220,140,0)');
+  mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 70, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
+  mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(Math.cos(player.heading), Math.sin(player.heading)));
+  mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 3;
+  mctx.beginPath(); mctx.moveTo(13, 0); mctx.lineTo(-9, 8); mctx.lineTo(-4, 0); mctx.lineTo(-9, -8); mctx.closePath(); mctx.fill(); mctx.stroke();
+  mctx.restore();
+  // frame
+  mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 6; mctx.strokeRect(3, 3, MMSIZE - 6, MMSIZE - 6);
+  // north marker
+  mctx.fillStyle = '#10263f'; mctx.beginPath(); mctx.arc(MMSIZE - 34, 34, 22, 0, 7); mctx.fill();
+  mctx.fillStyle = '#f2b84b'; mctx.font = '900 26px Georgia,serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', MMSIZE - 34, 35);
+}
+
+// ---------------------------------------------------------------- main loop
+let lastT = performance.now();
+let elapsed = 0, fpsAcc = 0, fpsFrames = 0, fpsT = 0;
+let hudT = 0, wasGround = true;
+const _desiredPos = new THREE.Vector3(), _desiredLook = new THREE.Vector3(), _tgt = new THREE.Vector3(), _off = new THREE.Vector3();
+const _probe = { x: 0, z: 0 };
+
+function collideCam(tx, ty, tz, pos) {
+  for (const f of [1, 0.86, 0.74, 0.62, 0.5, 0.38, 0.26]) {
+    _probe.x = tx + (pos.x - tx) * f; _probe.z = tz + (pos.z - tz) * f;
+    const px = _probe.x, pz = _probe.z;
+    col.resolve(_probe, 0.3);
+    if (Math.hypot(_probe.x - px, _probe.z - pz) < 0.05) { pos.set(_probe.x, ty + (pos.y - ty) * f, _probe.z); break; }
+  }
+  const floor = walkH(pos.x, pos.z) + 0.45;
+  if (pos.y < floor) pos.y = floor;
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const nowT = performance.now();
+  const dt = Math.min(Math.max(0.0001, (nowT - lastT) / 1000), 0.05); lastT = nowT;
+  elapsed += dt;
+  const now = performance.now();
+  readInput();
+
+  // --- night blend ---
+  game.night += (game.nightTarget - game.night) * Math.min(1, dt * 1.6);
+  if (Math.abs(game.night - game.nightTarget) < 0.002) game.night = game.nightTarget;
+  game.noon += (game.noonTarget - game.noon) * Math.min(1, dt * 1.5);
+  if (Math.abs(game.noon - game.noonTarget) < 0.002) game.noon = game.noonTarget;
+  const night = game.night, noon = game.noon, dayK = 1 - noon;
+  for (const [k, d, n] of NIGHT_EMISSIVE) { const m = M[k]; if (m) m.emissiveIntensity = (d + (n - d) * night) * Math.max(0, dayK); }
+  glow.material.opacity = night * 0.85 * dayK;
+  for (const o of nightLights) { const I = o.base * night * dayK; o.l.intensity = I; o.l.visible = I > 0.2; }
+  scene.environmentIntensity = (0.55 - 0.35 * night) + 0.3 * noon;
+
+  // --- gameplay ---
+  if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
+  if (game.mode === 'riding' && game.activeRide) {
+    game.activeRide.update(dt, elapsed);
+    if (game.activeRide.done) exitRide();
+  }
+  player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
+  for (const r of rides.list) r.update(dt, elapsed, night);
+  crowd.update(dt, elapsed);
+  // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
+  if (game.mode === 'walk') {
+    const npcs = crowd.npcs;
+    for (let i = 0; i < npcs.length; i++) {
+      const n = npcs[i]; const dx = player.pos.x - n.x, dz = player.pos.z - n.z; const rr = 0.34 + 0.3 * n.scale;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr && player.pos.y - Math.max(0, walkH(n.x, n.z)) < 0.55) {
+        const d = Math.sqrt(d2);
+        if (d > 1e-4) { player.pos.x = n.x + dx / d * rr; player.pos.z = n.z + dz / d * rr; }
+        else { player.pos.x = n.x + Math.sin(n.heading) * rr; player.pos.z = n.z + Math.cos(n.heading) * rr; }
+        col.resolve(player.pos, player.radius, player.pos.y, player.stepUp);
+        game.npcPush++;
+      }
+    }
+  }
+  env.update(dt, player.pos, night, noon);
+  if (wasGround === false && player.onGround) audio.land();
+  wasGround = player.onGround;
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
+
+  // --- prompt / interaction target ---
+  game.nearest = game.mode === 'walk' ? findNearestInteractable() : null;
+  let prompt = '';
+  if (game.mode === 'riding' && game.activeRide) {
+    const r = game.activeRide;
+    if (r.id === 'carousel') prompt = `[E] 下木马 · 拖动鼠标环视`;
+    else prompt = `乘坐中 · 「${r.name}」 · [E] 下车 · 拖动鼠标环视`;
+  } else if (game.mode === 'walk' && game.nearest) {
+    prompt = `[E] ${game.nearest.prompt}`;
+  } else if (game.mode === 'cruise') prompt = '[C] 退出自动巡航';
+  game.prompt = prompt;
+
+  // --- camera ---
+  let smooth = 16;
+  if (game.freeCam) {
+    _desiredPos.copy(game.freeCam.pos); _desiredLook.copy(game.freeCam.look); smooth = 30;
+  } else if (game.mode === 'riding' && game.activeRide) {
+    game.activeRide.camera(_desiredPos, _desiredLook);
+    if (rideLook.yaw || rideLook.pitch) {
+      // orbit the ride's camera around its look target: drag to look around, relative to the ride
+      _off.copy(_desiredPos).sub(_desiredLook);
+      const r = _off.length();
+      const az = Math.atan2(_off.x, _off.z) + rideLook.yaw;
+      const el = clamp(Math.asin(clamp(_off.y / r, -1, 1)) + rideLook.pitch, -0.3, 1.25);
+      _desiredPos.set(_desiredLook.x + Math.sin(az) * Math.cos(el) * r, _desiredLook.y + Math.sin(el) * r, _desiredLook.z + Math.cos(az) * Math.cos(el) * r);
+      if (_desiredPos.y < 1.0) _desiredPos.y = 1.0;
+    }
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 12 : 4.5;
+  } else if (game.mode === 'cruise') {
+    cruiseT = (cruiseT + dt / 66) % 1;
+    cruiseCurve.getPointAt(cruiseT, _desiredPos);
+    cruiseCurve.getPointAt((cruiseT + 0.045) % 1, _desiredLook);
+    _desiredLook.y = Math.max(2, _desiredLook.y * 0.32);
+    _desiredLook.x = _desiredLook.x * 0.4; _desiredLook.z = _desiredLook.z * 0.4;
+    smooth = 2.2;
+  } else {
+    const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    _tgt.set(player.pos.x + cy * 0.42, player.pos.y + 1.52, player.pos.z - sy * 0.42);
+    _desiredPos.set(_tgt.x + sy * cp * cam.dist, _tgt.y + sp * cam.dist + 0.25, _tgt.z + cy * cp * cam.dist);
+    collideCam(_tgt.x, _tgt.y, _tgt.z, _desiredPos);
+    _desiredLook.set(_tgt.x, _tgt.y + 0.05, _tgt.z);
+    smooth = 15;
+  }
+  const a = 1 - Math.exp(-smooth * dt);
+  cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
+  camera.position.copy(cam.pos); camera.lookAt(cam.look);
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58;
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+
+  // --- HUD (throttled to ~10 Hz) ---
+  hudT += dt;
+  if (hudT > 0.1) {
+    hudT = 0;
+    const z = zoneName(player.pos.x, player.pos.z);
+    if (z !== game.zone) { game.zone = z; hudZone.textContent = z; }
+    hudTime.textContent = nightTargetLabel();
+    hudCoins.textContent = game.coins; if (hudTickets) hudTickets.textContent = game.tickets;
+    hudBoost.style.display = game.boost > 0 ? 'inline-flex' : 'none';
+    if (game.boost > 0) hudBoost.textContent = `加速 ${Math.ceil(game.boost)}s`;
+    hudFps.textContent = `${Math.round(game.fpsAvg)} fps`;
+    hudPrompt.classList.toggle('show', !!prompt);
+    if (prompt) hudPromptText.textContent = prompt;
+    const showToast = now < game.toastUntil;
+    hudToast.classList.toggle('show', showToast);
+    if (showToast) hudToast.textContent = game.toastText;
+    // facility info card: near or clicked
+    let info = null;
+    if (now < game.infoUntil && game.infoFac) info = game.infoFac;
+    else {
+      let bd = 1e9;
+      for (const f of ctx.facilities) { const d = Math.hypot(player.pos.x - f.x, player.pos.z - f.z); if (d < f.r && d < bd) { bd = d; info = f; } }
+    }
+    if (info !== game.infoShown) {
+      game.infoShown = info;
+      if (info) { $('info-name').textContent = info.name; $('info-en').textContent = (info.kind === 'ride' ? '游乐设施' : info.kind === 'shop' ? '摊位' : info.kind === 'service' ? '服务' : '地标') + ' · ' + info.en; $('info-desc').textContent = info.desc; }
+      hudInfo.classList.toggle('show', !!info);
+    }
+    hudLock.classList.toggle('show', !locked && game.mode === 'walk');
+    drawMinimap(elapsed);
+  }
+
+  // --- render + stats ---
+  renderer.render(scene, camera);
+  fpsAcc += dt; fpsFrames++; fpsT += dt;
+  if (fpsAcc >= 0.5) { game.fpsAvg = fpsFrames / fpsAcc; game.frameMs = (fpsAcc / fpsFrames) * 1000; fpsAcc = 0; fpsFrames = 0; }
+  if (fpsT > 1) { fpsT = 0; game.lastInfo = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }
+}
+function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
+
+// ---------------------------------------------------------------- boot
+$('loading').classList.add('done');
+setTimeout(() => $('loading').remove(), 900);
+toast('欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧', 5200);
+drawMinimap(0);
+frame();
+
+// ---------------------------------------------------------------- debug / self-test API
+window.__park = {
+  ready: true,
+  player, camera, cam, scene, renderer, rides, crowd, game, col, env,
+  facilities: ctx.facilities, interactables: ctx.interactables,
+  get state() {
+    player.root.getWorldPosition(_v);
+    return {
+      rootPos: [+_v.x.toFixed(2), +_v.y.toFixed(2), +_v.z.toFixed(2)],
+      infoCard: game.infoShown ? game.infoShown.name : null,
+      mode: game.mode, activeRide: game.activeRide ? game.activeRide.id : null, coins: game.coins, tickets: game.tickets,
+      balloons: player.hasBalloons, boost: +game.boost.toFixed(1), night: +game.night.toFixed(3), nightTarget: game.nightTarget,
+      noon: +game.noon.toFixed(3), noonTarget: game.noonTarget, timeIdx: game.timeIdx, timeLabel: TIME_NAMES[game.timeIdx],
+      lightsOn: nightLights.filter(o => o.l.visible).length, npcPush: game.npcPush, rideLookYaw: +rideLook.yaw.toFixed(3), rideLookPitch: +rideLook.pitch.toFixed(3),
+      zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +player.heading.toFixed(2),
+      camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
+      distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil ? game.toastText : '',
+      locked, nearest: game.nearest ? game.nearest.id : null,
+    };
+  },
+  get stats() {
+    const i = renderer.info;
+    return {
+      fps: +game.fpsAvg.toFixed(1), frameMs: +game.frameMs.toFixed(2), drawCalls: i.render.calls, triangles: i.render.triangles,
+      geometries: i.memory.geometries, textures: i.memory.textures, pixelRatio: PIXEL_RATIO, staticTris: Math.round(staticTris), staticMaterials: staticMeshes.length,
+      viewport: [window.innerWidth, window.innerHeight],
+    };
+  },
+  measure: {
+    parkBounds: { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: WORLD.maxZ },
+    landSize: '260m × 232m (x -130..130, z -116..116 incl. beach), pier to x=160, sea rendered to x=440',
+    ferrisTop: 57, ferrisRimRadius: 26, ferrisGondolas: 24,
+    coasterLength: +rides.coaster.trackLength.toFixed(1), coasterCrest: +rides.coaster.crestHeight.toFixed(1),
+    dropTowerTop: 40.2, pendulumFrame: 31, lighthouseTop: 30.6, gateWidth: 19.0, gateHeight: 14.6, gateTopWithFinial: 16.5,
+    npcCount: crowd.count, interactables: ctx.interactables.length, facilities: ctx.facilities.length,
+  },
+  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
+  setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
+  npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
+  setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = pitch; if (dist !== undefined) cam.dist = dist; },
+  projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },
+  freeCam(px, py, pz, lx, ly, lz) { game.freeCam = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) }; },
+  endFreeCam() { game.freeCam = null; },
+  snapCamera() { camera.position.copy(cam.pos); camera.lookAt(cam.look); },
+};

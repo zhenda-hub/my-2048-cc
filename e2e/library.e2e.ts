@@ -8,10 +8,10 @@ import { test, expect } from '@playwright/test';
  */
 test.describe.configure({ mode: 'serial' });
 
-test('首页：5 张卡片 + 顶部公告入口与主题按钮同一行', async ({ page }) => {
+test('首页：6 张卡片 + 顶部公告入口与主题按钮同一行', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.lib-title')).toContainText('游戏库');
-  await expect(page.locator('.game-card')).toHaveCount(5);
+  await expect(page.locator('.game-card')).toHaveCount(6);
 
   const up = await page.locator('.updates-link').boundingBox();
   const theme = await page.locator('.theme-btn').boundingBox();
@@ -40,6 +40,7 @@ test('游戏本体在左上角留了返回游戏库的入口', async ({ page }) 
     ['changzheng', 'changzheng/index.html', '../../'],
     ['snake', 'snake.html', '../'],
     ['coaster', 'coaster/index.html', '../../'],
+    ['seabreeze', 'seabreeze/index.html', '../../'],
   ];
   for (const [id, file, href] of games) {
     await page.goto(`games/${file}`);
@@ -61,11 +62,11 @@ test('分享链接：#/game/2048 渲染棋盘而不是 iframe', async ({ page })
 
 test('未知 id：全新加载与页内改 hash 都回到首页', async ({ page }) => {
   await page.goto('#/game/这个游戏不存在');
-  await expect(page.locator('.game-card')).toHaveCount(5);
+  await expect(page.locator('.game-card')).toHaveCount(6);
   expect(page.url()).toMatch(/#\/$/);
 
   await page.evaluate(() => { window.location.hash = '#/game/nope'; });
-  await expect(page.locator('.game-card')).toHaveCount(5);
+  await expect(page.locator('.game-card')).toHaveCount(6);
   await expect(page.locator('.game-bar')).toHaveCount(0);
   expect(page.url()).toMatch(/#\/$/);
 });
@@ -77,7 +78,7 @@ test('点卡片进游戏，浏览器后退能回游戏库', async ({ page }) => 
   await expect(page.locator('#backlib')).toBeVisible();
 
   await page.goBack();
-  await expect(page.locator('.game-card')).toHaveCount(5);
+  await expect(page.locator('.game-card')).toHaveCount(6);
 });
 
 test('更新公告页：条目渲染、可直接打开、返回可用', async ({ page }) => {

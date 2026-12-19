@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海风湾游乐园 · 第三人称 3D 漫游</title>
+  <meta name="description" content="第三人称 3D 海滨游乐园自由漫游：WASD 行走奔跑跳跃，乘坐摩天轮、过山车、跳楼机、旋转木马和摆渡船，昼夜切换看灯光，还能自动巡航绕园一周。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2310263f' stroke='%23f2b84b' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23e2604c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
+  <canvas id="scene"></canvas>
+  <div id="vignette"></div>
+
+  <div id="hud">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="40" height="40"><circle cx="24" cy="24" r="20" fill="none" stroke="#f2b84b" stroke-width="3"/><circle cx="24" cy="24" r="3.5" fill="#f2b84b"/><g stroke="#f2b84b" stroke-width="2.4"><line x1="24" y1="6" x2="24" y2="42"/><line x1="6" y1="24" x2="42" y2="24"/><line x1="11" y1="11" x2="37" y2="37"/><line x1="37" y1="11" x2="11" y2="37"/></g><circle cx="24" cy="24" r="20" fill="none" stroke="#e2604c" stroke-width="3" stroke-dasharray="9 7"/></svg>
+      </div>
+      <div>
+        <h1>海风湾游乐园</h1>
+        <p class="brand-sub">SEA BREEZE BAY · 第三人称 3D 漫游</p>
+      </div>
+    </header>
+
+    <div class="chiprow">
+      <span class="chip chip-zone"><i></i><span id="zone">入口广场</span></span>
+      <span class="chip chip-time" id="timeofday">黄金时刻 · 黄昏</span>
+    </div>
+
+    <div class="topright">
+      <div class="pills">
+        <span class="pill pill-coin" title="贝壳币"><b>¥</b><span id="coins">60</span></span>
+        <span class="pill pill-boost" id="boost" style="display:none"></span>
+      </div>
+      <div class="btns">
+        <button id="btn-night" type="button" title="切换时段：黄昏 → 夜晚 → 正午 (N)">☼ 时段 <kbd>N</kbd></button>
+        <button id="btn-cruise" type="button" title="自动巡航 (C)">◎ 巡航 <kbd>C</kbd></button>
+        <button id="btn-mute" type="button" title="静音 / 取消静音 (M)">🔊 声音 <kbd>M</kbd></button>
+        <button id="btn-help" type="button" title="操作说明 (H)">? 说明 <kbd>H</kbd></button>
+        <span class="fps" id="fps">-- fps</span>
+      </div>
+    </div>
+
+    <div id="infocard">
+      <div class="info-head"><span id="info-name">—</span><small id="info-en"></small></div>
+      <p id="info-desc"></p>
+    </div>
+
+    <div id="prompt"><kbd>E</kbd><span id="prompt-text"></span></div>
+    <div id="toast"></div>
+    <div id="lockhint">点击画面锁定鼠标转视角 · 或按住鼠标拖动 · 滚轮缩放</div>
+
+    <aside class="minimap-wrap">
+      <canvas id="minimap" width="440" height="440"></canvas>
+      <div class="minimap-cap"><span>园区导览</span><span class="mm-legend"><i class="d-ride"></i>设施 <i class="d-shop"></i>摊位 <i class="d-ring"></i>可互动</span></div>
+    </aside>
+
+    <aside class="keys" aria-label="操作键位">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span></div>
+      <div><kbd>Shift</kbd><span>奔跑</span><kbd>Space</kbd><span>跳跃</span></div>
+      <div><kbd>鼠标</kbd><span>转视角</span><kbd>滚轮</kbd><span>缩放</span></div>
+      <div><kbd>E</kbd><span>互动 / 上下设施</span><kbd>R</kbd><span>回入口</span></div>
+    </aside>
+  </div>
+
+  <div id="help" role="dialog" aria-label="操作说明">
+    <div class="help-card">
+      <h2>怎么玩</h2>
+      <div class="help-grid">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键</div><p>相对镜头方向移动角色</p>
+        <div><kbd>Shift</kbd></div><p>按住奔跑（约 6.6 m/s，步行 3 m/s）</p>
+        <div><kbd>Space</kbd></div><p>跳跃</p>
+        <div><kbd>鼠标左键</kbd> / 拖动</div><p>点击画面锁定指针并转动视角，Esc 释放；不锁定时按住拖动也可以</p>
+        <div><kbd>滚轮</kbd></div><p>第三人称镜头拉近 / 拉远（2.4–14 m）</p>
+        <div><kbd>E</kbd></div><p>靠近发光提示处互动：乘坐摩天轮 / 过山车 / 跳楼机 / 旋转木马 / 摆渡船（全部免费，无需购票）；买气球、吃小吃为可选消费（贝壳币）；乘坐中再按 E 下车</p>
+        <div><kbd>N</kbd></div><p>时段三态循环：黄昏 → 夜晚（路灯、广场、摩天轮、灯塔点光源与灯泡亮起）→ 正午（阳光高照、园灯全灭）</p>
+        <div><kbd>C</kbd></div><p>自动巡航：镜头沿高空航线绕园飞行，再按 C 返回角色</p>
+        <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、金币/气球/小吃/跳跃落地等反馈音</p>
+        <div><kbd>R</kbd></div><p>回到入口广场</p>
+        <div><kbd>单击设施</kbd></div><p>查看设施介绍卡片</p>
+      </div>
+      <h3>推荐路线</h3>
+      <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩）→ 市集主街逛摊位（气球小铺 / 海风小吃）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩 → 海风码头乘摆渡船环灯塔。</p>
+      <button id="help-close" type="button">开始游玩</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="load-card">
+      <div class="load-wheel" aria-hidden="true"></div>
+      <h1>海风湾游乐园</h1>
+      <p>正在搭建 260m × 232m 的海滨园区…</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

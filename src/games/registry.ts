@@ -1,7 +1,7 @@
 import type { Component } from 'vue';
 import Game2048 from '@/components/Game2048.vue';
 
-export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng' | 'coaster';
+export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng' | 'coaster' | 'seabreeze';
 
 export interface GameEntry {
   id: GameId;
@@ -72,6 +72,16 @@ export const GAMES: GameEntry[] = [
     origin: 'original',
     kind: 'iframe',
     entry: 'games/coaster/index.html',
+    fullscreen: true,
+  },
+  {
+    id: 'seabreeze',
+    name: '海风湾游乐园 3D',
+    desc: '第三人称海滨乐园 · 坐遍设施 · 昼夜切换 · 自动巡航',
+    icon: '🎡',
+    origin: 'original',
+    kind: 'iframe',
+    entry: 'games/seabreeze/index.html',
     fullscreen: true,
   },
 ];

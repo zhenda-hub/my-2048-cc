@@ -1,0 +1,137 @@
+// Procedural WebAudio: everything is synthesised at runtime (oscillators + noise buffers + filters + gain envelopes).
+// No audio files, no network. The AudioContext is created lazily and resumed on the first real user gesture.
+export function createAudio() {
+  let ctx = null, master = null, sfx = null, amb = null, music = null;
+  let muted = false, unlocked = false, noiseBuf = null;
+  let nextGull = 4, nextBox = 0, nextBeep = 0, step = 0;
+  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null };
+
+  // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest.
+  const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
+
+  function makeNoise() {
+    const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 3.0; } // pinkish
+    return b;
+  }
+  function noiseSrc(loop = true) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = loop; return s; }
+  function env(g, t, a, peak, d, end = 0.0001) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(Math.max(end, 0.0001), t + a + d); }
+  function tone(type, f0, f1, t, dur, peak, dest, a = 0.008) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    env(g, t, a, peak, dur); o.connect(g); g.connect(dest || sfx); o.start(t); o.stop(t + a + dur + 0.05);
+  }
+
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+    ctx = new AC(); noiseBuf = makeNoise();
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(ctx.destination);
+    sfx = ctx.createGain(); sfx.gain.value = 1.0; sfx.connect(master);
+    amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(master);
+    music = ctx.createGain(); music.gain.value = 0.9; music.connect(master);
+
+    // --- ambience: surf (slow swell) + wind (airy band) ---
+    const surf = noiseSrc(), slp = ctx.createBiquadFilter(), sg = ctx.createGain(), slfo = ctx.createOscillator(), slg = ctx.createGain();
+    slp.type = 'lowpass'; slp.frequency.value = 420; slp.Q.value = 0.4; sg.gain.value = 0.16;
+    slfo.frequency.value = 0.13; slg.gain.value = 0.085; slfo.connect(slg); slg.connect(sg.gain); slfo.start();
+    surf.connect(slp); slp.connect(sg); sg.connect(amb); surf.start();
+    const wind = noiseSrc(), wbp = ctx.createBiquadFilter(), wg = ctx.createGain(), wlfo = ctx.createOscillator(), wlg = ctx.createGain();
+    wbp.type = 'bandpass'; wbp.frequency.value = 900; wbp.Q.value = 0.7; wg.gain.value = 0.028;
+    wlfo.frequency.value = 0.07; wlg.gain.value = 0.018; wlfo.connect(wlg); wlg.connect(wg.gain); wlfo.start();
+    wind.connect(wbp); wbp.connect(wg); wg.connect(amb); wind.start();
+
+    // --- ride loops (silent until a ride switches them on) ---
+    const cs = noiseSrc(), cbp = ctx.createBiquadFilter(), cg = ctx.createGain();
+    cbp.type = 'bandpass'; cbp.frequency.value = 380; cbp.Q.value = 0.7; cg.gain.value = 0;
+    cs.connect(cbp); cbp.connect(cg); cg.connect(sfx); cs.start();
+    state.coasterGain = cg; state.coasterFilter = cbp;
+    const ds = noiseSrc(), df = ctx.createBiquadFilter(), dg = ctx.createGain();
+    df.type = 'bandpass'; df.frequency.value = 700; df.Q.value = 0.5; dg.gain.value = 0;
+    ds.connect(df); df.connect(dg); dg.connect(sfx); ds.start();
+    state.dropGain = dg; state.dropFilter = df;
+    return true;
+  }
+
+  function unlock() {
+    if (!ctx) { if (!build()) return; }
+    if (!unlocked) {
+      unlocked = true;
+      const hook = () => { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) hook(); });
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+  const ok = () => ctx && ctx.state === 'running' && !muted;
+
+  // ------------------------------------------------ one-shots
+  const api = {
+    get ctx() { return ctx; },
+    get muted() { return muted; },
+    get stateName() { return ctx ? ctx.state : 'none'; },
+    get volume() { return master ? +master.gain.value.toFixed(2) : 0; },
+    unlock,
+    setMuted(v) { muted = !!v; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03); return muted; },
+    toggleMute() { return api.setMuted(!muted); },
+    setVolume(v) { if (master) master.gain.setTargetAtTime(muted ? 0 : Math.max(0, Math.min(1, v)), ctx.currentTime, 0.03); },
+    click() { if (!ok()) return; const t = ctx.currentTime; tone('triangle', 660, 520, t, 0.05, 0.14); },
+    ticket() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 1318.5, 1318.5, t, 0.28, 0.16); tone('sine', 1760, 1760, t + 0.07, 0.34, 0.13); tone('triangle', 2637, 2637, t, 0.08, 0.05); },
+    coin() { if (!ok()) return; const t = ctx.currentTime; tone('square', 987.8, 987.8, t, 0.07, 0.06); tone('square', 1318.5, 1318.5, t + 0.07, 0.22, 0.06); },
+    balloon() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 260, 900, t, 0.16, 0.16, sfx, 0.02); tone('sine', 1900, 420, t + 0.17, 0.09, 0.14); },
+    snack() { if (!ok()) return; const t = ctx.currentTime; [523.3, 659.3, 784.0, 1046.5].forEach((f, i) => tone('triangle', f, f, t + i * 0.055, 0.16, 0.13)); },
+    jump() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 300, 620, t, 0.14, 0.14, sfx, 0.01); },
+    land() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 150, 55, t, 0.12, 0.28, sfx, 0.004); const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 500; env(g, t, 0.004, 0.16, 0.09); n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.16); },
+    horn() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (const [f, g] of [[98, 0.2], [146.8, 0.14], [196, 0.08]]) {
+        const o = ctx.createOscillator(), gg = ctx.createGain(), lp = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.value = 650;
+        gg.gain.setValueAtTime(0.0001, t); gg.gain.linearRampToValueAtTime(g, t + 0.08); gg.gain.setValueAtTime(g, t + 0.95); gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+        o.connect(lp); lp.connect(gg); gg.connect(sfx); o.start(t); o.stop(t + 1.4);
+      }
+    },
+    rideStart(id) {
+      if (!ok()) return; state.rideId = id; const t = ctx.currentTime; nextBeep = 0; step = 0;
+      if (id === 'coaster') { tone('triangle', 392, 392, t, 0.12, 0.14); tone('triangle', 523.3, 523.3, t + 0.14, 0.12, 0.14); tone('triangle', 784, 784, t + 0.28, 0.3, 0.16); }
+      else if (id === 'drop') { tone('square', 880, 880, t, 0.1, 0.07); }
+      else if (id === 'ferry') api.horn();
+      else if (id === 'ferris') { tone('sine', 659.3, 659.3, t, 0.4, 0.14); tone('sine', 987.8, 987.8, t + 0.12, 0.5, 0.12); }
+      else if (id === 'carousel') { tone('sine', 784, 784, t, 0.3, 0.12); }
+    },
+    rideStop() { if (!ctx) return; state.rideId = null; if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1); },
+    // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}
+    update(dt, pos) {
+      if (!ctx || ctx.state !== 'running') return;
+      const t = ctx.currentTime, on = !muted;
+      // gulls (random, only when sound is on)
+      nextGull -= dt;
+      if (nextGull <= 0) {
+        nextGull = 7 + Math.random() * 9;
+        if (on) for (let k = 0; k < 2 + ((Math.random() * 2) | 0); k++) { const tt = t + k * 0.28 + Math.random() * 0.08, f = 1500 + Math.random() * 500; tone('sine', f, f * 0.72, tt, 0.22, 0.035, amb, 0.03); tone('sine', f * 1.5, f * 1.1, tt + 0.02, 0.18, 0.018, amb, 0.03); }
+      }
+      // music boxes: carousel (near it or riding it) and the ferris wheel (near it or riding it)
+      const musicVol = Math.max(
+        state.rideId === 'carousel' ? 0.9 : Math.max(0, 1 - (pos.carouselDist || 999) / 26) * 0.75,
+        state.rideId === 'ferris' ? 0.8 : Math.max(0, 1 - (pos.ferrisDist || 999) / 34) * 0.6);
+      music.gain.setTargetAtTime(on ? musicVol : 0, t, 0.25);
+      if (on && musicVol > 0.02 && t >= nextBox) {
+        const f = MELODY[step % MELODY.length]; step++; nextBox = Math.max(t, nextBox) + 0.34;
+        if (f) { tone('sine', f, f, nextBox, 0.7, 0.16, music, 0.004); tone('triangle', f * 2, f * 2, nextBox, 0.25, 0.035, music, 0.004); }
+      }
+      // coaster rumble
+      if (on && state.rideId === 'coaster' && state.coasterGain) {
+        const sp = Math.min(1, (pos.coasterSpeed || 0) / 23);
+        state.coasterGain.gain.setTargetAtTime(0.03 + sp * 0.32, t, 0.08);
+        state.coasterFilter.frequency.setTargetAtTime(260 + sp * 480, t, 0.08);
+      } else if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, t, 0.12);
+      // drop tower: countdown beeps on the way up, rushing air during the fall
+      if (on && state.rideId === 'drop' && state.dropGain) {
+        const tt = pos.dropT || 0; let dgv = 0;
+        if (tt > 0.9 && tt < 5.4) { if (t >= nextBeep) { nextBeep = t + 0.55; tone('square', 880, 880, t, 0.09, 0.07); } dgv = 0.05; }
+        else if (tt >= 7.25 && tt < 9.7) dgv = 0.36 * Math.max(0.15, 1 - Math.abs(tt - 8.4) / 1.1);
+        state.dropGain.gain.setTargetAtTime(dgv, t, 0.05);
+        state.dropFilter.frequency.setTargetAtTime(500 + dgv * 1400, t, 0.06);
+      } else if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, t, 0.1);
+    },
+  };
+  return api;
+}

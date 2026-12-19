@@ -1,0 +1,196 @@
+// Third-person player: procedural humanoid rig (1.7 m), kinematic controller with collisions,
+// walk / run / jump / sit poses, and an optional balloon bunch.
+import * as THREE from './vendor/three.module.js';
+import { walkH, isDeepWater, WORLD } from './world.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
+const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+export function createPlayer(scene, col) {
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, ...o });
+  const mSkin = mat(0xf0c097, { roughness: 0.7 }), mShirt = mat(0xe2604c), mShirt2 = mat(0xfff3dd), mShorts = mat(0x22395f),
+    mShoe = mat(0xf6f2e8), mSole = mat(0xd94f3d), mHair = mat(0x3a2a22, { roughness: 0.9 }), mPack = mat(0x1f8a86),
+    mHat = mat(0xf2b84b), mGlass = mat(0x14202e, { roughness: 0.15, metalness: 0.6 });
+  const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = false; parent.add(mesh); return mesh; };
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  const root = new THREE.Group(); root.name = 'player'; scene.add(root);
+  const body = new THREE.Group(); root.add(body);
+  // pelvis / shorts
+  add(body, B(0.36, 0.2, 0.25), mShorts, 0, 0.92, 0);
+  // torso group
+  const torso = new THREE.Group(); torso.position.set(0, 1.0, 0); body.add(torso);
+  add(torso, B(0.4, 0.46, 0.25), mShirt, 0, 0.22, 0);
+  add(torso, B(0.41, 0.1, 0.26), mShirt2, 0, 0.24, 0);      // chest stripe
+  add(torso, B(0.3, 0.34, 0.16), mPack, 0, 0.24, -0.19);     // backpack
+  add(torso, B(0.24, 0.1, 0.05), mHat, 0, 0.3, -0.28);       // pack pocket
+  add(torso, new THREE.CylinderGeometry(0.06, 0.07, 0.1, 8), mSkin, 0, 0.47, 0); // neck
+  // head
+  const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
+  const skull = add(head, new THREE.SphereGeometry(0.135, 14, 10), mSkin, 0, 0, 0); skull.scale.set(0.95, 1.06, 1.0);
+  const hair = add(head, new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 0.02, -0.01);
+  add(head, B(0.2, 0.05, 0.05), mGlass, 0, 0.03, 0.115);     // sunglasses
+  add(head, new THREE.SphereGeometry(0.035, 6, 5), mSkin, 0, -0.03, 0.13); // nose
+  add(head, new THREE.CylinderGeometry(0.2, 0.21, 0.03, 14), mHat, 0, 0.125, 0); // sun hat brim
+  add(head, new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), mHat, 0, 0.17, 0);
+  // limbs
+  const mkArm = (sx) => {
+    const arm = new THREE.Group(); arm.position.set(sx * 0.265, 0.42, 0); torso.add(arm);
+    add(arm, B(0.1, 0.3, 0.11), mShirt, 0, -0.15, 0);
+    const fore = new THREE.Group(); fore.position.set(0, -0.3, 0); arm.add(fore);
+    add(fore, B(0.09, 0.26, 0.1), mSkin, 0, -0.13, 0);
+    add(fore, new THREE.SphereGeometry(0.055, 8, 6), mSkin, 0, -0.29, 0);
+    return { arm, fore };
+  };
+  const mkLeg = (sx) => {
+    const leg = new THREE.Group(); leg.position.set(sx * 0.105, 0.88, 0); body.add(leg);
+    add(leg, B(0.155, 0.3, 0.17), mShorts, 0, -0.12, 0);
+    add(leg, B(0.125, 0.1, 0.14), mSkin, 0, -0.3, 0);
+    const knee = new THREE.Group(); knee.position.set(0, -0.42, 0); leg.add(knee);
+    add(knee, B(0.115, 0.36, 0.125), mSkin, 0, -0.19, 0);
+    const foot = new THREE.Group(); foot.position.set(0, -0.4, 0); knee.add(foot);
+    add(foot, B(0.13, 0.085, 0.27), mShoe, 0, 0.0, 0.055);
+    add(foot, B(0.135, 0.03, 0.28), mSole, 0, -0.045, 0.055);
+    add(foot, B(0.11, 0.07, 0.07), mShirt2, 0, 0.03, -0.07);
+    return { leg, knee, foot };
+  };
+  const AL = mkArm(-1), AR = mkArm(1), LL = mkLeg(-1), LR = mkLeg(1);
+
+  // balloon bunch (hidden until bought at the balloon stall)
+  const balloons = new THREE.Group(); balloons.visible = false; root.add(balloons);
+  {
+    const cols = [0xe2604c, 0x1f8a86, 0xf2b84b];
+    const holder = new THREE.Group(); holder.position.set(0.3, 1.02, 0.12); balloons.add(holder);
+    cols.forEach((c, i) => {
+      const m = mat(c, { roughness: 0.25, metalness: 0.05 });
+      const b = add(holder, new THREE.SphereGeometry(0.23, 14, 10), m, 0.12 + i * 0.2 - 0.1, 1.35 + (i % 2) * 0.24, -0.05 * i);
+      b.scale.set(1, 1.2, 1);
+      add(holder, new THREE.ConeGeometry(0.035, 0.07, 6), m, b.position.x, b.position.y - 0.3, b.position.z);
+      const string = add(holder, new THREE.CylinderGeometry(0.008, 0.008, 1.15, 4), mat(0xfff6e0), b.position.x * 0.5, 0.72, b.position.z * 0.5);
+      string.rotation.z = -b.position.x * 0.45; string.rotation.x = b.position.z * 0.5;
+    });
+  }
+
+  const P = {
+    root, pos: new THREE.Vector3(0, 0, 123.2), vel: new THREE.Vector3(), vy: 0, heading: Math.PI,
+    radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0,
+    sitting: false, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
+    walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
+  };
+  // Walkable height at (x,z): terrain function + tops of low furniture / platforms within step-up reach.
+  P.groundAt = (x, z, feetY) => Math.max(walkH(x, z), col.groundAt(x, z, feetY === undefined ? P.pos.y : feetY, P.stepUp));
+  P.teleport = (x, z, heading) => {
+    P.pos.set(x, walkH(x, z), z); P.vel.set(0, 0, 0); P.vy = 0; P.onGround = true; P.speed = 0;
+    if (heading !== undefined) P.heading = heading;
+    root.position.copy(P.pos); root.rotation.set(0, P.heading, 0);
+  };
+  P.setSitting = (on) => {
+    P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0;
+    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; }
+  };
+  P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
+
+  const _cand = { x: 0, z: 0 };
+  function moveStep(h) {
+    const vx = P.vel.x, vz = P.vel.z;
+    const px = P.pos.x, pz = P.pos.z;
+    _cand.x = px + vx * h; _cand.z = pz + vz * h;
+    col.resolve(_cand, P.radius, P.pos.y, P.stepUp);
+    // world bounds
+    _cand.x = Math.min(WORLD.maxX, Math.max(WORLD.minX, _cand.x));
+    _cand.z = Math.min(WORLD.maxZ, Math.max(WORLD.minZ, _cand.z));
+    // deep water: slide along the shore instead of entering
+    if (isDeepWater(_cand.x, _cand.z)) {
+      let nx = _cand.x, nz = pz; if (isDeepWater(nx, nz)) { nx = px; nz = _cand.z; if (isDeepWater(nx, nz)) { nx = px; nz = pz; } }
+      _cand.x = nx; _cand.z = nz;
+    }
+    P.distanceWalked += Math.hypot(_cand.x - px, _cand.z - pz);
+    P.pos.x = _cand.x; P.pos.z = _cand.z;
+  }
+
+  // inp: { f, b, l, r, run, jump }  camYaw: orbit yaw of the camera
+  P.update = (dt, inp, camYaw, t) => {
+    if (P.sitting) { P.sitBlend += (1 - P.sitBlend) * Math.min(1, dt * 8); animate(dt, t); return; }
+    if (P.frozen) { P.vel.set(0, 0, 0); P.speed = 0; animate(dt, t); return; }
+    const fwd = (inp.f ? 1 : 0) - (inp.b ? 1 : 0), str = (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+    const sy = Math.sin(camYaw), cy = Math.cos(camYaw);
+    let dx = -sy * fwd + cy * str, dz = -cy * fwd - sy * str;
+    const dl = Math.hypot(dx, dz);
+    if (dl > 0.01) { dx /= dl; dz /= dl; }
+    const running = !!inp.run && fwd > 0 && dl > 0.01;
+    const boost = P.boost > 0 ? 1.28 : 1;
+    const targetSpeed = dl > 0.01 ? (running ? P.runSpeed : P.walkSpeed) * boost : 0;
+    const tx = dx * targetSpeed, tz = dz * targetSpeed;
+    const k = (dl > 0.01 ? 12 : 14) * dt; const a = Math.min(1, k);
+    P.vel.x += (tx - P.vel.x) * a; P.vel.z += (tz - P.vel.z) * a;
+    if (Math.hypot(P.vel.x, P.vel.z) < 0.05 && dl < 0.01) { P.vel.x = 0; P.vel.z = 0; }
+    // integrate horizontal movement with substeps
+    const dist = Math.hypot(P.vel.x, P.vel.z) * dt;
+    const steps = Math.max(1, Math.ceil(dist / 0.22));
+    for (let i = 0; i < steps; i++) moveStep(dt / steps);
+    // vertical (stepping up onto benches / planters / platforms is handled by groundAt + the step-up check)
+    const gy = P.groundAt(P.pos.x, P.pos.z, P.pos.y);
+    if (P.onGround) {
+      if (inp.jump) { P.vy = P.jumpSpeed; P.onGround = false; }
+      else if (gy < P.pos.y - 0.62) { P.onGround = false; P.vy = 0; }
+      else P.pos.y += (gy - P.pos.y) * Math.min(1, dt * (gy > P.pos.y ? 44 : 16));
+    }
+    if (!P.onGround) {
+      P.vy -= P.gravity * dt; P.pos.y += P.vy * dt;
+      const gy2 = P.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, gy));
+      if (P.pos.y <= gy2 && P.vy <= 0) { P.pos.y = gy2; P.vy = 0; P.onGround = true; }
+    }
+    P.speed = Math.hypot(P.vel.x, P.vel.z);
+    if (P.speed > 0.35) P.heading = lerpAngle(P.heading, Math.atan2(P.vel.x, P.vel.z), Math.min(1, dt * 11));
+    root.position.copy(P.pos); root.rotation.set(0, P.heading, 0);
+    animate(dt, t);
+  };
+
+  function animate(dt, t) {
+    const sp = P.speed;
+    const runT = sp > 4.2 ? Math.min(1, (sp - 4.2) / 1.6) : 0;
+    P.runBlend += (runT - P.runBlend) * Math.min(1, dt * 7);
+    P.moveBlend += ((sp > 0.25 ? 1 : 0) - P.moveBlend) * Math.min(1, dt * 9);
+    P.airBlend += ((P.onGround ? 0 : 1) - P.airBlend) * Math.min(1, dt * 10);
+    P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
+    P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
+    const sw = Math.sin(P.phase), cw = Math.cos(P.phase);
+    const mb = P.moveBlend, rb = P.runBlend, ab = P.airBlend, sb = P.sitBlend;
+    const amp = (0.52 + 0.45 * rb) * mb * (1 - ab);
+    // --- legs ---
+    const thighL = -sw * amp, thighR = sw * amp;
+    const kneeL = (0.12 + (0.55 + 0.55 * rb) * Math.max(0, Math.sin(P.phase + 2.35))) * mb * (1 - ab) + 0.04;
+    const kneeR = (0.12 + (0.55 + 0.55 * rb) * Math.max(0, Math.sin(P.phase + 2.35 + Math.PI))) * mb * (1 - ab) + 0.04;
+    const jumpThigh = -0.55 - 0.25 * (P.vy > 0 ? 1 : 0), jumpKnee = 1.05;
+    LL.leg.rotation.x = thighL * (1 - ab) + jumpThigh * ab + (-1.42) * sb;
+    LR.leg.rotation.x = thighR * (1 - ab) + (jumpThigh - 0.12) * ab + (-1.42) * sb;
+    LL.knee.rotation.x = kneeL * (1 - ab) + jumpKnee * ab + 1.42 * sb;
+    LR.knee.rotation.x = kneeR * (1 - ab) + (jumpKnee - 0.12) * ab + 1.42 * sb;
+    LL.leg.rotation.z = 0.03 + 0.05 * sb; LR.leg.rotation.z = -0.03 - 0.05 * sb;
+    LL.foot.rotation.x = -0.05 + 0.3 * sw * mb * (1 - ab) - 0.2 * ab; LR.foot.rotation.x = -0.05 - 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
+    // --- arms ---
+    const armAmp = (0.5 + 0.5 * rb) * mb * (1 - ab);
+    const armL = sw * armAmp, armR = -sw * armAmp;
+    const raise = -2.35 * ab;
+    AL.arm.rotation.x = armL * (1 - ab) + raise * ab + (-0.45) * sb;
+    AR.arm.rotation.x = armR * (1 - ab) + (raise + 0.25) * ab + (-0.45) * sb;
+    AL.arm.rotation.z = 0.1 + 0.05 * mb + 0.35 * ab + 0.1 * sb; AR.arm.rotation.z = -0.1 - 0.05 * mb - 0.35 * ab - 0.1 * sb;
+    AL.fore.rotation.x = -(0.22 + 0.85 * rb + 0.3 * Math.abs(sw)) * mb * (1 - ab) - 0.35 * ab - 0.9 * sb;
+    AR.fore.rotation.x = -(0.22 + 0.85 * rb + 0.3 * Math.abs(cw)) * mb * (1 - ab) - 0.35 * ab - 0.9 * sb;
+    // right arm holds the balloon strings slightly raised when carrying them
+    if (P.hasBalloons) { AR.arm.rotation.x = -0.55 + sw * 0.08 * mb - 2.0 * ab; AR.fore.rotation.x = -1.15; }
+    // --- body ---
+    const bob = Math.abs(sw) * 0.045 * mb * (0.6 + 0.8 * rb) * (1 - ab) + Math.sin(t * 1.9) * 0.007 * (1 - mb);
+    body.position.y = bob - 0.36 * sb;
+    body.rotation.x = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb;
+    body.rotation.z = cw * 0.02 * mb * (1 - ab);
+    torso.rotation.y = -sw * 0.1 * mb * (0.5 + rb);
+    head.rotation.x = -0.04 - 0.08 * rb * mb + 0.1 * ab + 0.08 * sb;
+    root.rotation.set(0, P.heading, 0);
+    if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
+  }
+  P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
+  P.teleport(0, 123.2, Math.PI);
+  return P;
+}
