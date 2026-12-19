@@ -75,6 +75,7 @@ const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
 });
 
 const audio = createAudio();
+ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
 
@@ -337,7 +338,7 @@ function tryInteract() {
       else if (it.id === 'ferry') toast('海风号启航 · 环灯塔航线', 2600);
       else if (it.id === 'carousel') toast('旋转木马开始转动 · 按 E 可随时下来', 2600);
       else if (it.id === 'pendulum') toast('大摆锤启动 · 摆幅加大，按 E 可随时下来', 2600);
-      else if (it.id === 'bumper') toast('碰碰车出发 · 场内自动巡游碰撞，按 E 可随时下车', 2600);
+      else if (it.id === 'bumper') toast(isTouch ? '碰碰车出发：推左下摇杆开车 · 点「互动」随时下车' : '碰碰车出发：W/S 前进倒车 · A/D 转向 · E 随时下车', 3200);
     }
   }
 }
@@ -804,7 +805,7 @@ function frame() {
   // --- gameplay ---
   if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
   if (game.mode === 'riding' && game.activeRide) {
-    game.activeRide.update(dt, elapsed);
+    game.activeRide.update(dt, elapsed, inp);   // bumper reads the driving input from here
     if (game.activeRide.done) exitRide();
   }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
@@ -837,13 +838,15 @@ function frame() {
   if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
       const r = game.activeRide, off = RIDE_GET_OFF[r.id];
-      prompt = off ? `${off} · 点「互动」` : `「${r.name}」 · 点「互动」下车`;
+      if (r.id === 'bumper') prompt = `推摇杆开车 · 点「互动」下车 · 碰撞 ${r.bumpCount || 0} 次`;
+      else prompt = off ? `${off} · 点「互动」` : `「${r.name}」 · 点「互动」下车`;
     } else if (game.mode === 'walk' && game.nearest) {
       prompt = game.nearest.prompt;
     } else if (game.mode === 'cruise') prompt = '点「互动」退出巡航';
   } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide, off = RIDE_GET_OFF[r.id];
-    if (off) prompt = `[E] ${off} · 拖动鼠标环视`;
+    if (r.id === 'bumper') prompt = `开碰碰车 · W/S 前进倒车 · A/D 转向 · [E] 下车 · 碰撞 ${r.bumpCount || 0} 次`;
+    else if (off) prompt = `[E] ${off} · 拖动鼠标环视`;
     else prompt = `乘坐中 · 「${r.name}」 · [E] 下车 · 拖动鼠标环视`;
   } else if (game.mode === 'walk' && game.nearest) {
     prompt = `[E] ${game.nearest.prompt}`;
@@ -865,7 +868,9 @@ function frame() {
       _desiredPos.set(_desiredLook.x + Math.sin(az) * Math.cos(el) * r, _desiredLook.y + Math.sin(el) * r, _desiredLook.z + Math.cos(az) * Math.cos(el) * r);
       if (_desiredPos.y < 1.0) _desiredPos.y = 1.0;
     }
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 14 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 5 : 4.5;
+    // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
+    // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -884,8 +889,9 @@ function frame() {
   const a = 1 - Math.exp(-smooth * dt);
   cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
-  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58;
-  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive;
+  if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
 
   // --- HUD (throttled to ~10 Hz) ---
   hudT += dt;

@@ -435,12 +435,13 @@ export function buildRides(ctx) {
     const T_DESC = T_LAND + 0.15, DESC_DUR = 2.4;                 // slow lowering back to the platform
     const SINK = 0.3, SINK_TAU = 0.12;                            // one damped compression (no periodic bounce)
     const smooth = (x) => x * x * (3 - 2 * x);
-    let camY = Y0;                                                // camera vertical reference (softened through the fall)
+    let camY = Y0;                                                // camera vertical reference (lags the carriage slightly)
+    let dive = 0;                                                 // 0..1 dive factor from fall speed (view tilts down, FOV widens)
     const ride = {
       id: 'drop', name: '海天极速 · 跳楼机', done: false, seat: null,
       stat: '塔高 40m · 提升 32m · 自由落体 1.65s',
       tLand: T_LAND,
-      board() { t = 0; riding = true; camY = Y0; this.done = false; this.seat = seats[0]; return seats[0]; },
+      board() { t = 0; riding = true; camY = Y0; dive = 0; this.done = false; this.seat = seats[0]; return seats[0]; },
       canExit() { return riding; },   // [E] bails out safely to the boarding gate
       exit() { riding = false; this.seat = null; return { x: TX, z: TZ + 11.2, heading: 0 }; },
       update(dt) {
@@ -456,21 +457,22 @@ export function buildRides(ctx) {
           y = YLAND - sink + (Y0 - YLAND) * smooth(clamp((t - T_DESC) / DESC_DUR, 0, 1));
         } else { y = Y0; if (riding) this.done = true; }
         car.position.set(TX, y, TZ); this.tNow = t; this.yNow = y;
-        // camera anchor: full follow on the lift; 0.66× follow through the fall + landing; settle back to full follow during the lowering
-        let tgt = y;
-        if (t >= T_FALL && t < T_DESC + DESC_DUR) {
-          const soft = YTOP - 0.66 * (YTOP - y);
-          const wIn = Math.min(1, (t - T_FALL) / 0.25);
-          const wOut = t < T_LAND ? 1 : Math.max(0, 1 - (t - T_LAND) / 2.0);
-          tgt = y + (soft - y) * Math.min(wIn, wOut);
-        }
-        camY += (tgt - camY) * (1 - Math.exp(-dt * (t < T_FALL ? 40 : 9)));
-        this.camY = camY;
+        // camera anchor: 1:1 follow of the carriage. A single exponential filter (k=26 → ~1.35 m / 0.04 s of lag at
+        // the 35 m/s catch) keeps the dive attached to the seat; on its own it absorbs the landing (the carriage's
+        // single damped sink) without oscillation or second-order ringing.
+        camY += (y - camY) * (1 - Math.exp(-dt * (t < T_FALL ? 40 : 26)));
+        // dive factor from fall speed: 0 at release → 1 just before the catch, fading out over 0.35 s after landing
+        let dv = 0;
+        if (t >= T_FALL && t < T_LAND) dv = (t - T_FALL) / (T_LAND - T_FALL);
+        else if (t >= T_LAND) dv = Math.max(0, 1 - (t - T_LAND) / 0.35);
+        dive += (dv * dv - dive) * (1 - Math.exp(-dt * 18));
+        this.camY = camY; this.dive = dive;
+        this.fallSpeed = t >= T_FALL && t < T_LAND ? GRAV * (t - T_FALL) : 0;
       },
       camera(pos, look) {
         // one rig for the whole ride (no mid-fall cut): a slightly swaying shot from the south gate side
-        pos.set(TX + 2.0 + Math.sin(t * 0.22) * 0.5, camY + 1.6, TZ + 9.0 + Math.cos(t * 0.18) * 0.35);
-        look.set(TX, camY + 0.4, TZ);
+        pos.set(TX + 2.0 + Math.sin(t * 0.22) * 0.5, camY + 1.6 + 0.35 * dive, TZ + 9.0 + Math.cos(t * 0.18) * 0.35);
+        look.set(TX, camY + 0.4 - 2.8 * dive, TZ - 1.2 * dive);   // at speed the view tilts down toward the ground rushing up
         if (pos.y < 2.0) pos.y = 2.0;
       },
     };
@@ -484,17 +486,21 @@ export function buildRides(ctx) {
   // =====================================================================
   {
     const PX = -78, PZ = 52, PY = 26, ARM = 22;
-    for (const sz of [-3.2, 3.2]) {
+    // A-frame planes at z = PZ ± 4.2 (constant, not tapering): the gondola disc (r 3.5) swings through the middle,
+    // so every frame member must stay ≥ 3.8 m off the swing axis at z=PZ (the old ±3.2→±1.98 planes cut through the gondola at 12°/27°).
+    const FZ = 4.2;
+    for (const sz of [-1, 1]) {
+      const z = PZ + sz * FZ;
       for (const sx of [-1, 1]) {
-        B.beam('steelNavy', [PX + sx * 12.5, 0.3, PZ + sz], [PX + sx * 1.5, PY, PZ + sz * 0.62], 0.6, 0.6);
-        B.boxB('concrete', 2.4, 0.5, 2.4, PX + sx * 12.5, 0, PZ + sz); col.addCircle(PX + sx * 12.5, PZ + sz, 1.4, 'pend-leg');
+        B.beam('steelNavy', [PX + sx * 12.5, 0.3, z], [PX + sx * 1.5, PY, z], 0.6, 0.6);
+        B.boxB('concrete', 2.0, 0.5, 2.0, PX + sx * 12.5, 0, z); col.addCircle(PX + sx * 12.5, z, 1.4, 'pend-leg');
       }
-      B.beam('steelNavy', [PX - 12.5, 0.4, PZ + sz], [PX + 12.5, 0.4, PZ + sz], 0.3, 0.3);
-      B.beam('steelCoral', [PX - 6.2, 12.4, PZ + sz * 0.82], [PX + 6.2, 12.4, PZ + sz * 0.82], 0.26, 0.26);
-      B.beam('steelWhite', [PX - 11, 0.5, PZ + sz], [PX + 5.2, 12.4, PZ + sz * 0.82], 0.14, 0.14);
-      B.beam('steelWhite', [PX + 11, 0.5, PZ + sz], [PX - 5.2, 12.4, PZ + sz * 0.82], 0.14, 0.14);
+      B.beam('steelNavy', [PX - 12.5, 0.4, z], [PX + 12.5, 0.4, z], 0.3, 0.3);
+      B.beam('steelCoral', [PX - 6.2, 12.4, z], [PX + 6.2, 12.4, z], 0.26, 0.26);
+      B.beam('steelWhite', [PX - 11, 0.5, z], [PX + 5.2, 12.4, z], 0.14, 0.14);
+      B.beam('steelWhite', [PX + 11, 0.5, z], [PX - 5.2, 12.4, z], 0.14, 0.14);
     }
-    for (const sx of [-1, 1]) B.beam('steelNavy', [PX + sx * 1.5, PY, PZ - 2.0], [PX + sx * 1.5, PY, PZ + 2.0], 0.3, 0.3);
+    for (const sx of [-1, 1]) B.beam('steelNavy', [PX + sx * 1.5, PY, PZ - FZ], [PX + sx * 1.5, PY, PZ + FZ], 0.3, 0.3);
     B.sign('怒海摆锤', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'PENDULUM · 摆角 ±62°' }, 5.2, 1.3, PX, 12.8, PZ + 2.7, 0);
     // fence (gap on the south side)
     fence(B, col, PX - 13.2, PZ - 5.2, PX + 13.2, PZ - 5.2, { h: 1.05 });
@@ -511,7 +517,7 @@ export function buildRides(ctx) {
         gb.box('steelYellow', 0.5, ARM + 1.2, 0.5, 0, -ARM / 2 + 0.3, sz);
         gb.rod('steelDark', -0.3, -ARM * 0.45, sz, -1.2, -ARM, sz, 0.14, 6); gb.rod('steelDark', 0.3, -ARM * 0.45, sz, 1.2, -ARM, sz, 0.14, 6);
       }
-      gb.cyl('steelDark', 0.42, 0.42, 4.2, 0, 0, 0, { rx: Math.PI / 2, seg: 10 });
+      gb.cyl('steelDark', 0.42, 0.42, FZ * 2 + 0.4, 0, 0, 0, { rx: Math.PI / 2, seg: 10 });
       gb.box('steelCoral', 4.6, 0.5, 3.2, 0, 0.3, 0);
       gb.finalize(arm);
     }
@@ -540,16 +546,17 @@ export function buildRides(ctx) {
     }
     const RIDER_SEAT = 3;                 // the south-facing chair (a = π/2), nearest the gate
     const AMBIENT_AMP = 1.08, RIDE_AMP = 1.38, RIDE_LEN = 60;
-    let riding = false, riderSeat = -1, rideT = 0, amp = AMBIENT_AMP, orbit = 0.6;
+    let riding = false, riderSeat = -1, rideT = 0, amp = AMBIENT_AMP;
     // arm.rotation.z = amp * sin(t * 0.78): the gondola swings in the x-y plane through (PX, PY, PZ).
     const ride = {
       id: 'pendulum', name: '怒海摆锤', done: false, seat: null,
       stat: 'A 字支架高 31m · 臂长 22m · 摆角 ±62°（乘坐时加大到 ±79°）· 座舱自转',
-      board() { riding = true; riderSeat = RIDER_SEAT; rideT = 0; orbit = 0.6; this.done = false; this.seat = seats[RIDER_SEAT]; return this.seat; },
+      get angle() { return arm.rotation.z; },   // exposed for the self-test / debug API
+      board() { riding = true; riderSeat = RIDER_SEAT; rideT = 0; this.done = false; this.seat = seats[RIDER_SEAT]; return this.seat; },
       canExit() { return riding; },
       exit() { riding = false; riderSeat = -1; this.seat = null; return { x: PX, z: PZ + 7.0, heading: 0 }; },
       update(dt, t) {
-        if (riding) { rideT += dt; orbit += dt * 0.14; if (rideT >= RIDE_LEN) this.done = true; }
+        if (riding) { rideT += dt; if (rideT >= RIDE_LEN) this.done = true; }
         amp += ((riding ? RIDE_AMP : AMBIENT_AMP) - amp) * Math.min(1, dt * 0.7);
         arm.rotation.z = amp * Math.sin(t * 0.78);
         gond.rotation.y = t * 1.1;
@@ -557,8 +564,13 @@ export function buildRides(ctx) {
       camera(pos, look) {
         const th = arm.rotation.z, s = Math.sin(th), c = Math.cos(th);
         const gx = PX + s * ARM, gy = PY - c * ARM;      // gondola centre (arm swings in the x-y plane)
-        pos.set(PX + s * ARM * 0.5 + Math.sin(orbit) * 5.5, Math.max(3.2, gy * 0.55 + 9.5), PZ + 16 + Math.cos(orbit) * 2.5);
-        look.set(PX + s * ARM * 0.45, gy + 0.4, PZ);
+        // Ride camera: mounted on the arm's arc, 4.2 m inside the gondola (R = 17.8 from the pivot) and 6.4 m south of
+        // the swing plane. It swings through the same arc as the gondola (y 8.2 → 22.8, x ±17.5) and looks at the
+        // gondola: level-ish at the bottom looking down on the seat, outward and downward at the top of the swing.
+        // Clearance: A-frame planes at z=PZ+4.2 (±0.3) → camera at z=PZ+6.4 is ≥1.9 m south of them; the gate sign
+        // top is y 6.6 at z=PZ+7.6 → camera stays ≥1.6 m above it; lowest camera height is 8.2 m.
+        pos.set(PX + s * 17.8, PY - c * 17.8, PZ + 6.4);
+        look.set(gx, gy + 0.8, PZ);
       },
     };
     rides.pendulum = ride;
@@ -636,28 +648,32 @@ export function buildRides(ctx) {
   }
 
   // =====================================================================
-  // 6. BUMPER CARS PAVILION at (-104,-2) — ambient, 8 moving cars
+  // 6. BUMPER CARS PAVILION at (-102,0) — 25.2 × 16.4 m rink (2.02× the old 17.6 × 11.6), 4 cars
   // =====================================================================
   {
-    const PX = -104, PZ = -2;
-    B.boxB('asphalt', 17.6, 0.1, 11.6, PX, 0, PZ);
-    B.boxB('paintWhite', 18.6, 0.12, 0.18, PX, 0.04, PZ - 6.1); B.boxB('paintWhite', 18.6, 0.12, 0.18, PX, 0.04, PZ + 6.1);
-    B.boxB('paintWhite', 0.18, 0.12, 12.4, PX - 9.1, 0.04, PZ); B.boxB('paintWhite', 0.18, 0.12, 12.4, PX + 9.1, 0.04, PZ);
-    for (const sx of [-8.6, -2.9, 2.9, 8.6]) for (const sz of [-5.4, 5.4]) { B.boxB('steelDark', 0.24, 4.3, 0.24, PX + sx, 0.1, PZ + sz); col.addCircle(PX + sx, PZ + sz, 0.22, 'pav-post'); }
-    for (const sz of [-5.4, 5.4]) B.box('steelDark', 17.6, 0.24, 0.24, PX, 4.4, PZ + sz);
-    for (const sx of [-8.6, -5.8, -2.9, 0, 2.9, 5.8, 8.6]) B.beam('steelDark', [PX + sx, 4.5, PZ - 5.4], [PX + sx, 4.5, PZ + 5.4], 0.16, 0.16);
-    B.box('roofSlate', 19.2, 0.16, 6.6, PX, 5.05, PZ - 2.75, 0, 0.16, 0); B.box('roofSlate', 19.2, 0.16, 6.6, PX, 5.05, PZ + 2.75, 0, -0.16, 0);
-    B.box('steelWhite', 19.4, 0.2, 0.3, PX, 5.6, PZ);
-    B.box('fabricTeal', 19.2, 0.7, 0.06, PX, 4.72, PZ + 5.6); B.box('fabricTeal', 0.06, 0.7, 11.4, PX + 8.75, 4.72, PZ);
-    B.box('stuccoNavy', 8.5, 1.4, 0.22, PX, 5.95, PZ + 5.62);
-    B.sign('碰碰车', { bg: '#1f3556', fg: '#fff6e0', accent: '#3fe0ff', sub: 'BUMPER CARS · 海风湾电玩馆' }, 8.4, 1.32, PX, 5.95, PZ + 5.75, 0);
-    for (let i = 0; i < 16; i++) { B.sphere('bulbWarm', 0.11, PX - 8.2 + i * 1.09, 4.82, PZ + 5.68, { seg: 5 }); fx.bulbs.push(PX - 8.2 + i * 1.09, 4.82, PZ + 5.68); }
-    fence(B, col, PX - 9.0, PZ + 6.3, PX - 2.2, PZ + 6.3, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + 2.2, PZ + 6.3, PX + 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' });
-    fence(B, col, PX - 9.0, PZ - 6.3, PX + 9.0, PZ - 6.3, { h: 1.0, mat: 'steelYellow' });
-    fence(B, col, PX - 9.0, PZ - 6.3, PX - 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + 9.0, PZ - 6.3, PX + 9.0, PZ + 6.3, { h: 1.0, mat: 'steelYellow' });
-    const cols = ['steelCoral', 'steelTeal', 'steelYellow', 'steelMint', 'steelNavy', 'steelCoral', 'steelYellow', 'steelTeal'];
+    const PX = -102, PZ = 0;
+    const HX = 12.6, HZ = 8.2;      // asphalt half extents → 25.2 × 16.4 m = 413.3 m² (old 204.2 m²)
+    const FX = 12.8, FZ = 8.7;      // fence half extents (0.2 m / 0.5 m outside the asphalt, same margin as before)
+    const COLX = [-12.2, -4.1, 4.1, 12.2], ROWZ = [-7.8, 7.8];   // roof-post grid: 4 columns × 2 rows (centre bay stays clear for the gate)
+    B.boxB('asphalt', HX * 2, 0.1, HZ * 2, PX, 0, PZ);
+    B.boxB('paintWhite', HX * 2 + 1.0, 0.12, 0.18, PX, 0.04, PZ - HZ - 0.3); B.boxB('paintWhite', HX * 2 + 1.0, 0.12, 0.18, PX, 0.04, PZ + HZ + 0.3);
+    B.boxB('paintWhite', 0.18, 0.12, HZ * 2 + 1.0, PX - HX - 0.3, 0.04, PZ); B.boxB('paintWhite', 0.18, 0.12, HZ * 2 + 1.0, PX + HX + 0.3, 0.04, PZ);
+    for (const sx of COLX) for (const sz of ROWZ) { B.boxB('steelDark', 0.24, 4.3, 0.24, PX + sx, 0.1, PZ + sz); col.addCircle(PX + sx, PZ + sz, 0.22, 'pav-post'); }
+    for (const sz of ROWZ) B.box('steelDark', FX * 2, 0.24, 0.24, PX, 4.4, PZ + sz);
+    for (const sx of [-12.2, -8.15, -4.1, 0, 4.1, 8.15, 12.2]) B.beam('steelDark', [PX + sx, 4.5, PZ - 7.8], [PX + sx, 4.5, PZ + 7.8], 0.16, 0.16);
+    B.box('roofSlate', FX * 2 + 1.0, 0.16, 8.9, PX, 4.95, PZ - 4.35, 0, 0.10, 0); B.box('roofSlate', FX * 2 + 1.0, 0.16, 8.9, PX, 4.95, PZ + 4.35, 0, -0.10, 0);
+    B.box('steelWhite', FX * 2 + 1.2, 0.2, 0.3, PX, 5.6, PZ);
+    B.box('fabricTeal', FX * 2 + 0.8, 0.7, 0.06, PX, 4.70, PZ + 8.25); B.box('fabricTeal', 0.06, 0.7, FZ * 2 - 0.8, PX + FX - 0.25, 4.70, PZ);
+    B.box('stuccoNavy', 8.5, 1.4, 0.22, PX, 5.95, PZ + 8.30);
+    B.sign('碰碰车', { bg: '#1f3556', fg: '#fff6e0', accent: '#3fe0ff', sub: 'BUMPER CARS · 海风湾电玩馆' }, 8.4, 1.32, PX, 5.95, PZ + 8.42, 0);
+    for (let i = 0; i < 16; i++) { B.sphere('bulbWarm', 0.11, PX - 8.2 + i * 1.09, 4.82, PZ + 8.36, { seg: 5 }); fx.bulbs.push(PX - 8.2 + i * 1.09, 4.82, PZ + 8.36); }
+    fence(B, col, PX - FX, PZ + FZ, PX - 2.4, PZ + FZ, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + 2.4, PZ + FZ, PX + FX, PZ + FZ, { h: 1.0, mat: 'steelYellow' });
+    fence(B, col, PX - FX, PZ - FZ, PX + FX, PZ - FZ, { h: 1.0, mat: 'steelYellow' });
+    fence(B, col, PX - FX, PZ - FZ, PX - FX, PZ + FZ, { h: 1.0, mat: 'steelYellow' }); fence(B, col, PX + FX, PZ - FZ, PX + FX, PZ + FZ, { h: 1.0, mat: 'steelYellow' });
+    const cols = ['steelCoral', 'steelTeal', 'steelYellow', 'steelMint'];
+    const N_CARS = 4;                               // 1 player car (cars[0]) + 3 NPC cars
     const cars = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < N_CARS; i++) {
       const c = new THREE.Group();
       const gb = new GeoBuilder({ ...M, _b: M[cols[i]] }, atlas);
       gb.sphere('_b', 0.95, 0, 0.52, 0, { seg: 12, sx: 1.0, sy: 0.55, sz: 1.25 });
@@ -668,47 +684,128 @@ export function buildRides(ctx) {
       scene.add(c); cars.push(c);
     }
     const seat = makeSeat(cars[0], 0, 1.04, -0.16, 0);
-    const RIDE_LEN = 25, BX = 7.5, BZ = 4.5;   // car centre stays inside the 8.8 × 5.8 m rink (fence / posts clear)
-    const rv = new THREE.Vector2(0, -1);        // rider car heading as (x, z) unit vector
-    let riding = false, rideT = 0;
+    const RIDE_LEN = 25;
+    // rink is 25.2 × 16.4 m (x ±12.6, z ±8.2); the car footprint (r ≈ 1.25) stays inside the white line and clear of the fence
+    const BX = HX - 1.35, BZ = HZ - 1.45;                          // 11.25 × 6.75 m of car-centre travel
+    const CAR_R = 1.0, POST_R = 0.22, POST_CLEAR = CAR_R + POST_R;   // car-car contact = 2·CAR_R
+    const POSTS = [];
+    for (const sx of COLX) for (const sz of ROWZ) POSTS.push([PX + sx, PZ + sz]);
+    const vel = new THREE.Vector2(0, 0);            // player-car velocity (x, z) in m/s — the car MOVES along this vector
+    let hdg = Math.PI;                              // player-car heading ry (forward = (sin hdg, cos hdg)); starts facing north
+    let riding = false, rideT = 0, bumpCount = 0, bumpCooldown = 0, stun = 0, alignT = 0;
     rides.bumper = {
       id: 'bumper', name: '碰碰车', done: false, seat: null,
-      stat: '电玩馆大棚 17.6 × 11.6m · 8 辆碰碰车 · 乘坐约 25 秒',
+      stat: '电玩馆大棚 25.2 × 16.4m · 4 辆碰碰车（1 玩家 + 3 NPC）· 约 25 秒',
+      bumpCount: 0,
+      get cars() { return cars; },   // exposed for the self-test / debug API
+      get speed() { return +(vel.x * Math.sin(hdg) + vel.y * Math.cos(hdg)).toFixed(3); },   // signed speed along the nose
+      get vel() { return { x: +vel.x.toFixed(3), z: +vel.y.toFixed(3) }; },
+      get heading() { return +hdg.toFixed(4); },
+      // debug / self-test hook: place the player car with an explicit velocity (gameplay never calls this)
+      debugSet(x, z, heading, vx, vz) { cars[0].position.set(x, 0.12, z); hdg = heading; vel.set(vx, vz); stun = 0; alignT = 0; },
       board() {
-        riding = true; rideT = 0; this.done = false; this.seat = seat;
-        cars[0].position.set(PX, 0.12, PZ + 3.4); rv.set(0, -1);
-        cars[0].rotation.y = Math.atan2(rv.x, rv.y);
+        riding = true; rideT = 0; vel.set(0, 0); hdg = Math.PI; bumpCount = 0; bumpCooldown = 0; stun = 0; alignT = 0;
+        this.bumpCount = 0; this.done = false; this.seat = seat;
+        cars[0].position.set(PX, 0.12, PZ);          // start mid-rink, nose pointing north (NPC loops stay ≥ 2.3 m from the centre → no spawn overlap)
+        cars[0].rotation.y = hdg;
         return seat;
       },
       canExit() { return riding; },
-      exit() { riding = false; this.seat = null; return { x: PX, z: PZ + 8.5, heading: 0 }; },
-      update(dt, t) {
+      exit() { riding = false; this.seat = null; return { x: PX, z: PZ + FZ + 2.4, heading: 0 }; },   // 2.4 m south of the gate (z = 11.1)
+      update(dt, t, inp) {
+        if (bumpCooldown > 0) bumpCooldown -= dt;
         if (riding) {
           rideT += dt; if (rideT >= RIDE_LEN) this.done = true;
-          // auto-cruise: slow wobble steering + bounce off the rink walls and the other cars
-          let a = Math.atan2(rv.x, rv.y) + Math.sin(t * 0.83 + 0.6) * 1.5 * dt;
-          rv.set(Math.sin(a), Math.cos(a));
-          const sp = 4.6;
-          let x = cars[0].position.x + rv.x * sp * dt, z = cars[0].position.z + rv.y * sp * dt;
-          if (x < PX - BX) { x = PX - BX; rv.x = Math.abs(rv.x); }
-          if (x > PX + BX) { x = PX + BX; rv.x = -Math.abs(rv.x); }
-          if (z < PZ - BZ) { z = PZ - BZ; rv.y = Math.abs(rv.y); }
-          if (z > PZ + BZ) { z = PZ + BZ; rv.y = -Math.abs(rv.y); }
-          for (let i = 1; i < 8; i++) {
-            const dx = x - cars[i].position.x, dz = z - cars[i].position.z, d = Math.hypot(dx, dz);
-            if (d > 1e-3 && d < 1.75) {
-              const nx = dx / d, nz = dz / d, dot = rv.x * nx + rv.y * nz;
-              if (dot < 0) { rv.x -= 2 * dot * nx; rv.y -= 2 * dot * nz; }
-              x = clamp(cars[i].position.x + nx * 1.75, PX - BX, PX + BX);
-              z = clamp(cars[i].position.z + nz * 1.75, PZ - BZ, PZ + BZ);
+          const I = inp || {};
+          // keyboard W/S or joystick up/down = throttle; A/D, arrows or joystick left/right = steering
+          // (heading ry: forward = (sin ry, cos ry) in x/z; a LEFT turn increases ry — so A / joystick-left is +)
+          const thr = (I.f ? 1 : 0) - (I.b ? 1 : 0) + (I.mf !== undefined ? clamp(I.mf, -1, 1) : 0);
+          const st = (I.l ? 1 : 0) - (I.r ? 1 : 0) - (I.ms !== undefined ? clamp(I.ms, -1, 1) : 0);
+          let throttle = clamp(thr, -1, 1);
+          const steering = clamp(st, -1, 1);
+          const MAX_F = 5.4, MAX_B = 3.0, ACC = 7.5, BRAKE = 9.0, DRAG = 2.4, TURN = 2.0;
+          const GRIP = 6.0;         // lateral velocity decay (1/s): arcade grip, a glancing hit still slides along the wall
+          const REST = 0.45;        // wall / post restitution on the normal component (tangent is kept)
+          const REST_NPC = 0.55;    // car-to-car restitution along the centre-to-centre normal
+          const ALIGN = 12.0;       // rad/s: the nose turns smoothly toward the velocity after a bounce (never a snap)
+          // short control lock after an impact: holding W must not instantly drive back into the wall and chatter
+          if (stun > 0) { stun -= dt; throttle = 0; }
+          if (alignT > 0) alignT -= dt;
+          // velocity vector in the heading frame: throttle / brake along the nose, drag, lateral grip, steering
+          let fx = Math.sin(hdg), fz = Math.cos(hdg);
+          let vF = vel.x * fx + vel.y * fz;
+          let vS = vel.x * fz - vel.y * fx;
+          if (throttle > 0.05) vF += (vF < 0 ? BRAKE : ACC) * throttle * dt;
+          else if (throttle < -0.05) vF += (vF > 0 ? BRAKE : ACC * 0.8) * throttle * dt;
+          else vF -= vF * Math.min(1, DRAG * dt);
+          vF = clamp(vF, -MAX_B, MAX_F);
+          vS -= vS * Math.min(1, GRIP * dt);
+          // steering only bites while rolling; reversing flips the turn like a real car
+          hdg += steering * TURN * clamp(Math.abs(vF) / 2.2, 0, 1) * Math.sign(vF) * dt;
+          fx = Math.sin(hdg); fz = Math.cos(hdg);
+          vel.set(fx * vF + fz * vS, fz * vF - fx * vS);
+          // after a bounce the car travels along its reflected velocity while the nose swings toward that direction at a
+          // capped rate (ALIGN) — the position always follows the velocity vector, so the body never teleports/flips
+          if (alignT > 0 && vel.length() > 0.35) {
+            let d = Math.atan2(vel.x, vel.y) - hdg;
+            d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI;
+            hdg += clamp(d, -ALIGN * dt, ALIGN * dt);
+          }
+          if (hdg > Math.PI) hdg -= TAU; else if (hdg < -Math.PI) hdg += TAU;
+          let x = cars[0].position.x + vel.x * dt, z = cars[0].position.z + vel.y * dt;
+          let impact = 0;
+          // rink walls: mirror ONLY the normal component, v' = v - (1+e)(v·n)n → the tangent keeps sliding along the wall
+          if (x < PX - BX) { x = PX - BX; if (vel.x < 0) { impact = Math.max(impact, -vel.x); vel.x = -vel.x * REST; } }
+          if (x > PX + BX) { x = PX + BX; if (vel.x > 0) { impact = Math.max(impact, vel.x); vel.x = -vel.x * REST; } }
+          if (z < PZ - BZ) { z = PZ - BZ; if (vel.y < 0) { impact = Math.max(impact, -vel.y); vel.y = -vel.y * REST; } }
+          if (z > PZ + BZ) { z = PZ + BZ; if (vel.y > 0) { impact = Math.max(impact, vel.y); vel.y = -vel.y * REST; } }
+          // roof posts on the rink border: normal = post centre → car centre
+          for (const p of POSTS) {
+            const dx = x - p[0], dz = z - p[1], d = Math.hypot(dx, dz);
+            if (d > 1e-4 && d < POST_CLEAR) {
+              const nx = dx / d, nz = dz / d, vn = vel.x * nx + vel.y * nz;
+              x = p[0] + nx * POST_CLEAR; z = p[1] + nz * POST_CLEAR;
+              if (vn < 0) { impact = Math.max(impact, -vn); vel.x -= (1 + REST) * vn * nx; vel.y -= (1 + REST) * vn * nz; }
             }
           }
+          // NPC cars keep their own patrol paths; on contact the player gets an impulse along the centre-to-centre normal
+          // computed from the RELATIVE normal speed (so a head-on hit bounces back, a glancing side hit only deflects a little,
+          // and being rammed by a moving NPC pushes the player's car too); then the two bodies are pushed apart
+          for (let i = 1; i < N_CARS; i++) {
+            const dx = x - cars[i].position.x, dz = z - cars[i].position.z, d = Math.hypot(dx, dz), minD = CAR_R * 2;
+            if (d > 1e-4 && d < minD) {
+              const nx = dx / d, nz = dz / d;
+              const om = 0.42 + (i % 3) * 0.12, a = t * om + i * 0.9, rr = 6.4 + (i % 3) * 1.8;
+              const nvx = -Math.sin(a) * rr * 1.10 * om, nvz = Math.cos(a + i) * rr * 0.64 * om;   // NPC patrol velocity
+              const vn = (vel.x - nvx) * nx + (vel.y - nvz) * nz;
+              if (vn < 0) {
+                impact = Math.max(impact, -vn);
+                const j = (1 + REST_NPC) * (-vn);
+                vel.x += j * nx; vel.y += j * nz;
+                const sp = vel.length(); if (sp > 7.0) vel.multiplyScalar(7.0 / sp);   // cap: a hard ram never launches the car
+              }
+              x = clamp(cars[i].position.x + nx * minD, PX - BX, PX + BX);
+              z = clamp(cars[i].position.z + nz * minD, PZ - BZ, PZ + BZ);
+            }
+          }
+          if (impact > 0.8 && bumpCooldown <= 0) {
+            bumpCooldown = 0.3; bumpCount++; this.bumpCount = bumpCount;
+            if (ctx.audio && ctx.audio.bumperHit) ctx.audio.bumperHit();
+          }
+          if (impact > 0.3) {
+            // soft post-hit (scaled by the normal impact speed) + let the nose turn toward the bounced velocity
+            stun = Math.max(stun, clamp(impact * 0.07, 0.10, 0.30));
+            alignT = Math.max(alignT, 0.45);
+          }
           cars[0].position.set(x, 0.12, z);
-          cars[0].rotation.y = Math.atan2(rv.x, rv.y);
+          cars[0].rotation.y = hdg;
         }
-        for (let i = riding ? 1 : 0; i < 8; i++) {
-          const a = t * (0.42 + (i % 3) * 0.12) + i * 0.9, rr = 3.2 + (i % 4) * 1.15;
-          const x = PX + Math.cos(a) * rr * 1.22, z = PZ + Math.sin(a * 1.0 + i) * rr * 0.52;
+        // NPC cars (and the player car while nobody is riding) cruise on their own loops
+        for (let i = riding ? 1 : 0; i < N_CARS; i++) {
+          // three nested patrol loops (|x| ≤ 7.0/9.0/11.0 m, |z| ≤ 4.1/5.3/6.4 m, inside BX/BZ) whose closest approach to the
+          // rink centre is ≥ 2.3 m (> the 2.0 m car-car contact distance, so the player's centre spawn is never overlapped)
+          const a = t * (0.42 + (i % 3) * 0.12) + i * 0.9, rr = 6.4 + (i % 3) * 1.8;
+          const x = PX + Math.cos(a) * rr * 1.10, z = PZ + Math.sin(a * 1.0 + i) * rr * 0.64;
           cars[i].position.set(x, 0.12, z);
           cars[i].rotation.y = a * 1.0 + 1.2 + Math.sin(t * 2.1 + i) * 0.6;
         }
@@ -716,12 +813,12 @@ export function buildRides(ctx) {
       camera(pos, look) {
         const c = cars[0].position, ry = cars[0].rotation.y;
         const fx = Math.sin(ry), fz = Math.cos(ry);
-        pos.set(clamp(c.x - fx * 4.2, PX - 8.0, PX + 8.0), 2.9, clamp(c.z - fz * 4.2, PZ - 4.7, PZ + 4.7));   // high enough to see over the other cars, low enough to clear the 4.4m roof beams
+        pos.set(clamp(c.x - fx * 4.2, PX - FX + 1.1, PX + FX - 1.1), 2.9, clamp(c.z - fz * 4.2, PZ - FZ + 1.6, PZ + FZ - 1.6));   // high enough to see over the other cars, low enough to clear the 4.4 m roof beams; stays inside the posts/fence
         look.set(c.x + fx * 1.2, 1.15, c.z + fz * 1.2);
       },
     };
-    inter.push({ id: 'bumper', name: '碰碰车', prompt: '坐进碰碰车（免费）', x: PX, z: PZ + 7.2, r: 3.2, y: 0, iy: 2.0 });
-    fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里的碰碰车大棚，8 辆小车在场内追逐碰撞；坐进去就会自动巡游撞车，可按 E 提前下车。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 13 });
+    inter.push({ id: 'bumper', name: '碰碰车', prompt: '坐进碰碰车（免费）', x: PX, z: PZ + FZ + 0.9, r: 3.2, y: 0, iy: 2.0 });
+    fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里 25 × 16m 的碰碰车大棚，4 辆小车在场内碰撞追逐；坐进去后 W/S 前进倒车、A/D 转向（触屏推摇杆），撞车撞墙会反弹，可按 E 随时下车。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 19 });
   }
 
   // =====================================================================
