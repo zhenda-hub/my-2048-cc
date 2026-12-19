@@ -207,6 +207,96 @@ function texFacade(wall, cols, rows, seed) {
   return { map: tex(c), emissive: tex(ce) };
 }
 
+// ---- shared canvas sign-text layout: auto-fit + safe margins + bilingual lines ----
+// All canvas signage (the SignAtlas signs, the park map board, …) goes through drawSignText():
+//   * every line is measured with measureText() and auto-shrunk until it fits the safe content box
+//     (no more hard-coded font sizes that clip CJK glyphs at the left/right edge);
+//   * glyphs are placed with textBaseline='middle' using actualBoundingBox metrics and stacked
+//     inside SIGN_SAFE, so nothing sits under the decorative border or under the stall roof trim
+//     (which covers the bottom ~17% of a shop fascia — that used to cut the English subtitle in half);
+//   * each draw is recorded in signTextAudit (text, sub, canvas size, box, per-line glyph bounds)
+//     so tests can assert safe margins and "every sign with Chinese text also has an English line".
+export const signTextAudit = [];
+const MAIN_FAMILY = '"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+const MAIN_WEIGHT = 900;
+const SUB_FAMILY = '"Trebuchet MS","Microsoft YaHei",Arial,sans-serif';
+const SUB_WEIGHT = 700;
+// logical sign space is 512×128. Border strokes: outer 10 (5..123), inner 4 (18..110).
+// Keep text inside x 44..468, y 24..100: clears the borders, corner dots and the bottom trim band.
+export const SIGN_SAFE = Object.freeze({ x0: 44, y0: 24, x1: 468, y1: 100 });
+const glyphAsc = (m, size) => (Number.isFinite(m.actualBoundingBoxAscent) ? m.actualBoundingBoxAscent : size * 0.78);
+const glyphDesc = (m, size) => (Number.isFinite(m.actualBoundingBoxDescent) ? m.actualBoundingBoxDescent : size * 0.18);
+const glyphH = (m, size) => glyphAsc(m, size) + glyphDesc(m, size);
+
+function fitLine(ctx, text, weight, family, size, maxW, maxH) {
+  const apply = (s) => { ctx.font = `${weight} ${s.toFixed(2)}px ${family}`; };
+  let s = size;
+  apply(s);
+  let m = ctx.measureText(text);
+  const w0 = m.width || 1;
+  if (w0 > maxW) { s *= maxW / w0; apply(s); m = ctx.measureText(text); }
+  const h0 = glyphH(m, s);
+  if (h0 > maxH) { s *= maxH / h0; apply(s); m = ctx.measureText(text); }
+  // one more width pass (font metrics are not perfectly linear after shrinking)
+  if (m.width > maxW) { s *= maxW / (m.width || 1); apply(s); m = ctx.measureText(text); }
+  return { size: s, width: m.width, asc: glyphAsc(m, s), desc: glyphDesc(m, s), height: glyphH(m, s) };
+}
+
+export function drawSignText(ctx, opts = {}) {
+  const {
+    text = '', sub = '', fg = '#fff6e0', accent = '#f2b84b', shadow = true,
+    box = SIGN_SAFE, mainBase = sub ? 72 : 86, subBase = 27, gap = 5,
+    canvasW = 512, canvasH = 128, label = 'sign', meta = null,
+  } = opts;
+  const { x0, y0, x1, y1 } = box;
+  const maxW = x1 - x0, maxH = y1 - y0;
+  const cx = (x0 + x1) / 2;
+  let mainSize = mainBase, subSize = subBase;
+  let mm = fitLine(ctx, text, MAIN_WEIGHT, MAIN_FAMILY, mainSize, maxW, maxH);
+  let ms = sub ? fitLine(ctx, sub, SUB_WEIGHT, SUB_FAMILY, subSize, maxW, maxH) : null;
+  // vertical fit: shrink both lines together until glyph boxes + gap fit the safe height
+  for (let k = 0; k < 4; k++) {
+    const total = mm.height + (ms ? gap + ms.height : 0);
+    if (total <= maxH + 0.05) break;
+    const f = maxH / total;
+    mainSize = mm.size * f; subSize = ms ? ms.size * f : subSize;
+    mm = fitLine(ctx, text, MAIN_WEIGHT, MAIN_FAMILY, mainSize, maxW, maxH);
+    ms = sub ? fitLine(ctx, sub, SUB_WEIGHT, SUB_FAMILY, subSize, maxW, maxH) : null;
+  }
+  const total = mm.height + (ms ? gap + ms.height : 0);
+  const top = y0 + (maxH - total) / 2;
+  const mainY = top + mm.asc;
+  const mainBottom = mainY + mm.desc;
+  const subY = ms ? mainBottom + gap + ms.asc : 0;
+  const subBottom = ms ? subY + ms.desc : mainBottom;
+  const draw = (mainFill, subFill, dx, dy) => {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = mainFill;
+    ctx.font = `${MAIN_WEIGHT} ${mm.size.toFixed(2)}px ${MAIN_FAMILY}`;
+    ctx.fillText(text, cx + dx, mainY + dy);
+    if (ms) {
+      ctx.fillStyle = subFill;
+      ctx.font = `${SUB_WEIGHT} ${ms.size.toFixed(2)}px ${SUB_FAMILY}`;
+      ctx.fillText(sub, cx + dx, subY + dy);
+    }
+  };
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (shadow) draw('rgba(0,0,0,0.5)', 'rgba(0,0,0,0.5)', 5, 5);
+  draw(fg, accent, 0, 0);
+  ctx.restore();
+  signTextAudit.push({
+    label, meta,
+    text, sub, hasSub: !!ms,
+    canvasW, canvasH,
+    box: [x0, y0, x1, y1],
+    main: { size: +mm.size.toFixed(2), x0: cx - mm.width / 2, x1: cx + mm.width / 2, y0: mainY - mm.asc, y1: mainBottom, width: mm.width, height: mm.height },
+    subLine: ms ? { size: +ms.size.toFixed(2), x0: cx - ms.width / 2, x1: cx + ms.width / 2, y0: subY - ms.asc, y1: subBottom, width: ms.width, height: ms.height } : null,
+    totalHeight: total,
+  });
+  return { mainSize: mm.size, subSize: ms ? ms.size : 0, totalHeight: total };
+}
+
 // ---- sign atlas: draws Chinese signage into one canvas shared by a single material ----
 export class SignAtlas {
   constructor() {
@@ -239,15 +329,12 @@ export class SignAtlas {
     // corner dots
     x.fillStyle = accent;
     for (const [dx, dy] of [[34, 34], [LW - 34, 34], [34, LH - 34], [LW - 34, LH - 34]]) { x.beginPath(); x.arc(dx, dy, 7, 0, 7); x.fill(); }
-    const mainSize = opts.sub ? 72 : 86;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `900 ${mainSize}px "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif`;
-    x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillText(text, LW / 2 + 5, (opts.sub ? 52 : 64) + 5);
-    x.fillStyle = fg; x.fillText(text, LW / 2, opts.sub ? 52 : 64);
-    if (opts.sub) {
-      x.font = '600 27px "Trebuchet MS","Microsoft YaHei",Arial,sans-serif';
-      x.fillStyle = accent; x.fillText(opts.sub, LW / 2, 104);
-    }
+    // bilingual main + sub text: auto-fit, safe margins, shared helper (never hard-coded width)
+    drawSignText(x, {
+      text, sub: opts.sub || '', fg, accent,
+      box: SIGN_SAFE, canvasW: LW, canvasH: LH,
+      label: 'atlas', meta: { cell: idx, col, row },
+    });
     x.restore();
     this.texture.needsUpdate = true;
     // UV rect for PlaneGeometry (v=1 at top of cell)

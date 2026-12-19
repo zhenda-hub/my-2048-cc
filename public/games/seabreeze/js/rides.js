@@ -81,7 +81,7 @@ export function buildRides(ctx) {
     B.pushFrame(CX + 8.6, 0, CZ + 9.6, -0.5);
     B.boxB('stuccoTeal', 2.8, 2.5, 2.4, 0, 0, 0); B.box('stuccoCream', 3.1, 0.18, 2.7, 0, 2.59, 0);
     B.box('glass', 2.0, 1.0, 0.08, 0, 1.75, 1.22); B.box('planks', 2.2, 0.08, 0.45, 0, 1.2, 1.4);
-    B.box('stuccoNavy', 2.6, 0.6, 0.12, 0, 2.95, 1.2); B.sign('操作间', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a' }, 2.4, 0.5, 0, 2.95, 1.27, 0);
+    B.box('stuccoNavy', 2.6, 0.6, 0.12, 0, 2.95, 1.2); B.sign('操作间', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'CONTROL ROOM' }, 2.4, 0.5, 0, 2.95, 1.27, 0);
     B.popFrame();
     col.addBox(CX + 8.6, CZ + 9.6, 1.6, 1.4, -0.5, 'hut');
     // --- rotating wheel ---
