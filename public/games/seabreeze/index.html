@@ -57,6 +57,7 @@
         <button id="btn-cruise" type="button" title="自动巡航 (C)">◎ 巡航 <kbd>C</kbd></button>
         <button id="btn-mute" type="button" title="静音 / 取消静音 (M)"><span class="mute-lbl"><span class="mute-i" data-m="off">🔊 声音</span><span class="mute-i" data-m="on">🔇 静音</span></span> <kbd>M</kbd></button>
         <button id="btn-help" type="button" title="操作说明 (H)">? 说明 <kbd>H</kbd></button>
+        <button id="btn-fullscreen" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤢ 退出</span></span></button>
         <span class="fps" id="fps"><span id="fps-num">--</span> fps</span>
       </div>
     </div>
@@ -120,6 +121,7 @@
       <span class="toast-i" data-k="nav-cancel">已取消前往「<span class="toast-name"></span>」的导航</span>
       <span class="toast-i" data-k="nav-arrive">已到达「<span class="toast-name"></span>」</span>
       <span class="toast-i" data-k="welcome">欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧</span>
+      <span class="toast-i" data-k="fs-unsupported">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span>
     </div>
     <div id="lockhint">点击画面锁定鼠标转视角 · 或按住鼠标拖动 · 滚轮缩放</div>
 
@@ -209,7 +211,8 @@
           <div><kbd>互动</kbd></div><p>右下「互动」键：乘坐 / 下车、领气球、吃小吃、退出巡航，全部免费；有可互动目标时按钮会金色闪烁，底部提示条也可以直接点</p>
           <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会弹出「ⓘ 设施名 · 点开」小胶囊，点它展开完整介绍，× 关闭或 8 秒后自动收起；轻点场景里的设施也能打开介绍卡片</p>
           <div><kbd>小地图</kbd></div><p>角落小地图右侧一排：目的地 | + − | 导航条。轻点「目的地」弹出列表；轻点地图标记或列表项开始导航，导航条用箭头指路并显示剩余距离，到达自动结束。点 + / − 或双指捏合在两档间切换：角落小地图 ↔ 带侧边栏列表的大地图</p>
-          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明；有外接键盘时 N / C / M / H 同样可用</p>
+          <div><kbd>右上按钮</kbd></div><p>时段（黄昏 / 夜晚 / 正午）、自动巡航、声音开关、操作说明、全屏；有外接键盘时 N / C / M / H 同样可用</p>
+          <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。关闭开局说明时也会自动请求一次全屏。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>
           <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
           <div><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Esc</kbd></div><p>地图打开时：↑↓ / Home / End 移动列表高亮，Enter 前往 / 取消导航，Esc 依次关闭列表、大地图（不退出游戏）</p>
@@ -235,6 +238,7 @@
         <div><kbd>M</kbd></div><p>静音 / 取消静音：程序化合成的声音——海浪与风、海鸥、八音盒（旋转木马/摩天轮）、过山车轰鸣、跳楼机提示音与下坠风声、汽笛、大摆锤与碰碰车启动音、气球/小吃/跳跃落地等反馈音</p>
         <div><kbd>R</kbd></div><p>回到入口广场</p>
         <div><kbd>H</kbd></div><p>打开 / 关闭这份操作说明（右上角「? 说明」按钮同效，Esc 也能关闭）</p>
+        <div><kbd>全屏</kbd></div><p>右上角「⛶ 全屏」按钮进入 / 退出全屏（隐藏浏览器地址栏与标签栏，画面按窗口尺寸重排）；全屏时按钮显示「⤢ 退出」，按 Esc 同样退出全屏</p>
       </div>
       <h3>推荐路线</h3>
       <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩）→ 市集主街逛摊位（气球小铺 / 海风小吃）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩 → 海风码头乘摆渡船环灯塔。</p>
