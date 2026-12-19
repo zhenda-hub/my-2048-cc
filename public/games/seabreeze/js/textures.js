@@ -403,6 +403,8 @@ export function buildMaterials() {
   def('pool', std({ color: 0x2fa9c4, roughness: 0.05, metalness: 0.55, envMapIntensity: 1.5 }), 1, false);
   def('glass', std({ color: 0x16324a, metalness: 0.88, roughness: 0.07, envMapIntensity: 1.5 }), 1, true);
   def('glassLamp', std({ color: 0xfff3d0, emissive: 0xffc36b, emissiveIntensity: 0.25, roughness: 0.3 }), 1, false);
+  // lighthouse lantern room glazing: clear glass so the lamp core / lens inside stays visible at night
+  def('lanternGlass', std({ color: 0xe4f0ff, emissive: 0xffd9a0, emissiveIntensity: 0.04, metalness: 0.12, roughness: 0.05, transparent: true, opacity: 0.2, envMapIntensity: 1.8, depthWrite: false, side: THREE.DoubleSide }), 1, false);
   def('screen', std({ color: 0x9fe6ff, metalness: 0.25, roughness: 0.06, transparent: true, opacity: 0.42, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }), 1, false); // jet ski curved windscreen sheet
   def('bulbWarm', std({ color: 0xfff1c9, emissive: 0xffb85c, emissiveIntensity: 0.9, roughness: 0.4 }), 1, false);
   def('neonPink', std({ color: 0xff8fb8, emissive: 0xff4f98, emissiveIntensity: 1.2, roughness: 0.4 }), 1, false);

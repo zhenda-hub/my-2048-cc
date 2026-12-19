@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.js';
 import { shoreX, natH } from './world.js';
 
 export function createEnvironment(scene, renderer, T) {
+  const TAU_ = Math.PI * 2;
   const shared = {
     uTime: { value: 0 },
     uNight: { value: 0 },
@@ -73,13 +74,7 @@ export function createEnvironment(scene, renderer, T) {
           vec3 cc = mix(cloudDay, cloudNight, n);
           col = mix(col, cc, cov * smoothstep(0.0, 0.16, h) * 0.86);
         }
-        // stars
-        if (n > 0.02 && h > 0.02) {
-          vec2 sp = floor(d.xz / (d.y + 0.35) * 190.0);
-          float st = step(0.9965, hash(sp));
-          float tw = 0.6 + 0.4 * sin(uTime * 2.0 + hash(sp + 3.0) * 40.0);
-          col += vec3(0.8, 0.9, 1.0) * st * tw * n * smoothstep(0.02, 0.25, h) * 1.4;
-        }
+        // (stars are a separate Points field added below — the old in-shader grid hash looked like a lattice)
         // below horizon: hazy sea colour
         vec3 seaHaze = mix(mix(vec3(0.42, 0.36, 0.32), vec3(0.52, 0.66, 0.80), z), vec3(0.015, 0.025, 0.05), n);
         if (h < 0.0) col = mix(col, seaHaze, clamp(-h * 9.0, 0.0, 1.0));
@@ -91,6 +86,148 @@ export function createEnvironment(scene, renderer, T) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(780, 32, 20), skyMat);
   sky.frustumCulled = false; sky.renderOrder = -10; sky.name = 'sky';
   scene.add(sky);
+
+  // ---------------- Star field (night only, one additive Points draw call) ----------------
+  // Replaces the old in-shader `floor(dir.xz/(dir.y+0.35)*190)` lattice, which produced visible grid rows of
+  // square stars. Real seeded PRNG: uniform-area points on the upper hemisphere, magnitude power law, colour
+  // temperature palette, a tilted Milky Way band (dense small stars + soft glow blobs), per-star twinkle in
+  // the vertex shader (no per-frame CPU work), moon-proximity + horizon extinction in the shader.
+  const starUniforms = {
+    uTime: shared.uTime, uNight: shared.uNight, uMoonDir: shared.uMoonDir,
+    uPixelRatio: { value: 1 },
+  };
+  const starInfo = { main: 1150, milky: 0, glow: 0, total: 0, moonMask: [0.992, 0.9985] };
+  let stars;
+  {
+    const mulberry32 = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const rnd = mulberry32(0x5ea2b7e);
+    const gauss = () => { let u = 0; do { u = rnd(); } while (u < 1e-7); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU_ * rnd()); };
+    const R = 640;   // inside the 780 sky dome, well inside camera far=1500
+    const pos = [], col = [], size = [], bright = [], phase = [], speed = [], type = [];
+    const push = (d, c, s, b, sp, ty) => {
+      pos.push(d[0] * R, d[1] * R, d[2] * R);
+      col.push(c[0], c[1], c[2]);
+      size.push(s); bright.push(b); phase.push(rnd() * TAU_); speed.push(sp); type.push(ty);
+    };
+    // Colour-temperature palette (weights sum 1): blue-white / cool white / white / warm yellow / orange / red-orange
+    const PAL = [
+      [[0.72, 0.82, 1.00], 0.16], [[0.86, 0.91, 1.00], 0.20], [[1.00, 0.96, 0.88], 0.26],
+      [[1.00, 0.87, 0.68], 0.22], [[1.00, 0.74, 0.52], 0.12], [[1.00, 0.58, 0.42], 0.04],
+    ];
+    const pickCol = (cool = false) => {
+      let u = rnd();
+      if (cool) u *= 0.62;   // Milky Way leans cool white/blue
+      for (const [c, w] of PAL) { if (u < w) return c; u -= w; }
+      return PAL[0][0];
+    };
+    const tint = (c, jit = 0.06) => [c[0] + (rnd() - 0.5) * jit, c[1] + (rnd() - 0.5) * jit, c[2] + (rnd() - 0.5) * jit];
+    // 1) Main field: equal-area sampling on the upper hemisphere (y uniform in cos(elevation) → no pole clustering)
+    for (let i = 0; i < starInfo.main; i++) {
+      const y = 0.004 + rnd() * 0.996, r = Math.sqrt(Math.max(0, 1 - y * y)), a = rnd() * TAU_;
+      const m = Math.pow(rnd(), 2.7);                         // magnitude: lots of faint, few bright
+      let b = 0.42 + 1.5 * m, s = 1.7 + 2.3 * Math.pow(m, 1.25);
+      if (rnd() < 0.035) { b *= 1.45 + 0.6 * rnd(); s += 2.2 + 3.2 * rnd(); }   // rare bright stars (bigger halo)
+      push([r * Math.cos(a), y, r * Math.sin(a)], tint(pickCol()), s, b, 0.55 + 2.1 * rnd(), 0);
+    }
+    // 2) Milky Way: a tilted great circle with gaussian spread + slow clumping along the band
+    const mn = new THREE.Vector3(0.42, 0.55, 0.72).normalize();
+    const bu = new THREE.Vector3().crossVectors(mn, new THREE.Vector3(0, 1, 0)).normalize();
+    const bv = new THREE.Vector3().crossVectors(mn, bu).normalize();
+    const bandDir = (phi, off) => {
+      const co = Math.cos(off), so = Math.sin(off), cp = Math.cos(phi), sp2 = Math.sin(phi);
+      return [ (bu.x * cp + bv.x * sp2) * co + mn.x * so, (bu.y * cp + bv.y * sp2) * co + mn.y * so, (bu.z * cp + bv.z * sp2) * co + mn.z * so ];
+    };
+    let guard = 0;
+    while (starInfo.milky < 1500 && guard++ < 20000) {
+      const phi = rnd() * TAU_, off = gauss() * 0.075;
+      const d = bandDir(phi, off);
+      if (d[1] < 0.01) continue;
+      const clump = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(phi * 2.3 + 0.7)) * (0.6 + 0.4 * Math.sin(phi * 5.1 + 2.0));
+      if (rnd() > clump) continue;
+      const fall = Math.exp(-(off * off) / (2 * 0.075 * 0.075));
+      const b = (0.28 + 0.70 * Math.pow(rnd(), 1.8)) * (0.5 + 0.5 * fall);
+      const s = 1.5 + 1.5 * Math.pow(rnd(), 1.5);
+      push(d, tint(pickCol(true), 0.05), s, b, 0.4 + 1.4 * rnd(), 0);
+      starInfo.milky++;
+    }
+    while (starInfo.glow < 420 && guard++ < 26000) {
+      const phi = rnd() * TAU_, off = gauss() * 0.11;
+      const d = bandDir(phi, off);
+      if (d[1] < 0.01) continue;
+      const clump = 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(phi * 2.3 + 0.7));
+      if (rnd() > clump) continue;
+      // many large, very faint soft blobs overlap into a continuous haze (no discrete blue balls)
+      push(d, [0.72, 0.75, 0.88], 34 + 36 * rnd(), 0.018 + 0.02 * rnd(), 0.0, 1);
+      starInfo.glow++;
+    }
+    starInfo.total = starInfo.main + starInfo.milky + starInfo.glow;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1));
+    geo.setAttribute('aBright', new THREE.Float32BufferAttribute(bright, 1));
+    geo.setAttribute('aPhase', new THREE.Float32BufferAttribute(phase, 1));
+    geo.setAttribute('aSpeed', new THREE.Float32BufferAttribute(speed, 1));
+    geo.setAttribute('aType', new THREE.Float32BufferAttribute(type, 1));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), R * 1.02);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: starUniforms,
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: /* glsl */`
+        attribute vec3 aColor;
+        attribute float aSize, aBright, aPhase, aSpeed, aType;
+        uniform float uTime, uNight, uPixelRatio;
+        uniform vec3 uMoonDir;
+        varying vec3 vColor;
+        varying float vAlpha, vType;
+        // same cloud field as the sky shader (first 3 octaves, rescaled) so stars sit *behind* night clouds
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+        float fbm3(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * noise(p); p = p*2.03 + vec2(17.3, 9.1); a *= 0.5; } return s * 1.11; }
+        void main() {
+          vec3 dir = normalize(position);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float tw = 0.76 + 0.24 * sin(uTime * aSpeed + aPhase);            // gentle twinkle, CPU-free
+          float md = dot(dir, uMoonDir);
+          float moonFade = 1.0 - smoothstep(0.992, 0.9985, md);              // keep the moon disc / halo clear
+          float hFade = smoothstep(-0.005, 0.14, dir.y);                     // atmospheric extinction near horizon
+          float cloudDim = 1.0;
+          if (dir.y > 0.0) {
+            vec2 cp = dir.xz / (dir.y + 0.18) * 1.15 + vec2(uTime * 0.006, uTime * 0.002);
+            float cov = smoothstep(0.50, 0.78, fbm3(cp * 1.3) * 0.72 + fbm3(cp * 3.1 + 4.0) * 0.36);
+            cloudDim = 1.0 - cov * smoothstep(0.0, 0.16, dir.y) * 0.9;
+          }
+          float vis = smoothstep(0.02, 0.75, uNight) * moonFade * hFade * cloudDim;
+          vAlpha = aBright * vis * mix(tw, 1.0, aType);
+          vColor = aColor;
+          vType = aType;
+          gl_PointSize = min(max(aSize * uPixelRatio, 1.5), 110.0);
+        }`,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        varying vec3 vColor;
+        varying float vAlpha, vType;
+        void main() {
+          vec2 q = gl_PointCoord * 2.0 - 1.0;
+          float r2 = dot(q, q);
+          if (r2 > 1.0) discard;
+          float halo = exp(-r2 * 3.4);
+          float core = smoothstep(0.62, 0.16, sqrt(r2));     // flat-topped core: survives 2-3 px point sizes
+          float starA = core + halo * 0.16 * (1.0 - r2);
+          float blobA = halo * halo * 0.5;
+          float a = mix(starA, blobA, vType) * vAlpha;
+          if (a < 0.001) discard;
+          gl_FragColor = vec4(vColor * a, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    stars = new THREE.Points(geo, mat);
+    stars.name = 'stars'; stars.frustumCulled = false; stars.renderOrder = -8; stars.visible = false;
+    scene.add(stars);
+  }
 
   // ---------------- Ocean ----------------
   const oceanMat = new THREE.ShaderMaterial({
@@ -272,7 +409,7 @@ export function createEnvironment(scene, renderer, T) {
   const _sunPos = new THREE.Vector3(), _sd = new THREE.Vector3();
 
   const env = {
-    shared, sky, ocean, sun, hemi, ambient,
+    shared, sky, ocean, sun, hemi, ambient, stars, starInfo,
     update(dt, focus, night, noon = 0) {
       const z = noon * (1 - night);
       shared.uTime.value += dt;
@@ -296,6 +433,11 @@ export function createEnvironment(scene, renderer, T) {
       scene.fog.color.copy(shared.uFogColor.value);
       scene.fog.density = shared.uFogDensity.value;
       sky.position.copy(focus).setY(0);
+      // star field rides with the sky dome; pixel-scaled point sizes, hidden in daytime (no draw call)
+      const pr = renderer.getPixelRatio();
+      if (pr !== starUniforms.uPixelRatio.value) starUniforms.uPixelRatio.value = pr;
+      stars.position.set(focus.x, 0, focus.z);
+      stars.visible = night > 0.015;
       ocean.position.set(0, 0, 0);
     },
   };
