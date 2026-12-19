@@ -1,8 +1,9 @@
 // Dynamic rides & attractions. Each ride exposes: id, board(), canExit(), exit(), update(dt,t),
 // camera(pos, look) and a `done` flag that main.js polls to detach the player.
 import * as THREE from './vendor/three.module.js';
-import { GeoBuilder, natH } from './world.js';
+import { GeoBuilder, natH, shoreX, northShore, southShore, walkH } from './world.js';
 import { fence, lamp, bench, bin, planter } from './park.js';
+import { createJetski } from './jetski.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -891,8 +892,9 @@ export function buildRides(ctx) {
     };
     place(0);
     const ride = {
-      id: 'ferry', name: '海风号 · 摆渡船', done: false, seat: null, 
+      id: 'ferry', name: '海风号 · 摆渡船', done: false, seat: null,
       stat: `航线约 ${Math.round(L)}m · 航速 6.5m/s · 途经灯塔外海`,
+      boatPos() { return boat.position; },
       board() { u = 0; v = 0; riding = true; speed = 0; this.done = false; this.seat = seat; return seat; },
       canExit() { return riding; },   // [E] returns to the pier dock
       exit() { riding = false; this.seat = null; return { x: 144, z: 20, heading: 0 }; },
@@ -919,6 +921,46 @@ export function buildRides(ctx) {
   }
 
   // =====================================================================
+  // 7b. JET SKI FLEET  "海风摩托艇" — three free-roam watercraft at three different shores (east / north / south)
+  // =====================================================================
+  {
+    const JET_DEFS = [
+      {
+        id: 'jetski', name: '海风摩托艇 · 珊瑚号', en: 'Sea Breeze Jet Ski · Coral', icon: 'jetski',
+        x: shoreX(44) + 3.9, z: 44, h: Math.PI / 2, anchor: { x: 106, z: 44 },
+        palette: { body: 'steelCoral', accent: 'steelYellow', flash: 'steelTeal', signBg: '#1f3556', flag: 'fabricCoral', ring: 'steelCoral' },
+        along: [0, 1], inland: [-1, 0],
+        desc: '停在金湾沙滩水线旁的珊瑚红水上摩托：骑上去自己开——W 油门、S 刹车/倒车、A 左转、D 右转，拖动鼠标环视，三面海与四座小岛都能去；按 E 在最近的沙滩或岛岸下艇，再按 E 原地回到艇上。',
+      },
+      {
+        id: 'jetski2', name: '海风摩托艇 · 青浪号', en: 'Sea Breeze Jet Ski · Teal', icon: 'jetski',
+        x: 30, z: northShore(30) - 3.8, h: Math.PI, anchor: { x: 30, z: northShore(30) + 4.2 },
+        palette: { body: 'steelTeal', accent: 'canvasCream', flash: 'steelCoral', signBg: '#1f8a86', flag: 'fabricTeal', ring: 'steelTeal' },
+        along: [1, 0], inland: [0, 1],
+        desc: '停在北岸沙滩水线旁的青绿水上摩托（北岸步道尽头往北即到）：操作同上，出门就是北海，正对听潮岛。',
+      },
+      {
+        id: 'jetski3', name: '海风摩托艇 · 金浪号', en: 'Sea Breeze Jet Ski · Gold', icon: 'jetski',
+        x: -30, z: southShore(-30) + 3.8, h: 0, anchor: { x: -30, z: southShore(-30) - 4.2 },
+        palette: { body: 'steelYellow', accent: 'steelCoral', flash: 'steelNavy', signBg: '#b8482f', flag: 'fabricYellow', ring: 'steelYellow' },
+        along: [1, 0], inland: [0, -1],
+        desc: '停在南岸沙滩水线旁的芥末黄水上摩托（入口广场往南走到南岸沙滩即到）：操作同上，出门就是南海，正对珊瑚岛。',
+      },
+    ];
+    const fleet = [];
+    for (const def of JET_DEFS) {
+      const a = def.anchor;
+      const jetAnchor = { id: def.id, name: def.name, prompt: '骑上摩托艇（免费）', x: a.x, z: a.z, r: 6.4, y: Math.max(0, walkH(a.x, a.z)), iy: 2.0 };
+      const jetski = createJetski(ctx, { ferry: rides.ferry, anchor: jetAnchor, def });
+      rides[def.id] = jetski;
+      fleet.push(jetski);
+      inter.push(jetAnchor);
+      fac.push({ id: def.id, name: def.name, en: def.en, desc: def.desc, x: a.x, z: a.z, icon: def.icon, kind: 'ride', r: 10 });
+    }
+    rides.jetskiFleet = fleet;
+  }
+
+  // =====================================================================
   // 8. Lighthouse rotating beam (night only)
   // =====================================================================
   {
@@ -932,6 +974,6 @@ export function buildRides(ctx) {
   }
 
   // Always-updated rides (main.js skips the active ride here — it is stepped once by the riding branch instead).
-  rides.list = [rides.ferris, rides.coaster, rides.drop, rides.carousel, rides.pendulum, rides.bumper, rides.ferry, rides.lighthouseBeam];
+  rides.list = [rides.ferris, rides.coaster, rides.drop, rides.carousel, rides.pendulum, rides.bumper, rides.ferry, ...rides.jetskiFleet, rides.lighthouseBeam];
   return rides;
 }

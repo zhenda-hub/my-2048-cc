@@ -1,8 +1,9 @@
 // Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
 import * as THREE from './vendor/three.module.js';
 import { buildMaterials, rng, signTextAudit } from './textures.js';
-import { GeoBuilder, Colliders, walkH, WORLD } from './world.js';
+import { GeoBuilder, Colliders, walkH, WORLD, coastI, ISLANDS, islandNorm, isOnPier } from './world.js';
 import { createEnvironment } from './environment.js';
+import { createSea } from './sea.js';
 import { buildPark, drawParkMap } from './park.js';
 import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets } from './mapnav.js';
 import { buildRides } from './rides.js';
@@ -11,6 +12,7 @@ import { createPlayer } from './character.js';
 import { createDog } from './dog.js';
 import { createFountain } from './fountain.js';
 import { createAudio } from './audio.js';
+import { BUMP_NAME } from './jetski.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -87,6 +89,8 @@ const atlas = M._atlas;
 const B = new GeoBuilder(M, atlas);
 const ctx = { B, M, T, atlas, col, fx, facilities: [], interactables: [], scene };
 buildPark(ctx);
+const sea = createSea(ctx);   // L1 sea dressing (static parts merge into B; animated parts update in frame())
+ctx.sea = sea;
 const rides = buildRides(ctx);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
@@ -126,6 +130,13 @@ const audio = createAudio();
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
+// jet ski fleet: wire player sync + feedback for every boat (real objects name what was hit; borders get their own notice)
+for (const j of rides.jetskiFleet || []) {
+  j.setPlayer(player);
+  j.onBump((tag) => { if (game.mode === 'riding' && game.activeRide === j) { toast('jetski-hit', 1700, { name: BUMP_NAME[tag] || '障碍物' }); audio.jetskiBump(true); } });
+  j.onEdge((tag) => { if (game.mode === 'riding' && game.activeRide === j) { toast(tag === 'shore' ? 'jetski-shallow' : 'jetski-edge', 1800); audio.jetskiBump(false); } });
+}
+function returnJetskisHome() { for (const j of rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
 const dog = createDog(scene, col, player);
 
 // ---------------------------------------------------------------- game state
@@ -471,16 +482,30 @@ function setTime(idx) {
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
-function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
 // Rides whose "get off" prompt names the vehicle instead of just the ride.
+// Jet skis: you can interact either at the dynamic beach anchor (it.x/z, which follows the boat's nearest dry sand)
+// OR whenever you are standing right next to the boat itself (measured to the hull), whichever is closer.
+const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
 function findNearestInteractable() {
   let best = null, bd = 1e9;
   for (const it of ctx.interactables) {
-    const d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
-    if (d < it.r && Math.abs(player.pos.y - (it.y || 0)) < 1.6 && d < bd) { bd = d; best = it; }
+    let d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
+    let ok = d < it.r && Math.abs(player.pos.y - (it.y || 0)) < 1.6;
+    if (it.id && it.id.indexOf('jetski') === 0) {
+      const r = rides[it.id];
+      if (r) {
+        d = Math.min(d, Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
+        const nearAnchor = Math.hypot(player.pos.x - it.x, player.pos.z - it.z) < JETSKI_ANCHOR_R && Math.abs(player.pos.y - (it.y || 0)) < 1.6;
+        const nearBoat = Math.hypot(player.pos.x - r.x, player.pos.z - r.z) < JETSKI_BOAT_R && Math.abs(player.pos.y - Math.max(0, r.y)) < 2.2;
+        ok = nearAnchor || nearBoat;
+        if (ok) d = Math.min(Math.hypot(player.pos.x - it.x, player.pos.z - it.z), Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
+      }
+    }
+    if (ok && d < bd) { bd = d; best = it; }
   }
   return best;
 }
@@ -493,6 +518,7 @@ function boardRide(ride) {
   seat.add(player.root);
   player.root.position.set(0, -0.9, 0); player.root.rotation.set(0, 0, 0);
   player.setSitting(true);
+  player.setRidePose(ride.id === 'jetski' ? 'jetski' : null);   // hands on the handlebar while driving the jet ski
   if (navigator.vibrate) { /* no-op on desktop */ }
 }
 function exitRide() {
@@ -622,6 +648,7 @@ function tryInteract() {
       else if (it.id === 'carousel') toast('carousel', 2600);
       else if (it.id === 'pendulum') toast('pendulum', 2600);
       else if (it.id === 'bumper') toast(isTouch ? 'bumper-touch' : 'bumper', 3200);
+      else if (ride.kind === 'jetski') toast('jetski', 3200);
     }
   }
 }
@@ -663,6 +690,11 @@ function setCruise(on) {
 
 // ---------------------------------------------------------------- zones & HUD
 function zoneName(x, z) {
+  // offshore islands + the three-sided ring sea first (they sit outside the park); the pier deck stays "海风码头 · 栈桥"
+  for (const isl of ISLANDS) if (islandNorm(x, z, isl) < 1.08) return isl.name;
+  if (coastI(x, z) < -3.0 && !isOnPier(x, z)) return '环岛外海';
+  if (z < -110) return '北岸沙滩';
+  if (z > 129.5) return '南岸沙滩';
   if (z > 114) return '入口广场 · 迎宾前庭';
   if (z >= 94 && Math.abs(x) <= 30) return '入口广场';
   if (z > -15 && Math.abs(x) <= 16) return '市集主街';
@@ -1222,6 +1254,25 @@ mini.addEventListener('pointercancel', mapPtEnd);
 mini.addEventListener('lostpointercapture', mapPtEnd);
 mini.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// true horizontal facing of the player rig (world matrix +z axis): follows the seat/vehicle while riding
+const _fwd3 = new THREE.Vector3();
+function playerFacing() {
+  player.root.updateWorldMatrix(true, false);
+  const e = player.root.matrixWorld.elements;
+  let x = e[8], z = e[10];
+  const l = Math.hypot(x, z);
+  if (l < 1e-5) return { x: Math.sin(player.heading), z: Math.cos(player.heading) };
+  return { x: x / l, z: z / l };
+}
+function mapArrowAngle() {
+  const f = playerFacing();
+  camera.getWorldDirection(_fwd3);
+  let cx = _fwd3.x, cz = _fwd3.z;
+  if (Math.hypot(cx, cz) < 1e-4) { cx = -Math.sin(cam.yaw); cz = -Math.cos(cam.yaw); }
+  // canvas rotation angle: the arrow is drawn pointing +X; heading / camera angle = atan2(z, x)
+  return { headingDeg: +(Math.atan2(f.z, f.x) * 180 / Math.PI).toFixed(2), camDeg: +(Math.atan2(cz, cx) * 180 / Math.PI).toFixed(2) };
+}
+
 // always the whole park; backing store is 880px so the enlarged panel stays sharp.
 // No text labels, crowd dots, tree hints or always-on pulse rings — only facility dots (from navTargets) and the active route.
 function drawMinimap(t) {
@@ -1281,14 +1332,16 @@ function drawMinimap(t) {
     mctx.fillStyle = '#e2604c'; mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 4 * k;
     mctx.beginPath(); mctx.arc(p.X, p.Z, 11 * k, 0, 7); mctx.fill(); mctx.stroke();
   }
-  // player arrow + view cone
+  // player arrow + view cone: true facing = the player root's world +z axis projected on XZ (works while seated on
+  // the jet ski, where player.heading is no longer updated); view sector = the real camera forward direction.
   const p = mapXY(player.pos.x, player.pos.z);
-  const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
-  const ang = Math.atan2(fz2, fx2);
+  const fa = playerFacing();
+  const fx2 = fa.x, fz2 = fa.z;
+  const ang = mapArrowAngle().camDeg * Math.PI / 180;
   const grad = mctx.createRadialGradient(p.X, p.Z, 8, p.X, p.Z, 140);
   grad.addColorStop(0, 'rgba(255,220,140,0.42)'); grad.addColorStop(1, 'rgba(255,220,140,0)');
   mctx.fillStyle = grad; mctx.beginPath(); mctx.moveTo(p.X, p.Z); mctx.arc(p.X, p.Z, 140, ang - 0.55, ang + 0.55); mctx.closePath(); mctx.fill();
-  mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(Math.cos(player.heading), Math.sin(player.heading))); mctx.scale(k, k);
+  mctx.save(); mctx.translate(p.X, p.Z); mctx.rotate(Math.atan2(fz2, fx2)); mctx.scale(k, k);
   mctx.fillStyle = '#ffe9b0'; mctx.strokeStyle = '#10263f'; mctx.lineWidth = 6;
   mctx.beginPath(); mctx.moveTo(26, 0); mctx.lineTo(-18, 16); mctx.lineTo(-8, 0); mctx.lineTo(-18, -16); mctx.closePath(); mctx.fill(); mctx.stroke();
   mctx.restore();
@@ -1377,9 +1430,10 @@ function frame() {
   dog.update(dt, elapsed, game.mode);
   env.update(dt, player.pos, night, noon);
   fountain.update(dt, elapsed, night);
+  sea.update(dt, elapsed, night, noon);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
-  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
@@ -1431,7 +1485,7 @@ function frame() {
     }
     // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
     // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : 4.5;
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : game.activeRide.id === 'jetski' ? 7 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -1464,7 +1518,8 @@ function frame() {
   cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
   const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
-  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive;
+  const jetFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? clamp(game.activeRide.speedNow / 14, 0, 1) * 6 : 0;
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive + jetFov;
   if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
 
   // --- HUD (throttled to ~10 Hz) ---
@@ -1515,7 +1570,11 @@ frame();
 // ---------------------------------------------------------------- debug / self-test API
 window.__park = {
   ready: true,
-  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env, fountain,
+  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env, fountain, sea,
+  get jetski() { return rides.jetski ? rides.jetski.state : null; },
+  get jetskis() { return (rides.jetskiFleet || []).map((j) => j.state); },
+  get jetskiFleet() { return rides.jetskiFleet || []; },
+  mapArrowAngle() { return mapArrowAngle(); },
   facilities: ctx.facilities, interactables: ctx.interactables,
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {
@@ -1529,7 +1588,7 @@ window.__park = {
       balloons: player.hasBalloons, boost: 0, juice: 0, night: +game.night.toFixed(3), nightTarget: game.nightTarget,
       noon: +game.noon.toFixed(3), noonTarget: game.noonTarget, timeIdx: game.timeIdx, timeLabel: TIME_NAMES[game.timeIdx],
       lightsOn: nightLights.filter(o => o.l.visible).length, npcPush: game.npcPush, rideLookYaw: +rideLook.yaw.toFixed(3), rideLookPitch: +rideLook.pitch.toFixed(3),
-      zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +player.heading.toFixed(2),
+      zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +Math.atan2(playerFacing().x, playerFacing().z).toFixed(2),
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
       distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
@@ -1552,7 +1611,7 @@ window.__park = {
   setFpsOverride(v) { fpsOverride = v == null ? null : +v; return fpsOverride; },
   measure: {
     parkBounds: { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: WORLD.maxZ },
-    landSize: '260m × 232m (x -130..130, z -116..116 incl. beach), pier to x=160, sea rendered to x=440',
+    landSize: 'park peninsula x -130..130, z -112..128 (east beach to x≈104), pier to x=160; three-sided sea (east/north/south) with approachable islands to x=200, z -174..182',
     ferrisTop: 57, ferrisRimRadius: 26, ferrisGondolas: 24,
     coasterLength: +rides.coaster.trackLength.toFixed(1), coasterCrest: +rides.coaster.crestHeight.toFixed(1),
     dropTowerTop: 40.2, pendulumFrame: 31, lighthouseTop: 30.6, gateWidth: 19.0, gateHeight: 14.6, gateTopWithFinial: 16.5,
@@ -1560,7 +1619,7 @@ window.__park = {
   },
   get drinksOnTable() { return tableDrinks.map((d) => ({ type: d.type, slot: d.slot, x: +d.group.position.x.toFixed(3), y: +d.group.position.y.toFixed(3), z: +d.group.position.z.toFixed(3) })); },
   get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
-  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
+  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
@@ -1578,7 +1637,7 @@ window.__park = {
   get mapListOpen() { return mmList.classList.contains('open'); },
   setMapZoom,
   map: {
-    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -140, x1: 200, z0: -125, z1: 128 } }; },
+    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -150, x1: 230, z0: -178, z1: 190 } }; },
     worldToScreen(wx, wz) { return mapToClient(wx, wz, mini.getBoundingClientRect(), MMSIZE); },
     screenToWorld(clientX, clientY) { return clientToMapWorld(clientX, clientY, mini.getBoundingClientRect(), MMSIZE); },
     facilityScreen(id) { const t = navById.get(id); return t ? mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE) : null; },

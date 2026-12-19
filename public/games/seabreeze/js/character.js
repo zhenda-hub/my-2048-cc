@@ -46,8 +46,8 @@ export function createPlayer(scene, col) {
     add(arm, B(0.1, 0.3, 0.11), mShirt, 0, -0.15, 0);
     const fore = new THREE.Group(); fore.position.set(0, -0.3, 0); arm.add(fore);
     add(fore, B(0.09, 0.26, 0.1), mSkin, 0, -0.13, 0);
-    add(fore, new THREE.SphereGeometry(0.055, 8, 6), mSkin, 0, -0.29, 0);
-    return { arm, fore };
+    const hand = add(fore, new THREE.SphereGeometry(0.055, 8, 6), mSkin, 0, -0.29, 0);
+    return { arm, fore, hand };
   };
   const mkLeg = (sx) => {
     const leg = new THREE.Group(); leg.position.set(sx * 0.105, 0.88, 0); body.add(leg);
@@ -85,8 +85,8 @@ export function createPlayer(scene, col) {
 
   const P = {
     root, pos: new THREE.Vector3(0, 0, 123.2), vel: new THREE.Vector3(), vy: 0, heading: Math.PI,
-    radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0,
-    sitting: false, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
+    radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
+    sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
     walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
   };
@@ -100,7 +100,7 @@ export function createPlayer(scene, col) {
   };
   P.setSitting = (on) => {
     P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0;
-    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; }
+    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; P.ridePose = null; P.driveBlend = 0; }
   };
   // Resting on a bench ('sit') or a beach sun lounger ('lie'): the body is parked at the seat anchor and
   // cannot be pushed by movement input or collisions until endResting() is called (main.js handles the input).
@@ -117,6 +117,9 @@ export function createPlayer(scene, col) {
     root.rotation.set(0, P.heading, 0);
     return true;
   };
+  // Driving pose (jet ski): while seated with ridePose === 'jetski' both arms reach forward and grip the handlebar;
+  // everything else (walk / run / jump / sit / balloons) is untouched.
+  P.setRidePose = (kind) => { P.ridePose = kind || null; if (!kind) P.driveBlend = 0; };
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
 
   const _cand = { x: 0, z: 0 };
@@ -198,6 +201,7 @@ export function createPlayer(scene, col) {
     P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
     P.restBlend += (((P.resting && P.resting.kind === 'sit') ? 1 : 0) - P.restBlend) * Math.min(1, dt * 8);
     P.lieBlend += (((P.resting && P.resting.kind === 'lie') ? 1 : 0) - P.lieBlend) * Math.min(1, dt * 6);
+    P.driveBlend += (((P.ridePose === 'jetski' && P.sitting) ? 1 : 0) - P.driveBlend) * Math.min(1, dt * 12);
     P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
     const sw = Math.sin(P.phase), cw = Math.cos(P.phase);
     const mb = P.moveBlend, rb = P.runBlend, ab = P.airBlend, sb = P.sitBlend;
@@ -282,6 +286,17 @@ export function createPlayer(scene, col) {
       torsoY = m(torsoY, 0);
       headX = m(headX, 0.06);
     }
+    // jet ski driving (db): both arms reach forward, elbows slightly bent, hands on the handlebar grips (blended in/out)
+    const db = P.driveBlend;
+    if (db > 0.001) {
+      armLx += (-1.0 - armLx) * db;
+      armLz += (-0.12 - armLz) * db;
+      foreLx += (-0.42 - foreLx) * db;
+      armRx += (-1.0 - armRx) * db;
+      armRz += (0.12 - armRz) * db;
+      foreRx += (-0.42 - foreRx) * db;
+      bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
+    }
     LL.leg.rotation.x = legLx; LR.leg.rotation.x = legRx;
     LL.knee.rotation.x = kneeLx; LR.knee.rotation.x = kneeRx;
     LL.leg.rotation.z = legLz; LR.leg.rotation.z = legRz;
@@ -309,7 +324,7 @@ export function createPlayer(scene, col) {
     bodyY: body.position.y, bodyRx: body.rotation.x, bodyRz: body.rotation.z,
     torsoY: torso.rotation.y, torsoRx: torso.rotation.x, headX: head.rotation.x, rootPitch: root.rotation.x,
     runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend,
-    restBlend: P.restBlend, lieBlend: P.lieBlend, speed: P.speed,
+    restBlend: P.restBlend, lieBlend: P.lieBlend, driveBlend: P.driveBlend, ridePose: P.ridePose, speed: P.speed,
   });
   // world-space bounding box of the body rig (balloons excluded) — debug / verification of the lying pose
   P.bbox = () => {
@@ -325,6 +340,8 @@ export function createPlayer(scene, col) {
     return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z], size: [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z] };
   };
   P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
+  // world positions of the two hand centres (used to verify the handlebar grip pose)
+  P.hands = () => [AL.hand.getWorldPosition(new THREE.Vector3()), AR.hand.getWorldPosition(new THREE.Vector3())];
   P.teleport(0, 123.2, Math.PI);
   return P;
 }

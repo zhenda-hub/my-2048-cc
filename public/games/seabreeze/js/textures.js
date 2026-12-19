@@ -359,6 +359,8 @@ export function buildMaterials() {
   const M = {};
   const def = (key, mat, uvScale = 4, cast = true) => { mat.userData = { uvScale, cast }; M[key] = mat; };
   // grounds
+  def('sandBeach', std({ map: T.sand, color: 0xf0dcb0, roughness: 0.94 }), 5.0, false);   // offshore island sand dome
+  def('islandGrass', std({ map: T.grass, color: 0x9fd07a, roughness: 0.95 }), 4.0, false); // offshore island grass cap
   def('paving', std({ map: T.paving, roughness: 0.92 }), 3.2, false);
   def('plaza', std({ map: T.plaza, roughness: 0.86 }), 5.0, false);
   def('asphalt', std({ map: T.asphalt, roughness: 0.95 }), 4.0, false);
@@ -401,6 +403,7 @@ export function buildMaterials() {
   def('pool', std({ color: 0x2fa9c4, roughness: 0.05, metalness: 0.55, envMapIntensity: 1.5 }), 1, false);
   def('glass', std({ color: 0x16324a, metalness: 0.88, roughness: 0.07, envMapIntensity: 1.5 }), 1, true);
   def('glassLamp', std({ color: 0xfff3d0, emissive: 0xffc36b, emissiveIntensity: 0.25, roughness: 0.3 }), 1, false);
+  def('screen', std({ color: 0x9fe6ff, metalness: 0.25, roughness: 0.06, transparent: true, opacity: 0.42, envMapIntensity: 1.6, depthWrite: false, side: THREE.DoubleSide }), 1, false); // jet ski curved windscreen sheet
   def('bulbWarm', std({ color: 0xfff1c9, emissive: 0xffb85c, emissiveIntensity: 0.9, roughness: 0.4 }), 1, false);
   def('neonPink', std({ color: 0xff8fb8, emissive: 0xff4f98, emissiveIntensity: 1.2, roughness: 0.4 }), 1, false);
   def('neonCyan', std({ color: 0x9ff0ff, emissive: 0x2fd8ff, emissiveIntensity: 1.2, roughness: 0.4 }), 1, false);

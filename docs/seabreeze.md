@@ -11,6 +11,8 @@
 | `js/main.js` | 渲染器、输入（键盘 + 鼠标 + 触屏）、交互状态机、第三人称相机、HUD、`window.__park` 调试 API |
 | `js/character.js` | 程序化人物、移动/跳跃/坐姿、长椅坐姿与躺椅躺姿（`setResting / endResting`，`restBlend / lieBlend`）；`inp.mf/ms` 支持摇杆模拟量 |
 | `js/dog.js` | 程序化宠物犬：造型、跟随 / 待命 / 坐下 / 瞬移、腿 / 尾巴 / 耳朵动画；`__park.dog` 调试字段 |
+| `js/sea.js` | L1 海面元素：浮标 / 帆船 / 小渔船 / 巡航快艇 / 远岛 / 海鸥 / 岸边泡沫圈 / 码头救生圈与护舷；`waveY()` 与海面着色器同公式；`__park.sea` 调试字段 |
+| `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
 | `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night)` 驱动，`__park.fountain` 暴露） |
 
@@ -34,7 +36,9 @@
 | `Esc` | 依次关闭：1× 目的地弹窗（焦点回 `#mm-list-btn`）→ 侧栏列表焦点（第一次 Esc 退出列表，地图仍开）→ 大地图（焦点回 `地图` 入口按钮）；不退出游戏、也不触发浏览器/游戏外的退出 |
 | 小地图标记（鼠标悬停） | 桌面鼠标悬停标记：canvas 画奶油色高亮圈、`#map-tip` 显示设施名、光标变 `pointer`；移出 / 拖动时清除；触屏不依赖悬停（点按仍是导航） |
 | 小地图标记 / 目的地图 / 侧边栏列表 | 开始步行导航：地图画沿步道的路线折线，导航条显示指向箭头 + 距离；到达自动结束。选中行同时加 `.on` 与 `aria-current="true"` |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、沙滩饮料站买咖啡或果汁（免费，饮品摆到沙滩休憩区小桌）、巡航时退出；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、沙滩饮料站买咖啡或果汁（免费，饮品摆到沙滩休憩区小桌）、巡航时退出（骑摩托艇时再按 `E` 下艇回沙滩）；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、巡航时退出；骑摩托艇时再按 `E` 下艇回沙滩 |
+| 骑摩托艇时 `W` `S` `A` `D` | `W` 油门（最高约 14 m/s）、`S` 刹车 / 倒车（约 −4.2 m/s）、`A` `D` 转向（带侧倾与少量侧滑惯性），松手滑行减速；鼠标拖动环视 |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
 | `H` / 右上 `? 说明` / `Esc` | 打开 / 关闭操作说明弹窗（`#help`，`aria-expanded` 同步在 `#btn-help` 上）；`H` 或 `Esc` 都能关，焦点在「开始游玩」按钮上时 `Enter` 也可关 |
 
@@ -44,7 +48,7 @@
 
 **手机 / 平板（横屏，`body.touch`）**
 
-- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。
+- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。骑摩托艇时摇杆 `ny` 向上推 = 油门（模拟量）、向下拉 = 刹车 / 倒车、`nx` 左右 = 转向；左推左转、右推右转。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
 - 设施介绍不再自动常驻：首次走进设施半径只弹出单行小胶囊（ⓘ + 设施名 +「展开」，高 ≥ 44px），点它才展开（触屏从底部出抽屉，见下）。
 - 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
@@ -150,9 +154,9 @@ npm run build
 - 倍率只有两档：`1×`（角落小地图）和 `mapZoomMax()`：
   - 高度上限 `vh * 0.9` 减面板 padding/border；宽度上限 `vw * 0.94` 再减侧边栏 17`--s` + flex gap 0.7`--s` + 分隔线 padding 0.7`--s` + 1px；取较小值 ÷ 1× 画布宽，上限 6×。桌面 1440×900 约 3.9×（786px）、平板 1024×768 约 4.7×（669px）、手机 844×390 约 3.0×（333px）、667×375 约 2.9×（320px）。
   `setMapZoom(z)` 以 `(1+max)/2` 为界吸附到两档；`+` 直接到最大、`−` 直接回最小，到档后按钮 `disabled`；滚轮上/下、双指张开/捏合也只是在两档间切换（捏合按相邻两次距离比 ±12% 触发）；`resize` 重新吸附。
-- **放大时的侧边栏** `.map-side`（默认 `display:none`，`.zoomed` 时显示，左侧有 1px 分隔线）：宽度 17`--s`，高度 = 地图画布高度（`height: calc(var(--s) * var(--map-k) * var(--mz))`，否则列表会把面板撑成长条并跑到屏幕外——踩过）。结构：标题 + 图例 → **设施信息卡**（未选时提示，选中后显示名称/英文名/描述/实时距离/「关闭」按钮）→ **设施列表**（按 游乐设施 / 地标 / 服务 / 摊位 分组，由 `ctx.facilities` 动态生成共 33 项（含海风饮料站、沙滩休憩区），`overflow-y:auto` 内部滚动，右侧显示距离）。
+- **放大时的侧边栏** `.map-side`（默认 `display:none`，`.zoomed` 时显示，左侧有 1px 分隔线）：宽度 17`--s`，高度 = 地图画布高度（`height: calc(var(--s) * var(--map-k) * var(--mz))`，否则列表会把面板撑成长条并跑到屏幕外——踩过）。结构：标题 + 图例 → **设施信息卡**（未选时提示，选中后显示名称/英文名/描述/实时距离/「关闭」按钮）→ **设施列表**（按 游乐设施 / 地标 / 服务 / 摊位 分组，由 `ctx.facilities` 动态生成（含海风饮料站、沙滩休憩区、3 艘海风摩托艇），`overflow-y:auto` 内部滚动，右侧显示距离）。
 - **步行导航（`js/mapnav.js`）**：
-  - `mapnav.js` 是纯函数模块（不依赖 DOM/Three，可 Node 直接 import）：`mapXY / mapToClient / clientToBacking / clientToMapWorld` 投影；`buildRoute(px,pz,tx,tz)` 在人工步道图（主街 / 喷泉环 / 步道 / 栈道 / 沙滩 / 码头 / 机械区环路 + 各设施入口）上 Dijkstra 寻路；`buildNavTargets(facilities, interactables)` 生成 30 个导航目标（去掉 `zone` 远景地标；有互动锚点的设施用锚点作终点，其余用手工入口 `NAV_OVERRIDES`；饮料站 `drinks → (56.8, 16)`、休憩区 `rest → (63.8, 5)` 为 G 组新增手工入口，共 32 个导航目标）。
+  - `mapnav.js` 是纯函数模块（不依赖 DOM/Three，可 Node 直接 import）：`mapXY / mapToClient / clientToBacking / clientToMapWorld` 投影；`buildRoute(px,pz,tx,tz)` 在人工步道图（主街 / 喷泉环 / 步道 / 栈道 / 沙滩 / 码头 / 机械区环路 + 各设施入口）上 Dijkstra 寻路；`buildNavTargets(facilities, interactables)` 生成导航目标（去掉 `zone` 远景地标；有互动锚点的设施用锚点作终点，其余用手工入口 `NAV_OVERRIDES`；饮料站 `drinks → (56.8, 16)`、休憩区 `rest → (63.8, 5)` 为手工入口；3 艘摩托艇各自一个目标）。
   - 选中方式：点大地图/小地图上的设施标记（`hitTestMapTarget`，22 CSS px 内取最近）、桌面 1× 点小地图下方「目的地」按钮（或 `L`）弹出 `#mm-list` 列表、或放大后点侧边栏列表项（两套列表共用 `navTargets`，都调 `selectDestination(id)` / `toggleDestination(id)`）。**触屏 1× 不提供 `#mm-list` 弹窗**（没有「目的地」按钮；目的地从放大后的侧边栏列表或直接点地图标记进入，外接键盘 `L` 在触屏 1× 为 no-op，放大态仍聚焦侧栏第一行）。再点已选中的侧边栏项、`#nav-cancel ×`、`#map-nav-clear`（结束导航）都会取消。
   - 导航条 `#nav-hud`（箭头 + 名称 + 距离 + ×）：1× 时在桌面浮在小地图上方、触屏排在缩放胶囊右侧并与小地图垂直居中（`left: calc(100% + 5.25--s)` 相对 `.minimap-stage`）；放大后浮在大地图顶部居中。**箭头指向**：不用最近的图节点（它在玩家走过节点后还在身后，会导致箭头来回指——踩过），而是 `lookaheadPoint()` 沿「玩家 → 路点」折线取前方 6m 处作为目标（`nav.nextX/nextZ`）；`trimRouteFrom()` 先把在玩家身后、绕路才经过的前导节点剪掉；方位相对**真实相机视线**（`camera.getWorldDirection` 的水平分量，不是 `cam.yaw`），右向量 = `(-fz, fx)`，`atan2(R·V, F·V)` 得 0° 正前、+90° 向右（顺时针，匹配 CSS `rotate()`）。`updateNav()` 在 10Hz HUD tick 里跑：每 0.9s 或离开上次起点 2.5m 重算 `buildRoute`，剪掉 2.2m 内已走过的路点，步行模式下进入 `arriveR` 自动 `completeNav()`（toast「已到达」）。
   - 绘制：`drawMinimap` 在玩家与路点/终点间画金色实线折线（深色描边 + `#f2b84b`，宽 6.8/12.8 × `k`），目标设施点加脉冲描边、终点画珊瑚色圆点 + 脉冲环；**只有导航激活时才有动画**。
@@ -177,9 +181,9 @@ npm run build
 
 - **原则**：翻译器只翻「稳定下来的文本节点」。任何 JS 反复整句重写都会把译文冲回中文；`display:none` 的文本会被跳过。因此会变的文本要么拆成「标签写一次 + 值节点」，要么做成静态节点池只切 class。
 - **静态节点池**（隐藏项不用 `display:none`，用 `position:absolute; opacity:0; visibility:hidden`；`.on` 回到文档流）：
-  - `#zone`：15 个 `.zone-i`（对应 `zoneName()` 的全部返回），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
+  - `#zone`：22 个 `.zone-i`（对应 `zoneName()` 的全部返回，含四座小岛 / 环岛外海 / 北岸沙滩 / 南岸沙滩），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
   - `#timeofday`：3 个 `.time-i`，`setTime()` 只切 `.on`。
-  - `#prompt-text`：18 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry + 触屏 / 桌面乘坐 + 巡航 + 新增 `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
+  - `#prompt-text`：21 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry / pendulum / bumper / jetski / jetski2 / jetski3 + 触屏 / 桌面乘坐 + 巡航 + `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
   - `#toast`：每个固定文案一个 `.toast-i[data-k]`（自带气泡样式），`toast(key, ms, {name})` 只加 `.on`；`exit / nav-cancel / nav-arrive` 的设施名是独立的 `.toast-name` 值节点。中文原文逐字保留。
   - `#info-kind`：4 个 `.kind-i`（游乐设施 / 摊位 / 服务 / 地标），`showInfo()` 只切 `.on`；`#info-en` 只写英文名本身（不再拼「类别 · 英文名」）。
   - `#btn-mute`：`.mute-lbl > .mute-i[data-m=off|on]` 两个静态文案，`refreshMute()` 只切按钮 `.off`（不再 `textContent=''` 重建）。
@@ -579,6 +583,72 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 挪位 / 朝向：饮料亭 `col` 为 `(60,16,hx2.6,hz1.85,ry-π/2)`，距 z=0 坡道边 14.6m、z=40 坡道边 22.6m、栈道围栏 6.21m（无重叠）；`coffee (56.8,14.7)` / `juice (56.8,17.3)` 的 `nearest` / `prompt` 正确，买完仍摆到小桌；两张躺椅 `col` 为 `ry=+1.571`，从侧面看靠背在陆侧、脚端（卷毛巾）指向海面 +x，小桌 / 托盘不穿插。
   - 计数：`facilities=33`、`navTargets=32`、`interactables=11`、`signAudit=91`（饮料站 3 块新牌均在 `SIGN_SAFE` 内、`hasSub=true`）；`pageErrors=[]`。
   - 截图（保留在 `.agents/shots/`）：`taskg-table-drinks.png`（桌上摆着咖啡 / 果汁）、`taskg-rest-area.png`（两张躺椅 + 小桌 + 小桌饮品）、`taskg-rest-sea-facing.png` / `taskg-lounger-profile.png`（躺椅面朝大海 +x，侧视靠背在陆侧、脚端朝海）、`taskg-drinks-beach.png`（新位置饮料亭）、`taskg-balloon-forecourt.png`、`taskg-snack-promenade.png`、`taskg-gelato-beach-surf.png`、`taskg-garden-east.png`、`taskg-garden-west.png`、`taskg-mechzone.png`、`taskg-pier-entrance.png`、`taskg-lighthouse-trail.png`、`taskg-map-zoom.png`。
+
+## 三面环海布局（`world.js` / `environment.js`）
+
+园区是西接大陆、东/北/南三面环海的半岛：
+
+- **海岸线函数**（`world.js`，海面着色器里有同款 GLSL，**改一处必须同步另一处**）：
+  - 东岸 `shoreX(z) = 104 + 3·sin(0.06z) + 1.5·sin(0.17z+0.8)`（沿用原式）；
+  - 北岸 `northShore(x) = -121 − 2.5·sin(0.045x) − 1.2·sin(0.11x+0.4)`（≈ −124.7…−117.3）；
+  - 南岸 `southShore(x) = 138 + 2.5·sin(0.04x+1.3) + 1.2·sin(0.1x)`（≈ 134.4…141.5）；
+  - `westPush(x) = 6·max(0, −142 − x)`：x 西于 `COAST.xWest = -142` 后南北岸线向外撇开，海在这里收口，西侧保留大陆；
+  - `coastI(x,z) = min(shoreX(z)−x, z−northShore(x)+push, southShore(x)−z+push)`：到最近海岸的有符号内陆距离（+ 内陆 / − 海上），供海面波浪、泡沫、摩托艇浅滩夹取和区域名用。
+- **地形**（`natH`）：以原来的东岸剖面为底（园内平地 0；东滩 x 52→`shoreX` 由 0 升到 0.3m；东侧海里 −(x−shore)·0.085），北/南岸再刻一条 4m 宽沙埂（水线 0 → 0.3m，再用 3m 缓回底面）；离南北岸 7m 以上的园区内部与改版前完全一致。`walkH` 在栈桥之后先查 `islandH`，再 `natH`；`isDeepWater = walkH < −0.35`，所以三面海岸都能走到水线（北岸可走到 z≈−129，南岸 z≈+145），再往外被深水挡住。`WORLD = { minX:-131, maxX:212, minZ:-134, maxZ:148 }`。
+- **地形网格**（`environment.js`）：`terrain-beach` 东滩/东海床（x 50..340, z −180..180，原网格）；新增 `terrain-beach-north`（x −160..50, z −172..−108）与 `terrain-beach-south`（x −160..50, z 124..176）两条沙岸条带（顶点色按 `natH` 干沙/湿沙/浅水/深水着色，与东滩同一套沙色）；`terrain-land` 草地网格在园区内保持 y=−0.02，园区外按 `natH−0.25` 下沉（藏在沙带与海面之下）。
+- **海面**：`ocean` 平面扩到 x −170..450、z −435..435（170×220 段）；顶点着色器用 `coastI` 算离岸距离：`off = smoothstep(0, 26, −i)` 调波浪幅度，并向内陆 `−6·smoothstep(0, 24, i)` 下沉，绝不穿出园内地面/沙滩；片元着色器的 `vDepth = max(0, −i)` 驱动三面的岸线泡沫带。
+- **小地图**（`park.js drawParkMap` + `mapnav.js MAP_BOUNDS`，两处同步）：范围扩为 `{ x0:-150, x1:230, z0:-178, z1:190 }`（`__park.map.state.bounds` 同值）；底图先铺整幅海面渐变，再用 `northShore → shoreX → southShore` 画半岛陆地多边形（西侧连大陆），四座小岛按 `ISLANDS` 椭圆画在海上。导航节点/路线（都在园区陆地上）不变，`navTargets` 仍 31 个。
+- **区域名**（`zoneName`，`#zone` 静态池 15→22 个 `.zone-i`）：先判四座小岛（`islandNorm < 1.08`）→ `coastI < -3` 且不在栈桥 →「环岛外海」→ `z < -110`「北岸沙滩」→ `z > 129.5`「南岸沙滩」→ 其余沿用原园区分区（栈桥仍是「海风码头 · 栈桥」）。
+- 回归：`natH` 在园区所有既有设施点与改版前一致（如 (92,−92)=0.073、(60,−80)=0.256、(84,45)=0.124；机械区/主街/广场均为 0），主街/喷泉/机械区/沙滩/栈桥/灯塔 teleport 均 `onGround=true`；从 (36,−100) 向北走 2.6s 到 (36,−107.8) 仍在步道，从 (0,122) 向南走到 (0,129.6) 可继续到南岸沙滩；北岸/南岸/岛上的小狗跟随正常（`dist 2.06, blocked 0, inDeepWater false`）。
+
+## 海面元素（L1，`js/sea.js`，`__park.sea`）
+
+`createSea(ctx)` 在 `buildPark` 之后、`buildRides` 之前调用（`main.js` 里 `ctx.sea = sea` 供摩托艇读障碍），静态道具直接用公园的 `GeoBuilder`（`ctx.B`）合批；动态的是一批小 Group，全部在 `sea.update(dt, elapsed, night, noon)` 里按 `dt/elapsed` 更新。除可到达小岛上的棕榈 / 礁石（给岛上行走进出加 `col` 圆）外不给玩家加碰撞。
+
+| 元素 | 数量 | 位置 / 动效 | 备注 |
+|---|---|---|---|
+| 可到达小岛 | 4 | 椰风岛 `(188,84)` rx12/rz9.5 峰高 2.8m（东海偏南）、海鸥岛 `(190,−82)` rx9/rz8 峰高 2.2m（东海偏北）、**听潮岛** `(−40,−164)` rx14/rz10 峰高 2.6m（北海）、**珊瑚岛** `(−10,172)` rx13/rz10 峰高 2.5m（南海）。沙穹（`sandBeach`）+ 浅滩沙裙 + 草顶（`islandGrass`）+ 环岸礁石 + 棕榈，合并进 `B`；几何与 `world.js` 的 `ISLANDS` / `islandH()` 共用同一组 `(rx, rz, h)` | 可行走、可停靠、画进小地图 |
+| 航标浮筒 | 16 | 红 `steelCoral` / 绿 `steelMint`：东岸 8 个（栈桥航道 `(118.5,7.5)(118,33)(168,13.5)(166.5,34)`、灯塔外海 `(128,−57)(150,−45)`、南湾 `(139,84)(160,93)`）+ 北岸 4 个（x −72/−36/8/54，距北岸 10–11m）+ 南岸 4 个（x −78/−38/6/52，距南岸 11–12m）；随浪上下 + 轻摆，顶部小灯夜晚变亮 | 摩托艇圆形障碍 r0.85 |
+| 帆船 | 7 | 东：`(166,50)(134,−50)(190,30)`；北：`(−94,−148)(78,−140)`；南：`(−82,164)(86,168)`，锚地缓摆 + 主帆/前帆轻飘 | 障碍 r2.4（实时位置） |
+| 系泊小渔船 | 3 | 码头凉亭外 `(167,27.5)`、北岸 `(58, northShore−7.5)`、南岸 `(52, southShore+7.5)`，随浪起伏 | 障碍 r1.7 |
+| 巡航快艇 | 4 | 东：`(186,−22)` 16×30、`(146,84)` 18×8；北：`(48,−148)` 26×10；南：`(62,164)` 34×11（都避开小岛与岸线）；船头沿切线、随浪起伏 | 障碍 r2.0（实时位置） |
+| 远岛 / 礁石 | 9 组 | 东外海 5 组 `(348,−86)(386,92)(318,−196)(366,206)(410,−6)` + 北/南外海 4 组 `(70,−330)(−110,300)(250,−305)(225,330)`，rock + hedge 合并进 `B`，雾里成海平线剪影 | 都在可航行边界之外 |
+| 海鸥 | 10 | 东 6 组 + 北/南 4 组 `(−28,−136)(26,154)(−88,152)(−92,−142)` 盘旋。造型重做：流线白身 + 圆头 + 扇形尾羽合并成一个白网格，黄色尖喙，两段式翅膀（灰色内翼 + 深色翼尖，每只 4 片翼网格，`rotation.y=π` 镜像左翼），每只 6 个 mesh、共享几何与材质；动画 = 绕圈 + 高度起伏 + 转弯压坡度（`rotation.z = −cos(a)·0.32`）+ 拍翅/滑翔包络（`env = ((0.5+0.5·sin(0.42t+…))²`，拍翅时内翼 `0.13+0.58·env·sin(7.6t)`、外翼滞后 0.75rad，滑翔时展平为 0.13/0.07 上反角） | 不进障碍表 |
+| 岸边泡沫圈 | 24（`InstancedMesh` × 1） | 栈桥木桩两侧 6 + 东水线 8 + 北岸水线 6 + 南岸水线 4，缩放/透明度脉动，夜晚变暗 | 1 个 draw call |
+| 码头道具（静态合批） | 13 | 栈桥栏杆救生圈 4 组、摆渡浮桥护舷/轮胎/系缆柱 5 组、泊位旁系泊小浮标 2 个（`(108.2,40.4)(107.9,48.6)`） | 无碰撞体 |
+
+- `waveY(x,z,t)`（`sea.js` 导出）与 `environment.js` 海面顶点着色器同公式，`off = smoothstep(0, 26, −coastI)`；改波浪/海岸线时两处要一起改。
+- 调试：`__park.sea.counts`（`buoys 16 / sailboats 7 / skiff 3 / motorboats 4 / gulls 10 / farIslands 9 / reachableIslands 4 / foam 24`）、`__park.sea.islands`、`__park.sea.snapshot`（各类实时位置与 y）、`__park.sea.obstacleList(out)`。
+- 实测（1440×900，Playwright，pageerror 0）：1.5s 内帆船位移 0.13–0.17m、快艇 3.0–7.0m、海鸥 3.5–5.8m；桌面 fps ≈144 / drawCalls ≈283（起步广场视角，三角 481k），触屏 844×390 fps ≈144；三面海岸截图见 `.agents/shots/L3-north-coast.png`、`L3-south-coast.png`、`L3-east-beach.png`。
+
+## 海风摩托艇（L2，`js/jetski.js`，`rides.jetski`）
+
+- **舰队：3 艘可玩摩托艇**（`rides.jetski / jetski2 / jetski3`，`rides.jetskiFleet`，各自独立状态 / 各自泊位 / 各自互动锚点与设施）：
+  | 艇 | 涂装 | 泊位（船头） | 互动锚点（干沙） | 小地图/导航 |
+  |---|---|---|---|---|
+  | `jetski` 珊瑚号 | 珊瑚红身 + 奶油白盖条 + 青绿侧条 + 芥末黄点缀 | 东岸 `(shoreX(44)+3.9 ≈ 110.71, 44)` 朝 +x | `(106,44)`「金湾沙滩·水线」 | `be_jet (102.5,44)` 节点 |
+  | `jetski2` 青浪号 | 青绿身 + 奶油白点缀 + 珊瑚红侧条 | 北岸 `(30, northShore(30)−3.8 ≈ −126.60)` 朝 −z | `(30, northShore(30)+4.2 ≈ −118.60)`「北岸沙滩」 | 新增 `north_beach (2,−116)` 节点（连 `g_lookout`），从观景台北侧缺口走到北岸 |
+  | `jetski3` 金浪号 | 芥末黄身 + 珊瑚红点缀 + 深蓝侧条 | 南岸 `(−30, southShore(−30)+3.8 ≈ 141.88)` 朝 +z | `(−30, southShore(−30)−4.2 ≈ 133.88)`「南岸沙滩」 | 新增 `south_beach (0,133)` 节点（连 `p_spawn`），从入口广场南侧缺口走到南岸 |
+  - 每艘艇的泊位都有一组**醒目停靠标志**（静态并入 `B`）：沙地上 2.3m 彩色停靠圈（`steelCoral/steelTeal/steelYellow` + 白细圈）、一块「海风摩托艇 / JET SKI · 珊瑚号(青浪号/金浪号) · 骑上出发」双语小牌（`B.sign` → `drawSignText` 安全排版，牌面朝园区方向，两根立柱有碰撞）、一根 3.6m 彩色三角旗杆（`fabricCoral/Teal/Yellow`，杆有碰撞）、船头外侧 2 个同色系带小旗的航标浮标。
+  - 互动：`interactables` 3 条（id `jetski / jetski2 / jetski3`，prompt「骑上摩托艇（免费）」，锚点半径 **6.4m**），`#prompt-text` 增加 `.pr-i[data-pr="jetski2|jetski3"]`；`fac` 3 条（`海风摩托艇 · 珊瑚号 / 青浪号 / 金浪号`），`navTargets` 31→33（导航终点仍是各艇初始锚点快照）；`tryInteract` 仍走 `rides[it.id]`，`ride.kind === 'jetski'` 统一 `toast('jetski')`。`rides.list` 含全部 3 艘（未乘坐时随浪起伏）；`main.js` 为每艘都挂 `setPlayer / onBump / onEdge`。`R` / `__park.teleport` 的 `returnJetskisHome()` 把**所有**艇与锚点复位回各自初始泊位。`__park.jetski`（珊瑚号状态）、`__park.jetskis`（3 艘数组）、`__park.jetskiFleet`。
+  - **上艇判定（两种都算命中，取最近的一艘）**：① 到该艇的**动态锚点** < 6.4m 且高度差 < 1.6m；② 站在**艇身旁**：到艇本体 `(ride.x, ride.z)` 的水平距离 < **6.4m** 且 `|玩家 y − 艇 y| < 2.2`（`main.js findNearestInteractable()`，按 `id.startsWith('jetski')` 查 `rides[id]`）。锚点在艇停泊（未乘坐）时每 0.5s 由 `findStandSpot(艇位置)` 重新落到「离艇最近的干沙」并写回 `interactables` 的 x/z/y/r（`jetski.update`；东滩扫描上限从 x≤101 放宽到 x≤109，能落在水线旁的干沙）；`exit()` 时直接写成落点；`returnHome()` 复位为初始锚点。实测：东/北/南三处泊位在锚点、紧贴水线的浅水处、艇身旁 3–4m、北/南岸水线处都命中对应艇且 prompt 出现；走远 14m 不再提示；开出去/岛岸下艇后锚点即落在落点（如椰风岛 `(178.5, 81.8) r6.4`），原地再按 E 可回艇；`R` 后锚点回初始泊位附近（东 `(106.4, 42.5)`、北 `(30.2, −121.4)`、南 `(−29.8, 136.7)`，r 6.4）。
+- **造型**：程序化 `GeoBuilder` 合并网格，艇身 / 点缀 / 侧条 / 座椅按上表配色（`_b / _a / _m / _s`），奶油白引擎盖条、青色仪表屏、镀铬灯框暖白前大灯（`glassLamp` 夜里发光）、车头两侧示廓灯、镀铬船头拖环、船尾喷口。**前风挡是真正的弯曲挡风板**：`CylinderGeometry(0.4, 0.4, 0.38, 10, 1, true, −0.62, 1.24)` 的一段圆柱弧面（青色半透明 `screen`，DoubleSide，向后倾 0.46 rad ≈ 26°），上/下沿各一根镀铬圆管 + 两根侧撑杆连到引擎盖；不再是球/椭球罩（之前那颗黑球是 `glass` 大球，已被替换）。握把位置不变（`L(−0.34,0.97,0.33) / R(0.34,0.97,0.33)`），正坐握把姿态保持（手–握把 0.108m）。
+- **乘坐与坐姿**：`tryInteract` → `boardRide`；`audio.rideStart('jetski')`（走 `sfx` 总线）；`toast('jetski')`「摩托艇出发！…」。乘客挂 `seat (0, 1.08, -0.35, ry 0)`；`character.js` 的 `animate()` 在 `P.sitting` 时不再用 `P.heading` 覆盖 `root.rotation`（旧版侧坐的根因）；`P.setRidePose('jetski')`（`boardRide` 按 `ride.id` 调，`setSitting(false)` 清零）混出驾驶姿态：`armLx/armRx −1.0`、`armLz/armRz ∓0.12`、`foreLx/foreRx −0.42`、身体前倾 +0.14；`__park.player.hands()` / `rides.jetski.gripPositions()` 可验证；实测 `rootLocalRotY 0`、前向点积 1、`driveBlend 1`、手–握把 0.108m。摩天轮等其它乘坐 `driveBlend 0 / ridePose null`，不受影响。
+- **驾驶**：`main.js` 乘坐分支把 `inp` 作为第 3 参传入 `activeRide.update(dt, t, inp)`。`thrust = inp.mf ?? (f − b)`（W/S、↑↓、摇杆上下）、`steer = inp.ms ?? (r − l)`（D/→ 与摇杆右 = +，A/← 与摇杆左 = −）。纵向 6.4 / 4.2 m/s²（9 / 7 制动），`MAX_F 14`、`MAX_R −4.2`，松手水阻 0.42·v + 0.55 m/s²。**转向**：前向 `(sin h, cos h)`，右侧向量 `(−cos h, sin h)`，`h` 增大是左转，所以右转执行 `h −= yawRate·dt`；`yawRate = steer·(0.25 + 0.95·min(|vf|/6,1))·1.15`，倒车取反；侧倾 `roll = +steer·spK·0.42`；速度存世界向量，转船头后分解出侧滑 `vl`（`exp(−5dt)` 衰减、封顶 `0.38|vf|+0.4`）。
+- **海域（`ARENA`，三面海）**：外框 `x[−140, 214] × z[−188, 192]`，再按 `coastI(x,z) > −3.2` 把艇从任何一段岸线（东/北/南 + 半岛两角）的浅滩推回海里（沿对应海岸法向）。外框撞到 = `onEdge('border')` →「已到海域边界，往回开吧」；浅滩夹取 = `onEdge('shore')` →「前面水太浅了，往回开吧」（静态池 `jetski-edge` / `jetski-shallow`，节流 1.5s，`edges`/`oob` 计数，**不动 `bumps` / `lastBump`**）。
+- **可见障碍才碰撞并点名**：`onBump(tag)` → `toast('jetski-hit', 1700, {name})`「撞到「…」了，慢一点」，`BUMP_NAME = { pier 栈桥, dock 浮桥, ferry 摆渡船, buoy 浮标, sailboat 帆船, skiff 小渔船, motorboat 快艇, island 小岛岸边 }`。栈桥 AABB `x 102..160.5, z 16.8..23.2`、摆渡浮桥 `x 139.5..148.5, z 24.4..26.9`（外扩 0.9m）、`sea.obstacleList()`（浮标/帆船/小渔船/巡航快艇，实时位置与视觉一致）、摆渡船 `ferry.boatPos()` r3.6、四座小岛岸线（归一化半径 1.04）。推出 + 1.25 小反弹、0.35m 子步积分、碰撞速度 ×0.55、节流 700ms。
+- **浮沉 / 尾迹 / 相机**：`y = waveY+0.06`，pitch = 浪坡 + 油门抬头，roll = 转向侧倾；尾迹 40 片 InstancedMesh 固定池（每 0.62m 一片，1.25–1.6s 淡出）；追尾相机 `pos = 艇后 6.3+1.3·spK`、`y = max(艇 y+2.55+0.35·spK, waveY(cam)+1.25)`，栈桥上方抬到 ≥2.85、小岛沙穹上方抬到 `islandH+1.4`；`smooth 7`，FOV 58→64。
+- **下艇 / 停靠 / 再上艇**：`canExit()` 恒真。`exit()` 的 `findStandSpot` 在主大陆东滩（原扫描）、北岸沙埂（`z = northShore(x)+1.4…6.6`）、南岸沙埂（`z = southShore(x)−1.4…6.6`）与四座小岛（`d ≤ 0.86, islandH ≥ 0.22`）里取离艇最近、干沙且无碰撞的点；玩家落在那里并面朝艇，艇停到该岸线外浅水（东 `shoreX+3.8`、北 `northShore−3.8` 船头朝 −z、南 `southShore+3.8` 船头朝 +z、岛 `d=1.07`），**互动锚点跟着挪到落点**（r4.4），原地再按 E 回艇；`board()` 从停靠点出发。`R` 与 `__park.teleport` 先 `exitRide()` 再 `returnHome()`（艇回泊位、锚点回 `(106,44)`）。
+- **小地图箭头朝向**：`drawMinimap` 的玩家三角不再用 `player.heading`（乘坐时不再更新），改为读 `player.root.matrixWorld` 的 +z 轴投影到 XZ（`playerFacing()`，`updateWorldMatrix` 后取值）——摩托艇转向时箭头跟随艇头；视野扇形改用 `camera.getWorldDirection()` 的水平投影。`__park.state.heading` 也改为这一真实朝向（弧度，`atan2(fx, fz)`）；`__park.mapArrowAngle()` 返回 `{ headingDeg, camDeg }`（画布角度 = `atan2(fz, fx)` 度；与航向关系 `headingDeg = 90° − h_deg`，因为地图北朝上、箭头画向 +X）。实测骑珊瑚号 W+D：艇航向 1.571→0.842（−41.8°），箭头 `headingDeg` 0→41.78（+41.8°，正好对应右转）；再 W+A 回 −37.03；步行 (0,80) 朝 −z：`headingDeg −90°` / `camDeg −90°`，与原行为一致；摩天轮乘坐时同样有真实朝向。
+- **音频（全部摩托艇统一）**：`audio.js` 用 `isJetski(id) = id.startsWith('jetski')` 判断（`jetski / jetski2 / jetski3` 都走同一套）：`rideStart` 启动音（sawtooth 62→148Hz + 短噪声）、引擎循环 sawtooth→lowpass→`jetskiGain`（`sfx` 总线）按 `pos.jetskiSpeed` 调增益 0.028→0.133、音高 64→192Hz；`rideStop` 把引擎 gain 压到 0；`main.js` 的 `jetskiSpeed` 取当前 `activeRide.kind === 'jetski'` 的速度；撞到可见物体 / 边界浅滩时 `audio.jetskiBump(true/false)`（低频 + 带通噪声，均在 `sfx` 总线）。`audio.engine` 暴露 `{ rideId, gain, freq, ctx }` 便于验证。实测三艘艇：上艇 `gain 0.028 / freq 64`，W 加速到 ~9.8 m/s 时 `gain 0.098 / freq ≈150`，下艇后 `rideId null / gain ≈0.001 → 0`。
+- **调试**：`__park.jetski`（state：x/y/z/heading/vf/vl/steer/thrust/roll/pitch/bumps/lastBump/lastBumpName/edges/edge/oob/visitedIsland/anchor/home/arena）、`__park.rides.jetski.debugSet(x,z,h)`、`onBump`、`onEdge`、`gripPositions()`、`returnHome()`。
+- **实测**（Playwright，1440×900 桌面 + 844×390 触屏，pageerror 0）：
+  - 坐姿：`facingZ=[0,0,1]`、`rootRotY=0`、`driveBlend=1`、手–握把 0.108m；前/侧/后/俯视截图 `L3-jetski-front34.png`、`L3-jetski-side.png`、`L3-jetski-top.png`、`L3-jetski-back.png`。
+  - 转向：h0=π/2 时 W+D `dh −1.075`（z +1.84）、W+A `dh +0.864`（z −1.13）；触屏右推 `steer 0.8 → dh −0.586`、左推 `steer −0.8 → dh +0.597`。
+  - 四岛远航（从近海直开）：听潮岛 → `lastBump='island'`、toast「撞到「小岛岸边」了，慢一点」、区域「听潮岛」、E 下艇落点 `(−29.5, y 1.31, −160)`、`onGround=true`、`nearest='jetski'`、岛上走 0.6s 到 `(−27.98, y 0.82)`、原地 E 回艇（艇 `(−26.78,−158.97)`）；珊瑚岛落点 `(0.66,1.25,169.7)` 区域「珊瑚岛」；椰风岛 `(178.52,1.39,87.14)`；海鸥岛 `(185.41,1.1,−76.56)`，四座岛均可下艇/行走/回艇。
+  - 岸线与边界：从 (0,−135) 朝北岸开停在 `z=−124.67`（北岸 −121.47 + 3.2），`edges=1, edge='shore'`、toast「前面水太浅了，往回开吧」、`bumps` 不变；南岸停在 `z=143.61`（南岸 ≈140.4 + 3.2）同理；北边界 `z=−188` 时 `edge='border'`、toast「已到海域边界，往回开吧」；东 x=208 同理。撞浮标/帆船/栈桥 →「撞到「浮标」/「帆船」/「栈桥」了，慢一点」。
+  - 北岸下艇：落点 `(1.6, 0.09, −120.43)` 区域「北岸沙滩」；南岸下艇：`(0.2, 0.09, 139.04)` 区域「南岸沙滩」；`R` 回入口后艇回 `(110.71,44)`、锚点回 `(106,44)`。
+  - 回归：摆渡船/摩天轮/巡航/地图 F/夜间/小狗/导航全正常；`npm run check:games`（19 文件 / 20 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
 
 ## 已知取舍
 

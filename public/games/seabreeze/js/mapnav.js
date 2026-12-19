@@ -1,7 +1,7 @@
 // Pure navigation + fixed-map projection logic for Sea Breeze Bay.
 // No DOM / Three.js dependency so it can be imported directly in Node for self-tests.
 
-export const MAP_BOUNDS = Object.freeze({ x0: -140, x1: 200, z0: -125, z1: 128 });
+export const MAP_BOUNDS = Object.freeze({ x0: -150, x1: 230, z0: -178, z1: 190 });   // must match park.js drawParkMap bounds
 export const MAP_SIZE = 440;
 const MAP_SPAN_X = MAP_BOUNDS.x1 - MAP_BOUNDS.x0;
 const MAP_SPAN_Z = MAP_BOUNDS.z1 - MAP_BOUNDS.z0;
@@ -63,6 +63,8 @@ const RAW_NODES = [
   ['be_m40', 59, -40], ['be_stage1', 67, -48], ['stage_pt', 73, -56.5], ['be_surf', 54.2, -32],
   // beach: pier approach from the z = 40 ramp
   ['be_40', 59, 40], ['be_p1', 67, 47], ['be_p2', 84, 45], ['be_p3', 96, 36], ['be_pier_in', 99, 24],
+  ['be_jet', 102.5, 44],   // jet ski berth on the Jinwan beach waterline
+  ['north_beach', 2, -116], ['south_beach', 0, 133],   // north / south shore beaches (jet ski berths 青浪号 / 金浪号)
   // pier ramp + deck (kiosk sits at z ~18.4, so deck nodes stay on the south half)
   ['pier_ramp', 104, 20], ['pier_start', 108, 21.2], ['pier_mid', 130, 20], ['pier_end', 144, 20],
   // mechanical zone ring road (matches the rectangle drawn on the map)
@@ -77,14 +79,14 @@ const RAW_NODES = [
 
 const RAW_EDGES = [
   // entrance + main street
-  ['p_spawn', 'p_steps'], ['p_steps', 'p_gate'], ['p_gate', 'p_plaza_e'], ['p_gate', 'p_plaza_n'], ['p_plaza_n', 'm92'],
+  ['p_spawn', 'p_steps'], ['p_steps', 'p_gate'], ['p_spawn', 'south_beach'], ['p_gate', 'p_plaza_e'], ['p_gate', 'p_plaza_n'], ['p_plaza_n', 'm92'],
   ['m92', 'm80'], ['m80', 'm68'], ['m68', 'm56'], ['m56', 'm44'], ['m44', 'm32'], ['m32', 'm20'], ['m20', 'm8'], ['m8', 'm_m4'], ['m_m4', 'm15'],
   ['m15', 'g_cross_mid'], ['g_cross_mid', 'g_cross_w'], ['g_cross_mid', 'g_cross_e'], ['g_cross_mid', 'fs'],
   // fountain ring
   ['fs', 'fsw'], ['fsw', 'fw'], ['fw', 'fnw'], ['fnw', 'fn'], ['fn', 'fne'], ['fne', 'fe'], ['fe', 'fse'], ['fse', 'fs'],
   ['fw', 'g_west_gate'], ['fe', 'g_east_gate'], ['g_east_gate', 'prom_m45'], ['g_cross_e', 'prom_m18'],
   // north path
-  ['fn', 'g_north1'], ['g_north1', 'g_north2'], ['g_north2', 'g_north3'], ['g_north3', 'g_lookout'],
+  ['fn', 'g_north1'], ['g_north1', 'g_north2'], ['g_north2', 'g_north3'], ['g_north3', 'g_lookout'], ['g_lookout', 'north_beach'],
   // promenade spine + boardwalk
   ['prom_m100', 'prom_m80'], ['prom_m80', 'prom_m60'], ['prom_m60', 'prom_m45'], ['prom_m45', 'prom_m40'], ['prom_m40', 'prom_m18'], ['prom_m18', 'prom_0'],
   ['prom_0', 'prom_20'], ['prom_20', 'prom_40'], ['prom_40', 'prom_60'], ['prom_60', 'prom_80'], ['prom_80', 'prom_100'],
@@ -95,6 +97,7 @@ const RAW_EDGES = [
   ['bw_m40', 'be_m40'], ['be_m40', 'be_stage1'], ['be_stage1', 'stage_pt'], ['be_m40', 'be_surf'],
   // beach + pier
   ['bw_40', 'be_40'], ['be_40', 'be_p1'], ['be_p1', 'be_p2'], ['be_p2', 'be_p3'], ['be_p3', 'be_pier_in'],
+  ['be_p2', 'be_jet'], ['be_jet', 'be_p3'],
   ['be_pier_in', 'pier_ramp'], ['pier_ramp', 'pier_start'], ['pier_start', 'pier_mid'], ['pier_mid', 'pier_end'],
   // mechanical ring
   ['ring_ne', 'ring_e1'], ['ring_e1', 'ring_se'],
