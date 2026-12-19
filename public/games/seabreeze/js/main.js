@@ -8,6 +8,7 @@ import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buil
 import { buildRides } from './rides.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
+import { createDog } from './dog.js';
 import { createAudio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,6 +78,7 @@ const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
 const audio = createAudio();
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
+const dog = createDog(scene, col, player);
 
 // ---------------------------------------------------------------- game state
 const game = {
@@ -1136,6 +1138,8 @@ function frame() {
       }
     }
   }
+  // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind)
+  dog.update(dt, elapsed, game.mode);
   env.update(dt, player.pos, night, noon);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
@@ -1266,7 +1270,7 @@ frame();
 // ---------------------------------------------------------------- debug / self-test API
 window.__park = {
   ready: true,
-  player, camera, cam, scene, renderer, rides, crowd, game, col, env,
+  player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env,
   facilities: ctx.facilities, interactables: ctx.interactables,
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {
