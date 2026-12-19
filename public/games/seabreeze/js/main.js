@@ -454,7 +454,7 @@ function navPoint(f) {
   return { x: f.x, z: f.z, arrive: Math.max(5, f.r * 0.7) };
 }
 const navItems = ctx.facilities.map((f) => ({ fac: f, point: navPoint(f) }));
-let navDest = null;              // { fac, point }
+let selFac = null;               // selected facility item { fac, point } — description only, no route
 const navEls = new Map();        // fac.id -> { btn, km }
 const navEmptyEl = $('map-nav-empty'), navActiveEl = $('map-nav-active');
 const navNameEl = $('map-nav-name'), navEnEl = $('map-nav-en'), navDescEl = $('map-nav-desc'), navDistEl = $('map-nav-dist');
@@ -472,7 +472,7 @@ const navListEl = $('map-dest-list');
       const nm = document.createElement('span'); nm.className = 'map-dest-name'; nm.textContent = it.fac.name;
       const km = document.createElement('span'); km.className = 'map-dest-km';
       btn.append(dot, nm, km);
-      btn.addEventListener('click', () => selectDest(it.fac));
+      btn.addEventListener('click', () => selectFacility(it.fac));
       navEls.set(it.fac.id, { btn, km, item: it });
       frag.appendChild(btn);
     }
@@ -480,40 +480,36 @@ const navListEl = $('map-dest-list');
   navListEl.appendChild(frag);
 })();
 function updateNavCard() {
-  if (navDest) {
-    const f = navDest.fac;
+  if (selFac) {
+    const f = selFac.fac;
     navNameEl.textContent = f.name; navEnEl.textContent = f.en || ''; navDescEl.textContent = f.desc || '';
     navActiveEl.hidden = false; navEmptyEl.hidden = true;
   } else {
     navActiveEl.hidden = true; navEmptyEl.hidden = false;
   }
-  for (const [id, o] of navEls) o.btn.classList.toggle('on', !!navDest && navDest.fac.id === id);
+  for (const [id, o] of navEls) o.btn.classList.toggle('on', !!selFac && selFac.fac.id === id);
 }
 function updateNavHud() {
-  if (!navDest) return;
-  const p = player.pos, d = Math.hypot(p.x - navDest.point.x, p.z - navDest.point.z);
+  if (!selFac) return;
+  const p = player.pos, d = Math.hypot(p.x - selFac.point.x, p.z - selFac.point.z);
   navDistEl.textContent = `${Math.round(d)} m`;
-  if (game.mode === 'walk' && d < navDest.point.arrive) {
-    const name = navDest.fac.name;
-    clearDest(); toast(`已到达「${name}」`);
-  } else if (mapZoom > MAP_ZOOM_MIN + 0.001) {
+  if (mapZoom > MAP_ZOOM_MIN + 0.001) {
     for (const o of navEls.values()) {
       const dd = Math.hypot(p.x - o.item.point.x, p.z - o.item.point.z);
       o.km.textContent = `${Math.round(dd)} m`;
     }
   }
 }
-function selectDest(fac) {
-  if (navDest && navDest.fac.id === fac.id) { clearDest(); return; }
+function selectFacility(fac) {
+  if (selFac && selFac.fac.id === fac.id) { clearSelection(); return; }
   const item = navItems.find((it) => it.fac.id === fac.id); if (!item) return;
-  navDest = item;
+  selFac = item;
   updateNavCard(); updateNavHud();
   audio.click();
-  toast(`已设为目的地：${fac.name} · 沿虚线前往`, 2400);
 }
-function clearDest() {
-  if (!navDest) return;
-  navDest = null;
+function clearSelection() {
+  if (!selFac) return;
+  selFac = null;
   updateNavCard();
 }
 function pickDestAt(clientX, clientY) {
@@ -525,9 +521,9 @@ function pickDestAt(clientX, clientY) {
     const d = Math.hypot(p.X - mx, p.Z - my);
     if (d < bd) { bd = d; best = item; }
   }
-  if (best) selectDest(best.fac);
+  if (best) selectFacility(best.fac);
 }
-$('map-nav-clear').addEventListener('click', () => { clearDest(); toast('已取消导航', 1500); });
+$('map-nav-clear').addEventListener('click', () => { clearSelection(); });
 updateNavCard();
 
 // pinch on the minimap toggles between the two states (touch); single tap on the big map picks a destination
@@ -580,37 +576,7 @@ function drawMinimap(t) {
     mctx.beginPath(); mctx.arc(p.X, p.Z, 8.4 * k, 0, 7); mctx.fill();
     mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 3 * k; mctx.stroke();
   }
-  // interactive anchors: pulse
-  for (const it of ctx.interactables) {
-    const p = mapXY(it.x, it.z), pulse = 0.5 + 0.5 * Math.sin(t * 4 + it.x);
-    mctx.strokeStyle = `rgba(255,240,180,${0.45 + 0.5 * pulse})`; mctx.lineWidth = 5 * k;
-    mctx.beginPath(); mctx.arc(p.X, p.Z, (14 + pulse * 8) * k, 0, 7); mctx.stroke();
-  }
-  // crowd dots
-  mctx.fillStyle = 'rgba(255,255,255,0.75)';
-  for (let i = 0; i < crowd.npcs.length; i += 1) { const n = crowd.npcs[i]; const p = mapXY(n.x, n.z); mctx.fillRect(p.X - 3 * k, p.Z - 3 * k, 6 * k, 6 * k); }
-  // dashed navigation route (player → destination) + destination pin
   const pp = mapXY(player.pos.x, player.pos.z);
-  if (navDest) {
-    const D = mapXY(navDest.point.x, navDest.point.z);
-    mctx.save();
-    mctx.lineCap = 'round';
-    mctx.setLineDash([26, 18]);
-    mctx.lineDashOffset = -(t * 46) % 44;              // marching ants toward the destination
-    mctx.strokeStyle = 'rgba(16,38,63,0.9)'; mctx.lineWidth = 15 * k;
-    mctx.beginPath(); mctx.moveTo(pp.X, pp.Y); mctx.lineTo(D.X, D.Y); mctx.stroke();
-    mctx.strokeStyle = '#ffe9b0'; mctx.lineWidth = 7 * k;
-    mctx.beginPath(); mctx.moveTo(pp.X, pp.Y); mctx.lineTo(D.X, D.Y); mctx.stroke();
-    mctx.setLineDash([]);
-    // destination pin: pulsing ring + coral disc + cream core
-    const ph = (t * 1.5) % 1;
-    mctx.strokeStyle = `rgba(255,233,176,${(1 - ph) * 0.85})`; mctx.lineWidth = 5 * k;
-    mctx.beginPath(); mctx.arc(D.X, D.Y, (20 + ph * 36) * k, 0, 7); mctx.stroke();
-    mctx.fillStyle = '#e2604c'; mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 5 * k;
-    mctx.beginPath(); mctx.arc(D.X, D.Y, 16 * k, 0, 7); mctx.fill(); mctx.stroke();
-    mctx.fillStyle = '#fff6e0'; mctx.beginPath(); mctx.arc(D.X, D.Y, 6 * k, 0, 7); mctx.fill();
-    mctx.restore();
-  }
   // player arrow + view cone
   const p = pp;
   const fx2 = -Math.sin(cam.yaw), fz2 = -Math.cos(cam.yaw);
@@ -843,9 +809,9 @@ window.__park = {
   get mapZoom() { return mapZoom; },
   get mapZoomMax() { return mapZoomMax(); },
   setMapZoom,
-  get navDest() { return navDest ? navDest.fac.id : null; },
-  setDestination(id) { const it = navItems.find((q) => q.fac.id === id); if (it) { navDest = it; updateNavCard(); updateNavHud(); } },
-  clearDestination() { clearDest(); },
+  get selectedFacility() { return selFac ? selFac.fac.id : null; },
+  selectFacility(id) { const it = navItems.find((q) => q.fac.id === id); if (it) { selFac = it; updateNavCard(); updateNavHud(); } },
+  clearSelection,
   pickDestAt,
   destScreenPos(id) { const it = navItems.find((q) => q.fac.id === id); if (!it) return null; const p = mapXY(it.point.x, it.point.z); const rect = mini.getBoundingClientRect(); const zoomed = mapZoom > MAP_ZOOM_MIN + 0.001; const mx = zoomed ? (p.X / MMSIZE) * rect.width + rect.left : (p.X / MMSIZE) * rect.width + rect.left; return { x: mx, y: (p.Z / MMSIZE) * rect.height + rect.top, zoomed }; },
   projectFacility(id) { const f = ctx.facilities.find(q => q.id === id); if (!f) return null; _proj.set(f.x, camera.position.y + (f.kind === 'ride' ? 8 : 2.2), f.z).project(camera); return { x: (_proj.x * 0.5 + 0.5) * window.innerWidth, y: (-_proj.y * 0.5 + 0.5) * window.innerHeight, z: _proj.z }; },

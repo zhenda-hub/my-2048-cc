@@ -131,7 +131,7 @@ body.touch .map-zoom-ctl button { width: calc(var(--s) * 3.9); height: calc(var(
 .minimap-cap { display: flex; flex-direction: column; gap: calc(var(--s) * 0.2); margin-top: calc(var(--s) * 0.45); font-size: calc(var(--s) * 1.1); font-weight: 800; color: var(--cream); letter-spacing: 0.06em; }
 .mm-legend { display: inline-flex; align-items: center; flex-wrap: wrap; gap: calc(var(--s) * 0.3); font-weight: 600; font-size: calc(var(--s) * 1.1); color: rgba(255,246,224,0.78); letter-spacing: 0; }
 .mm-legend i { display: inline-block; width: calc(var(--s) * 0.7); height: calc(var(--s) * 0.7); border-radius: 50%; margin-left: calc(var(--s) * 0.35); }
-.d-ride { background: #ff7a5c; } .d-shop { background: #ffd166; } .d-ring { background: transparent; border: 2px solid #fff0b4; }
+.d-ride { background: #ff7a5c; } .d-shop { background: #ffd166; } .d-land { background: #4fe0d0; }
 
 /* ---------- key hints ---------- */
 .keys { position: absolute; right: var(--s5); bottom: var(--s5); display: flex; flex-direction: column; gap: calc(var(--s) * 0.5); padding: var(--s3) var(--s4); background: var(--panel); border-radius: var(--r-lg); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: calc(var(--s) * 1); }

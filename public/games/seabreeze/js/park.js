@@ -861,15 +861,13 @@ export function drawParkMap(c, size, opts = {}) {
   const cp = [[-100, -36], [-122, -36], [-125, -60], [-121, -96], [-104, -102], [-88, -94], [-72, -88], [-54, -84], [-42, -74], [-48, -62], [-68, -58], [-86, -52], [-88, -42], [-80, -36]];
   x.strokeStyle = '#c0392b'; x.lineWidth = Math.max(1.5, sc * 1.3); x.beginPath(); cp.forEach(([px, pz], i) => i ? x.lineTo(X(px), Z(pz)) : x.moveTo(X(px), Z(pz))); x.closePath(); x.stroke();
   // other rides
-  const dot = (wx, wz, r, fill, label) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); if (label) { x.fillStyle = '#fff'; x.font = `700 ${Math.round(size * 0.042)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, X(wx), Z(wz)); } };
-  dot(-108, 48, 6.5, '#b8482f', '塔'); dot(-78, 52, 8, '#d98a2b', '锤'); dot(-38, 48, 9.5, '#7a2f4f', '马'); dot(-104, -2, 9, '#2f6f8a', '车');
-  dot(92, -92, 6.5, '#c0392b', '灯'); dot(2, -45, 8.5, '#2f9ac4', '泉'); dot(73, -62, 5, '#7a2f4f', '台'); dot(19, -98, 5, '#e88fb0', '钟');
-  dot(2, -105, 5.5, '#1f8a86', '望');
+  // landmark dots only — no text labels on the map (the HUD sidebar carries the names)
+  const dot = (wx, wz, r, fill) => { x.fillStyle = fill; x.beginPath(); x.arc(X(wx), Z(wz), r * sc, 0, 7); x.fill(); };
+  dot(-108, 48, 6.5, '#b8482f'); dot(-78, 52, 8, '#d98a2b'); dot(-38, 48, 9.5, '#7a2f4f'); dot(-104, -2, 9, '#2f6f8a');
+  dot(92, -92, 6.5, '#c0392b'); dot(2, -45, 8.5, '#2f9ac4'); dot(73, -62, 5, '#7a2f4f'); dot(19, -98, 5, '#e88fb0');
+  dot(2, -105, 5.5, '#1f8a86');
   // stalls
   for (const z of [86, 74, 62, 50, 38, 26, 14, 2]) { x.fillStyle = '#b8482f'; x.fillRect(X(-14) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); x.fillStyle = '#1f8a86'; x.fillRect(X(11) - 2, Z(z) - 2.6 * sc, 3.2 * sc, 5.2 * sc); }
-  // trees hint
-  x.fillStyle = 'rgba(70,130,70,0.55)';
-  for (const [tx, tz] of [[-16, -86], [-12, -76], [-19, -95], [18, -88], [23, -80], [14, -98], [-15, -30], [20, -31], [-10, -106], [24, -106]]) { x.beginPath(); x.arc(X(tx), Z(tz), 2.4 * sc, 0, 7); x.fill(); }
   // border
   x.strokeStyle = opts.border || '#1f3556'; x.lineWidth = Math.max(2, size * 0.012); x.strokeRect(1, 1, size - 2, size - 2);
   return { X, Z, sc };
