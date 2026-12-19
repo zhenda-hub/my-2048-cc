@@ -4,6 +4,12 @@ import * as THREE from './vendor/three.module.js';
 import { walkH, isDeepWater, WORLD } from './world.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+// Root pitch while lying on the back on a sun lounger: -90° lays the whole body flat (front facing up, head
+// towards the backrest / local -Z). The recline on a lounger comes from the torso joint (LIE_RECLINE, same
+// direction as the tilted backrest) so the pelvis rests flush on the flat bed instead of the whole body
+// being levered up around the feet.
+const LIE_PITCH = -Math.PI / 2;
+const LIE_RECLINE = 0.42;
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
@@ -76,8 +82,10 @@ export function createPlayer(scene, col) {
     root, pos: new THREE.Vector3(0, 0, 123.2), vel: new THREE.Vector3(), vy: 0, heading: Math.PI,
     radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0,
     sitting: false, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
+    resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
     walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
   };
+  root.rotation.order = 'YXZ';   // heading (Y) first, then the lie-down recline about the local X axis
   // Walkable height at (x,z): terrain function + tops of low furniture / platforms within step-up reach.
   P.groundAt = (x, z, feetY) => Math.max(walkH(x, z), col.groundAt(x, z, feetY === undefined ? P.pos.y : feetY, P.stepUp));
   P.teleport = (x, z, heading) => {
@@ -88,6 +96,21 @@ export function createPlayer(scene, col) {
   P.setSitting = (on) => {
     P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0;
     if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; }
+  };
+  // Resting on a bench ('sit') or a beach sun lounger ('lie'): the body is parked at the seat anchor and
+  // cannot be pushed by movement input or collisions until endResting() is called (main.js handles the input).
+  P.setResting = (info) => {
+    P.resting = info; P.sitting = false; P.frozen = false;
+    P.vel.set(0, 0, 0); P.speed = 0; P.vy = 0; P.onGround = true;
+    P.pos.set(info.x, info.y, info.z); P.heading = info.heading;
+    root.position.copy(P.pos);
+  };
+  P.endResting = () => {
+    if (!P.resting) return false;
+    P.resting = null; P.vel.set(0, 0, 0); P.speed = 0; P.vy = 0; P.onGround = true;
+    P.restBlend = 0; P.lieBlend = 0;   // snap back to the normal pose — the caller teleports to the exit spot
+    root.rotation.set(0, P.heading, 0);
+    return true;
   };
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
 
@@ -111,6 +134,14 @@ export function createPlayer(scene, col) {
 
   // inp: { f, b, l, r, run, jump } — or analog { mf, ms } from the touch joystick (forward / strafe, -1..1)
   P.update = (dt, inp, camYaw, t) => {
+    if (P.resting) {
+      // resting: parked at the anchor, movement/collisions are ignored (main.js stands the player up on input)
+      P.vel.set(0, 0, 0); P.speed = 0;
+      P.pos.set(P.resting.x, P.resting.y, P.resting.z); P.heading = P.resting.heading;
+      root.position.copy(P.pos);
+      animate(dt, t);
+      return;
+    }
     if (P.sitting) { P.sitBlend += (1 - P.sitBlend) * Math.min(1, dt * 8); animate(dt, t); return; }
     if (P.frozen) { P.vel.set(0, 0, 0); P.speed = 0; animate(dt, t); return; }
     const analog = inp.mf !== undefined;
@@ -160,21 +191,25 @@ export function createPlayer(scene, col) {
     P.moveBlend += ((sp > 0.25 ? 1 : 0) - P.moveBlend) * Math.min(1, dt * 9);
     P.airBlend += ((P.onGround ? 0 : 1) - P.airBlend) * Math.min(1, dt * 10);
     P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
+    P.restBlend += (((P.resting && P.resting.kind === 'sit') ? 1 : 0) - P.restBlend) * Math.min(1, dt * 8);
+    P.lieBlend += (((P.resting && P.resting.kind === 'lie') ? 1 : 0) - P.lieBlend) * Math.min(1, dt * 6);
     P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
     const sw = Math.sin(P.phase), cw = Math.cos(P.phase);
     const mb = P.moveBlend, rb = P.runBlend, ab = P.airBlend, sb = P.sitBlend;
+    const rs = P.restBlend, lb = P.lieBlend;
     const amp = (0.52 + 0.45 * rb) * mb * (1 - ab);
     // --- legs ---
     const thighL = -sw * amp, thighR = sw * amp;
     const kneeL = (0.12 + (0.55 + 0.55 * rb) * Math.max(0, Math.sin(P.phase + 2.35))) * mb * (1 - ab) + 0.04;
     const kneeR = (0.12 + (0.55 + 0.55 * rb) * Math.max(0, Math.sin(P.phase + 2.35 + Math.PI))) * mb * (1 - ab) + 0.04;
     const jumpThigh = -0.55 - 0.25 * (P.vy > 0 ? 1 : 0), jumpKnee = 1.05;
-    LL.leg.rotation.x = thighL * (1 - ab) + jumpThigh * ab + (-1.42) * sb;
-    LR.leg.rotation.x = thighR * (1 - ab) + (jumpThigh - 0.12) * ab + (-1.42) * sb;
-    LL.knee.rotation.x = kneeL * (1 - ab) + jumpKnee * ab + 1.42 * sb;
-    LR.knee.rotation.x = kneeR * (1 - ab) + (jumpKnee - 0.12) * ab + 1.42 * sb;
-    LL.leg.rotation.z = 0.03 + 0.05 * sb; LR.leg.rotation.z = -0.03 - 0.05 * sb;
-    LL.foot.rotation.x = -0.05 + 0.3 * sw * mb * (1 - ab) - 0.2 * ab; LR.foot.rotation.x = -0.05 - 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
+    let legLx = thighL * (1 - ab) + jumpThigh * ab + (-1.42) * sb;
+    let legRx = thighR * (1 - ab) + (jumpThigh - 0.12) * ab + (-1.42) * sb;
+    let kneeLx = kneeL * (1 - ab) + jumpKnee * ab + 1.42 * sb;
+    let kneeRx = kneeR * (1 - ab) + (jumpKnee - 0.12) * ab + 1.42 * sb;
+    let legLz = 0.03 + 0.05 * sb, legRz = -0.03 - 0.05 * sb;
+    let footLx = -0.05 + 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
+    let footRx = -0.05 - 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
     // --- arms ---
     // Natural human arm swing: the upper arm swings fore/aft around the shoulder and stays beside the
     // torso; the elbow bends forward a moderate amount (a bit more on the forward swing). The total
@@ -192,21 +227,70 @@ export function createPlayer(scene, col) {
     const bendR = Math.min(bendBase + bendFwd * Math.max(0, -sR), maxBend);
     // jump / airborne: arms stay low at the sides (tiny back swing + small outward splay, light elbow bend)
     const airArmL = 0.12, airArmR = 0.07;                  // slightly back, well under shoulder height
-    AL.arm.rotation.x = armL + airArmL * ab + (-0.45) * sb;
-    AR.arm.rotation.x = armR + airArmR * ab + (-0.45) * sb;
-    AL.arm.rotation.z = 0.1 + 0.05 * mb - 0.07 * ab + 0.1 * sb; AR.arm.rotation.z = -0.1 - 0.05 * mb + 0.07 * ab - 0.1 * sb;
-    AL.fore.rotation.x = -bendL - 0.14 * ab - 0.9 * sb;
-    AR.fore.rotation.x = -bendR - 0.14 * ab - 0.9 * sb;
+    let armLx = armL + airArmL * ab + (-0.45) * sb;
+    let armRx = armR + airArmR * ab + (-0.45) * sb;
+    let armLz = 0.1 + 0.05 * mb - 0.07 * ab + 0.1 * sb;
+    let armRz = -0.1 - 0.05 * mb + 0.07 * ab - 0.1 * sb;
+    let foreLx = -bendL - 0.14 * ab - 0.9 * sb;
+    let foreRx = -bendR - 0.14 * ab - 0.9 * sb;
     // right arm holds the balloon strings slightly raised when carrying them (also stays down in the air)
-    if (P.hasBalloons) { AR.arm.rotation.x = -0.55 + sw * 0.08 * mb * (1 - ab) + 0.07 * ab; AR.fore.rotation.x = -1.15; }
+    if (P.hasBalloons) { armRx = -0.55 + sw * 0.08 * mb * (1 - ab) + 0.07 * ab; foreRx = -1.15; }
     // --- body ---
     const bob = Math.abs(sw) * 0.045 * mb * (0.6 + 0.8 * rb) * (1 - ab) + Math.sin(t * 1.9) * 0.007 * (1 - mb);
-    body.position.y = bob - 0.36 * sb;
-    body.rotation.x = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb;
-    body.rotation.z = cw * 0.02 * mb * (1 - ab);
-    torso.rotation.y = -sw * 0.1 * mb * (0.5 + rb);
-    head.rotation.x = -0.04 - 0.08 * rb * mb + 0.1 * ab + 0.08 * sb;
-    root.rotation.set(0, P.heading, 0);
+    let bodyY = bob - 0.36 * sb;
+    let bodyRx = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb;
+    let bodyRz = cw * 0.02 * mb * (1 - ab);
+    let torsoY = -sw * 0.1 * mb * (0.5 + rb);
+    let headX = -0.04 - 0.08 * rb * mb + 0.1 * ab + 0.08 * sb;
+    // --- bench rest (rs): relaxed seated pose — pelvis lowered onto the seat, legs hanging with shins
+    // nearly vertical, hands resting on the thighs, torso leaning back a touch against the backrest ---
+    if (rs > 0) {
+      const m = (a, b) => a + (b - a) * rs;
+      legLx = m(legLx, -1.36); legRx = m(legRx, -1.36);
+      kneeLx = m(kneeLx, 1.3); kneeRx = m(kneeRx, 1.3);
+      legLz = m(legLz, 0.09); legRz = m(legRz, -0.09);
+      footLx = m(footLx, 0.06); footRx = m(footRx, 0.06);
+      armLx = m(armLx, -0.34); armRx = m(armRx, -0.34);
+      armLz = m(armLz, 0.16); armRz = m(armRz, -0.16);
+      foreLx = m(foreLx, -0.78); foreRx = m(foreRx, -0.78);
+      bodyY = m(bodyY, -0.36);
+      bodyRx = m(bodyRx, -0.05); bodyRz = m(bodyRz, 0);
+      torsoY = m(torsoY, 0);
+      headX = m(headX, 0.02);
+    }
+    // --- sun lounger rest (lb): lying on the back. root.rotation.x reclines the whole rig flat
+    // (LIE_PITCH · lb: front faces up, feet at the foot end, head towards the backrest); the upper body
+    // props up on the backrest via torso.rotation.x (LIE_RECLINE · lb) while knees bend slightly and the
+    // arms rest relaxed out at the sides. Blending on top of the values above leaves every other pose
+    // untouched when lb === 0. ---
+    if (lb > 0) {
+      const m = (a, b) => a + (b - a) * lb;
+      legLx = m(legLx, -0.16); legRx = m(legRx, -0.24);
+      kneeLx = m(kneeLx, 0.32); kneeRx = m(kneeRx, 0.46);
+      legLz = m(legLz, 0.12); legRz = m(legRz, -0.12);
+      footLx = m(footLx, 0.18); footRx = m(footRx, 0.18);
+      armLx = m(armLx, -0.1); armRx = m(armRx, -0.1);
+      armLz = m(armLz, 0.34); armRz = m(armRz, -0.34);
+      foreLx = m(foreLx, -0.4); foreRx = m(foreRx, -0.4);
+      bodyY = m(bodyY, 0);
+      bodyRx = m(bodyRx, 0); bodyRz = m(bodyRz, 0);
+      torsoY = m(torsoY, 0);
+      headX = m(headX, 0.06);
+    }
+    LL.leg.rotation.x = legLx; LR.leg.rotation.x = legRx;
+    LL.knee.rotation.x = kneeLx; LR.knee.rotation.x = kneeRx;
+    LL.leg.rotation.z = legLz; LR.leg.rotation.z = legRz;
+    LL.foot.rotation.x = footLx; LR.foot.rotation.x = footRx;
+    AL.arm.rotation.x = armLx; AR.arm.rotation.x = armRx;
+    AL.arm.rotation.z = armLz; AR.arm.rotation.z = armRz;
+    AL.fore.rotation.x = foreLx; AR.fore.rotation.x = foreRx;
+    body.position.y = bodyY;
+    body.rotation.x = bodyRx;
+    body.rotation.z = bodyRz;
+    torso.rotation.y = torsoY;
+    torso.rotation.x = LIE_RECLINE * lb;
+    head.rotation.x = headX;
+    root.rotation.set(LIE_PITCH * lb, P.heading, 0);
     if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
   }
   // debug / verification: the rig groups + a cheap snapshot of the current limb angles
@@ -215,8 +299,26 @@ export function createPlayer(scene, col) {
     armLx: AL.arm.rotation.x, armRx: AR.arm.rotation.x, armLz: AL.arm.rotation.z, armRz: AR.arm.rotation.z,
     foreLx: AL.fore.rotation.x, foreRx: AR.fore.rotation.x,
     legLx: LL.leg.rotation.x, legRx: LR.leg.rotation.x,
-    runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend, speed: P.speed,
+    kneeLx: LL.knee.rotation.x, kneeRx: LR.knee.rotation.x, legLz: LL.leg.rotation.z, legRz: LR.leg.rotation.z,
+    footLx: LL.foot.rotation.x, footRx: LR.foot.rotation.x,
+    bodyY: body.position.y, bodyRx: body.rotation.x, bodyRz: body.rotation.z,
+    torsoY: torso.rotation.y, torsoRx: torso.rotation.x, headX: head.rotation.x, rootPitch: root.rotation.x,
+    runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend,
+    restBlend: P.restBlend, lieBlend: P.lieBlend, speed: P.speed,
   });
+  // world-space bounding box of the body rig (balloons excluded) — debug / verification of the lying pose
+  P.bbox = () => {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3(), tmp = new THREE.Box3();
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      for (let p = o; p; p = p.parent) if (p === balloons) return;   // skip the (hidden) balloon bunch
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+      box.union(tmp);
+    });
+    return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z], size: [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z] };
+  };
   P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
   P.teleport(0, 123.2, Math.PI);
   return P;

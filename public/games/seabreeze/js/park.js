@@ -64,6 +64,24 @@ export function bench(B, col, x, z, ry, o = {}) {
   if (col) col.addBox(x, z, 0.95, 0.34, ry, 'bench', y0 + 0.5);
 }
 
+// Beach sun lounger (interactive: lie down and rest). Local frame: foot end at +z, tilted backrest at -z.
+export function sunLounger(B, col, x, z, ry, o = {}) {
+  const y0 = o.y || 0, frame = 'steelWhite', pad = o.pad || 'fabricCoral';
+  B.pushFrame(x, y0, z, ry);
+  for (const sx of [-0.32, 0.32]) {
+    B.box(frame, 0.06, 0.06, 1.55, sx, 0.3, 0.08);
+    for (const lz of [-0.45, 0.34, 0.8]) B.box(frame, 0.07, 0.3, 0.07, sx, 0.15, lz);
+  }
+  B.box('planks', 0.68, 0.06, 1.05, 0, 0.34, 0.38);                        // flat bed
+  B.box('planks', 0.68, 0.06, 0.72, 0, 0.52, -0.62, 0, 0.62);              // tilted backrest
+  B.box(pad, 0.62, 0.05, 0.98, 0, 0.395, 0.38);                            // cushion
+  B.box(pad, 0.62, 0.05, 0.66, 0, 0.575, -0.615, 0, 0.62);
+  B.box('fabricTeal', 0.42, 0.03, 0.22, 0.08, 0.44, 0.8);                  // folded towel
+  B.box('canvasCream', 0.4, 0.07, 0.2, 0, 0.74, -0.86, 0, 0.62);           // head pillow
+  B.popFrame();
+  if (col) col.addBox(x, z, 0.45, 0.95, ry, 'lounger', y0 + 0.42);
+}
+
 export function bin(B, col, x, z, o = {}) {
   const y0 = o.y || 0, m = o.mat || 'steelTeal';
   B.cylB('steelDark', 0.3, 0.26, 0.08, x, y0, z, { seg: 10 });
@@ -191,6 +209,28 @@ export function buildPark(ctx) {
   const T = ctx.T;
   const fac = ctx.facilities, inter = ctx.interactables;
   const addFac = (f) => { fac.push(f); return f; };
+  // Interactive rest spots: benches ('sit') and EVERY beach sun lounger ('lie' — the decorative loungers under
+  // the umbrellas plus the 3 fixed loungers built with sunLounger()). Each pushes an interactable whose id
+  // prefix maps to the prompt-pool keys 'bench' / 'lounge' (main.js interactPromptKey); while resting the
+  // prompt switches to 'rest-up'. `seat` is where the player root (feet) is parked: for a lounger the root
+  // sits at the foot end (local +z 0.82) and the rig lies flat towards the backrest (local -z), with the
+  // pelvis on the flat bed and the torso propped up on the tilted backrest. `exit` is where they stand up.
+  const restCount = { bench: 0, lounge: 0 };
+  const addRestPoint = (kind, x, z, ry, y0, o = {}) => {
+    const isLie = kind === 'lie';
+    const prefix = isLie ? 'lounge' : 'bench';
+    const id = prefix + (++restCount[prefix]);
+    const outZ = isLie ? 1.5 : 0.92;                 // exit spot in front of the furniture (clear of its collider)
+    const seatTop = o.seatTop !== undefined ? o.seatTop : 0.355;   // top of the flat bed, local y above the furniture base
+    const seat = isLie
+      ? { x: x + Math.sin(ry) * 0.82, y: y0 + seatTop + 0.125, z: z + Math.cos(ry) * 0.82, heading: ry }
+      : { x, y: y0 + 0.025, z, heading: ry };
+    inter.push({
+      id, kind, name: isLie ? '沙滩躺椅' : '长椅', prompt: isLie ? '躺下休息' : '坐下休息',
+      x, z, y: y0, r: isLie ? 2.1 : 2.2, iy: 1.0,
+      seat, exit: { x: x + Math.sin(ry) * outZ, z: z + Math.cos(ry) * outZ, heading: ry },
+    });
+  };
 
   // ---------------- A. Grounds: roads & plazas ----------------
   // Forecourt (south of entrance)
@@ -330,6 +370,7 @@ export function buildPark(ctx) {
     planter(B, col, sx * 23, 109.0, 2.6, 2.6, -0.3, { y: 0.66, shrub: true, seed: 9 + sx });
     planter(B, col, sx * 14.6, 107.5, 1.6, 5.0, 0, { y: 0.66, seed: 21 + sx });
     bench(B, col, sx * 12.5, 104.0, sx * -Math.PI / 2, { y: 0.6 });
+    addRestPoint('sit', sx * 12.5, 104.0, sx * -Math.PI / 2, 0.6);
     bin(B, col, sx * 12.6, 106.2, { y: 0.6 });
     lamp(B, col, fx, sx * 26.4, 99.5, { y: 0.6, double: true, banner: false, h: 4.6 });
     lamp(B, col, fx, sx * 26.4, 108.5, { y: 0.6, double: true, banner: false, h: 4.6 });
@@ -341,6 +382,7 @@ export function buildPark(ctx) {
     planter(B, col, sx * 30, 124.6, 5.0, 1.6, 0, { shrub: true, seed: 31 + sx });
     planter(B, col, sx * 12, 124.8, 4.0, 1.6, 0, { seed: 33 + sx });
     bench(B, col, sx * 24, 123.8, Math.PI, {});
+    addRestPoint('sit', sx * 24, 123.8, Math.PI, 0);
     bin(B, col, sx * 21.5, 124.2, {});
   }
   // Forecourt signs & entrance direction sign
@@ -541,7 +583,9 @@ export function buildPark(ctx) {
     // benches around the fountain facing it
     for (const deg of [30, 60, 120, 150, 210, 240, 300, 330]) {
       const a = deg * Math.PI / 180, r = 15.2;
-      bench(B, col, fx0 + Math.cos(a) * r, fz0 + Math.sin(a) * r, Math.atan2(-Math.cos(a), -Math.sin(a)));
+      const bx = fx0 + Math.cos(a) * r, bz = fz0 + Math.sin(a) * r, bry = Math.atan2(-Math.cos(a), -Math.sin(a));
+      bench(B, col, bx, bz, bry);
+      addRestPoint('sit', bx, bz, bry, 0);
     }
     // lamps along the paths
     for (const [lx, lz] of [[-3.2, -24], [7.2, -24], [-3.2, -36], [7.2, -36], [-3.0, -62], [7.0, -62], [-3.0, -78], [7.0, -78], [-3.0, -94], [7.0, -94], [-24.5, -42.4], [-16, -42.4], [-24.5, -47.6], [20, -42.4], [30, -42.4], [20, -47.6], [-20, -15.2], [-8, -20.8], [14, -15.2], [26, -20.8]]) {
@@ -616,6 +660,8 @@ export function buildPark(ctx) {
     for (let z = -100; z <= 100; z += 20) {
       bench(B, col, 32.2, z, Math.PI / 2);
       bench(B, col, 34.6, z + 10, -Math.PI / 2, { y: 0 });
+      if (z === -40 || z === 0 || z === 40) addRestPoint('sit', 32.2, z, Math.PI / 2, 0);
+      if (z === 0 || z === 40) addRestPoint('sit', 34.6, z + 10, -Math.PI / 2, 0);
       bin(B, col, 31.0, z + 3, { mat: 'steelTeal' });
       planter(B, col, 34.4, z + 5, 2.4, 1.4, 0, { seed: 300 + z, shrub: true });
     }
@@ -701,7 +747,7 @@ export function buildPark(ctx) {
       B.cyl(ci, 2.3, 2.25, 0.12, x, y + 2.36, z, { seg: 12, open: true });
       B.sphere('brass', 0.09, x, y + 3.05, z, { seg: 6 });
       col.addCircle(x, z, 0.18, 'umbrella');
-      // loungers
+      // loungers (both are registered as lie-down rest spots below)
       for (const [ox, oz, ry] of [[1.5, 0.4, 0.4], [-1.4, -0.7, -0.5]]) {
         const lx = x + ox, lz = z + oz, ly = natH(lx, lz);
         B.pushFrame(lx, ly, lz, ry);
@@ -710,7 +756,15 @@ export function buildPark(ctx) {
         B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, 0.82); B.box('steelWhite', 0.72, 0.3, 0.06, 0, 0.16, -0.2);
         B.plane(umbrellaCols[(i + 1) % 4], 0.62, 0.9, 0, 0.37, 0.25, -Math.PI / 2, 0, 0);
         B.popFrame();
+        addRestPoint('lie', lx, lz, ry, ly, { seatTop: 0.355 });   // flat bed top: planks centre 0.32 + half thickness 0.035
       }
+    }
+    // Interactive sun loungers on the open sand between the boardwalk ramps and the umbrella rows
+    // (fixed spots at x≈58, well clear of the random umbrellas which start at x≥61, and the rocks).
+    for (const [lz, pad] of [[68, 'fabricCoral'], [73, 'fabricTeal'], [78, 'fabricYellow']]) {
+      const lx = 58.0, ly = natH(lx, lz);
+      sunLounger(B, col, lx, lz, Math.PI / 2, { y: ly, pad });   // facing the sea (+x): foot end towards the water, head towards land
+      addRestPoint('lie', lx, lz, Math.PI / 2, ly, { seatTop: 0.42 });   // cushion top: centre 0.395 + half height 0.025
     }
     // lifeguard tower at (76, 14)
     {

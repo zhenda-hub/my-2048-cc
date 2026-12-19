@@ -168,7 +168,7 @@ let jumpQueued = false;
 let sprintToggle = false;   // touch: 「跑」按钮点按切换
 const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
 
-function queueJump() { jumpQueued = true; if (game.mode === 'walk') audio.jump(); }
+function queueJump() { jumpQueued = true; if (game.mode === 'walk' && !player.resting) audio.jump(); }
 // keys that drive the character: ignored while a map panel (zoomed big map or 1× destination popup) is open
 const MAP_BLOCKED_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyR']);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
@@ -468,7 +468,7 @@ function setTime(idx) {
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
-function resetToSpawn() { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
@@ -482,6 +482,7 @@ function findNearestInteractable() {
   return best;
 }
 function boardRide(ride) {
+  if (player.resting) player.endResting();
   game.mode = 'riding'; game.activeRide = ride;
   rideLook.yaw = 0; rideLook.pitch = 0;
   audio.unlock(); audio.rideStart(ride.id);
@@ -504,10 +505,40 @@ function exitRide() {
   game.activeRide = null; game.mode = 'walk'; rideLook.yaw = 0; rideLook.pitch = 0; audio.rideStop();
   toast('exit', 2800, { name: r.name });
 }
+// ---- resting on benches ('sit') / beach sun loungers ('lie') ----
+// Interactable ids are 'benchN' / 'loungeN'; the prompt pool only carries one template each ('bench' / 'lounge').
+function interactPromptKey(it) {
+  if (!it) return '';
+  if (it.id.startsWith('bench')) return 'bench';
+  if (it.id.startsWith('lounge')) return 'lounge';
+  return it.id;
+}
+function startRest(it) {
+  const kind = it.kind === 'lie' ? 'lie' : 'sit';
+  player.setResting({ id: it.id, kind, x: it.seat.x, y: it.seat.y, z: it.seat.z, heading: it.seat.heading, exit: it.exit });
+  keys.clear(); jumpQueued = false;
+  hideInfo();
+  audio.click();
+  toast(kind === 'lie' ? 'rest-lie' : 'rest-sit', 2600);
+}
+// Stand the character back up next to the bench / lounger (front side, resolved out of any collider).
+function standUp() {
+  const r = player.resting; if (!r) return false;
+  const ex = r.exit;
+  player.endResting();
+  const cand = { x: ex.x, z: ex.z };
+  const feetY = walkH(cand.x, cand.z);
+  col.resolve(cand, player.radius, feetY, player.stepUp);
+  player.teleport(cand.x, cand.z, ex.heading);
+  audio.click();
+  toast('rest-up', 1400);
+  return true;
+}
 function tryInteract() {
   const now = performance.now();
   if (now < game.eCooldown) return;
   game.eCooldown = now + 350;
+  if (player.resting) { standUp(); return; }
   if (game.mode === 'cruise') { setCruise(false); audio.click(); return; }
   if (game.mode === 'riding') {
     const r = game.activeRide;
@@ -527,6 +558,7 @@ function tryInteract() {
       toast('snack');
       break;
     default: {
+      if (it.kind === 'sit' || it.kind === 'lie') { startRest(it); break; }   // benches / sun loungers
       const ride = rides[it.id];
       if (!ride) break;
       // 第五轮：取消买票门槛——所有设施免费直接乘坐，不检查也不扣通票
@@ -568,6 +600,7 @@ let cruiseT = 0;
 function setCruise(on) {
   if (on) {
     if (game.mode === 'riding') return;
+    if (player.resting) standUp();   // end any bench / lounger rest before leaving walk mode
     game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('cruise');
   } else if (game.mode === 'cruise') {
     game.mode = 'walk'; player.frozen = false; cam.yaw = player.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
@@ -1252,6 +1285,16 @@ function frame() {
   scene.environmentIntensity = (0.55 - 0.35 * night) + 0.3 * noon;
 
   // --- gameplay ---
+  // resting on a bench / sun lounger: any movement input or the jump key stands back up. The input that
+  // woke the character is swallowed for this frame so they never move or jump while seated — normal
+  // walking resumes from the next frame if the key is still held.
+  if (player.resting) {
+    const joyMove = inp.mf !== undefined && Math.hypot(inp.mf, inp.ms || 0) > 0.15;
+    if (inp.f || inp.b || inp.l || inp.r || inp.jump || joyMove) {
+      inp.f = inp.b = inp.l = inp.r = inp.jump = inp.run = false; inp.mf = undefined; inp.ms = undefined; jumpQueued = false;
+      standUp();
+    }
+  }
   if (game.boost > 0) game.boost = Math.max(0, game.boost - dt);
   if (game.mode === 'riding' && game.activeRide) {
     game.activeRide.update(dt, elapsed);
@@ -1262,7 +1305,7 @@ function frame() {
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
-  if (game.mode === 'walk') {
+  if (game.mode === 'walk' && !player.resting) {
     const npcs = crowd.npcs;
     for (let i = 0; i < npcs.length; i++) {
       const n = npcs[i]; const dx = player.pos.x - n.x, dz = player.pos.z - n.z; const rr = 0.34 + 0.3 * n.scale;
@@ -1284,20 +1327,23 @@ function frame() {
   audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47) });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
-  game.nearest = game.mode === 'walk' ? findNearestInteractable() : null;
+  const restingNow = !!player.resting;
+  game.nearest = game.mode === 'walk' && !restingNow ? findNearestInteractable() : null;
   let promptKey = '', promptName = '';
-  if (isTouch) {
+  if (restingNow) {
+    promptKey = 'rest-up';
+  } else if (isTouch) {
     if (game.mode === 'riding' && game.activeRide) {
       const r = game.activeRide;
       if (r.id === 'carousel') promptKey = 'carousel-touch'; else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
-      promptKey = game.nearest.id;
+      promptKey = interactPromptKey(game.nearest);
     } else if (game.mode === 'cruise') promptKey = 'cruise-touch';
   } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide;
     if (r.id === 'carousel') promptKey = 'carousel-desk'; else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
-    promptKey = game.nearest.id;
+    promptKey = interactPromptKey(game.nearest);
   } else if (game.mode === 'cruise') promptKey = 'cruise-desk';
   if (promptKey && !promptPool.has(promptKey)) promptKey = '';
   if (promptKey !== promptShown) {
@@ -1428,6 +1474,8 @@ window.__park = {
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
       distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
+      resting: player.resting ? player.resting.kind : null, restId: player.resting ? player.resting.id : null,
+      restBlend: +player.restBlend.toFixed(3), lieBlend: +player.lieBlend.toFixed(3), rootPitch: +player.root.rotation.x.toFixed(3),
     };
   },
   get stats() {
@@ -1451,8 +1499,8 @@ window.__park = {
     dropTowerTop: 40.2, pendulumFrame: 31, lighthouseTop: 30.6, gateWidth: 19.0, gateHeight: 14.6, gateTopWithFinial: 16.5,
     npcCount: crowd.count, interactables: ctx.interactables.length, facilities: ctx.facilities.length,
   },
-  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
-  setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
+  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
+  setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, standUp, audio, toggleMute,
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
