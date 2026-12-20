@@ -544,8 +544,10 @@ export function buildPark(ctx) {
   ];
   STALLS.forEach(([x, z, ry], i) => stall(x, z, ry, STALL_CFG[i], i, natH(x, z)));
   // interactive stall anchors (on the ground in front of each stall, 3.2–3.4 m out along its facing)
-  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球', x: 26, z: 121.4, r: 3.0, y: 0, iy: 1.8 });
-  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼', x: 37.6, z: 34, r: 3.0, y: 0, iy: 1.8 });
+  // r 4.0 (+ pri 1): the 3.0 m disc stopped short of the booth's front corners (standing at a corner is 3.5–3.8 m
+  // from the counter anchor → no prompt); 4.0 covers the whole counter front. pri 1 keeps a nearby bench from winning.
+  inter.push({ id: 'balloon', name: '气球小铺', prompt: '领一束海风气球', x: 26, z: 121.4, r: 4.0, y: 0, iy: 1.8, pri: 1 });
+  inter.push({ id: 'snack', name: '海风小吃', prompt: '来一份铁板鱿鱼', x: 37.6, z: 34, r: 4.0, y: 0, iy: 1.8, pri: 1 });
 
   // ---------------- D2. Beach drink kiosk: coffee & fresh juice (both free) ----------------
   {
@@ -587,8 +589,8 @@ export function buildPark(ctx) {
     col.addBox(kx, kz, 2.6, 1.85, kry, 'drinks');
     stallMarks.push({ x: kx, z: kz, ry: kry });
     // interaction anchors on the sand in front of the counter: coffee (local x -1.3) / juice (local x +1.3), 3.2 m out along the facing (-x)
-    inter.push({ id: 'coffee', name: '咖啡', prompt: '买一杯咖啡', x: 56.8, z: 14.7, r: 2.8, y: 0, iy: 1.5 });
-    inter.push({ id: 'juice', name: '鲜榨果汁', prompt: '来一杯鲜榨果汁', x: 56.8, z: 17.3, r: 2.8, y: 0, iy: 1.5 });
+    inter.push({ id: 'coffee', name: '咖啡', prompt: '买一杯咖啡', x: 56.8, z: 14.7, r: 2.8, y: 0, iy: 1.5, pri: 1 });
+    inter.push({ id: 'juice', name: '鲜榨果汁', prompt: '来一杯鲜榨果汁', x: 56.8, z: 17.3, r: 2.8, y: 0, iy: 1.5, pri: 1 });
     addFac({ id: 'drinks', name: '海风饮料站', en: 'Sea Breeze Drinks', desc: '金湾沙滩中段的小饮料亭，现磨咖啡与鲜榨果汁都免费。买一杯会摆到不远处的沙滩休憩区小桌上，配上躺椅慢慢享用。', x: 56.8, z: 16, icon: 'shop', kind: 'shop', r: 7 });
   }
 
