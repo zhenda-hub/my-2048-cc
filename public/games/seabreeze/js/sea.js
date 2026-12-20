@@ -1,10 +1,11 @@
-// L1 — sea & waterfront dressing: buoys, sailboats, moored skiff, cruising motorboats, distant islands,
-// circling seagulls, dock props (life rings / fenders) and pulsing shoreline foam rings.
+// L1 — sea & waterfront dressing: buoys, sailboats, moored skiff, cruising motorboats,
+// circling seagulls, dock props (life rings / fenders), pulsing shoreline foam rings and the visible boundary
+// fences (timber posts + rope along the west WORLD edge, coral / white buoy line + rope around the jet ski ARENA).
 // Static props are merged into the park's GeoBuilder (zero extra draw calls); animated props are a handful of
-// small Groups updated in update() from dt / elapsed. Nothing here touches the player colliders or walkH.
+// small Groups / InstancedMeshes updated in update() from dt / elapsed. Nothing here touches the player colliders or walkH.
 import * as THREE from './vendor/three.module.js';
 import { GeoBuilder } from './world.js';
-import { shoreX, northShore, southShore, coastI, ISLANDS } from './world.js';
+import { shoreX, northShore, southShore, coastI, ISLANDS, WORLD, ARENA, walkH } from './world.js';
 import { buildIslands } from './islands.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
@@ -39,7 +40,7 @@ function meshFrom(template, key, mat, name) {
 }
 
 export function createSea(ctx) {
-  const { B, M, atlas, scene } = ctx;
+  const { B, M, atlas, scene, fx } = ctx;
 
   // ---------------------------------------------------------------- static dock / pier props (merged into park B)
   {
@@ -84,25 +85,150 @@ export function createSea(ctx) {
   const islandFeatures = buildIslands(ctx);
   ctx.islandFeatures = islandFeatures;
 
-  // ---------------------------------------------------------------- distant islands on the horizon (merged into B)
+  // NOTE: the old distant "horizon islands" (9 groups of irregular dodecahedron rocks with green caps sitting well
+  // outside the playable map) were removed on request — the sea horizon is now clean: sky, haze and open water.
+
+  // ---------------------------------------------------------------- boundary rope fences (visible edge of the map)
+  // Two fences, one per limit the player can actually bump into:
+  //   • LAND — the west WORLD edge (x = WORLD.minX): walking west used to hit an invisible wall in an empty lawn;
+  //     low-poly timber posts + two sagging ropes now run from the north waterline to the south waterline, with
+  //     bilingual warning boards and warm post lamps (glow at night, pushed to fx.bulbs). Post spacing 5.5 m.
+  //   • SEA — the jet ski ARENA perimeter, drawn 1.25 m outside the clamp box: alternating coral / white buoy floats
+  //     (one InstancedMesh, ~8 m spacing) joined by a floating rope (merged into B), plus taller corner beacons with
+  //     a warning board facing the arena. The west ARENA edge only gets markers where it is open sea (the middle of
+  //     that edge lies on the mainland, unreachable for the boat and east of it for walkers).
+  // Visual only: NO colliders / jet ski obstacles are added — character.js still clamps to WORLD, jetski.js clampArena
+  // still clamps to ARENA; the fence just makes the stop readable.
+  const boundary = { land: null, sea: null };
+  // --- land: timber posts + sagging rope along the west edge, from waterline to waterline
   {
-    const isle = (x, z, w, h, d, seed) => {
-      B.geo('rock', new THREE.DodecahedronGeometry(1, 1), x, h * 0.15, z, 0.2 * seed, seed * 1.7, 0.1, w, h, d);
-      B.geo('rock', new THREE.DodecahedronGeometry(1, 0), x + w * 0.45, h * 0.1, z + d * 0.3, seed, seed * 2.3, 0, w * 0.55, h * 0.6, d * 0.6);
-      B.geo('rock', new THREE.DodecahedronGeometry(1, 0), x - w * 0.5, h * 0.08, z - d * 0.35, seed * 0.7, seed * 0.4, 0.2, w * 0.45, h * 0.5, d * 0.55);
-      // green cap
-      B.geo('hedge', new THREE.SphereGeometry(1, 10, 6, 0, TAU, 0, Math.PI * 0.5), x, h * 0.52, z, 0, seed, 0, w * 0.68, h * 0.62, d * 0.68);
+    const fxPost = WORLD.minX - 0.8;              // 0.8 m beyond the walk clamp so the player stops just in front of the rope
+    // dry span along the west edge: first / last z where the character's own walkH() is above the waterline
+    let z0 = null, z1 = null;
+    for (let z = WORLD.minZ; z <= WORLD.maxZ; z += 0.1) {
+      if (walkH(fxPost, z) > -0.12) { if (z0 === null) z0 = z; z1 = z; }
+    }
+    const spans = Math.max(1, Math.round((z1 - z0) / 5.5));
+    const stepZ = (z1 - z0) / spans;
+    const posts = [];
+    for (let i = 0; i <= spans; i++) { const z = z0 + i * stepZ; posts.push({ z: +z.toFixed(2), y: walkH(fxPost, z), x: +fxPost.toFixed(2) }); }
+    const H = 1.18;                                // post height above ground
+    for (let i = 0; i < posts.length; i++) {
+      const p = posts[i];
+      B.cylB('bark', 0.10, 0.135, H + 0.22, fxPost, p.y - 0.22, p.z, { seg: 7 });   // timber post (buried 0.22 m)
+      B.cyl('steelDark', 0.125, 0.125, 0.07, fxPost, p.y + H + 0.03, p.z, { seg: 7 });     // cap
+      B.cyl('steelWhite', 0.132, 0.132, 0.11, fxPost, p.y + H - 0.24, p.z, { seg: 7 });   // reflective band
+      if (i % 5 === 2) {                           // warm lamp cap every ~5 posts (glows at night)
+        B.sphere('bulbWarm', 0.085, fxPost, p.y + H + 0.13, p.z, { seg: 6 });
+        if (fx && fx.bulbs) fx.bulbs.push(fxPost, p.y + H + 0.13, p.z);
+      }
+    }
+    // two ropes per span (upper at 0.98 m, lower at 0.58 m above the post base), each sagging ~0.16 m at mid-span
+    const SAG = 0.16;
+    for (const hOff of [0.98, 0.58]) {
+      for (let i = 0; i < posts.length - 1; i++) {
+        const a = posts[i], b = posts[i + 1];
+        const ya = a.y + hOff, yb = b.y + hOff, zm = (a.z + b.z) / 2;
+        B.tube('canvasCream', [[fxPost, ya, a.z], [fxPost, (ya + yb) / 2 - SAG, zm], [fxPost, yb, b.z]], 0.045, { radial: 4, step: 1.5 });
+      }
+    }
+    // bilingual warning boards (facing the park, +x) near both waterline ends and in the middle
+    const signZ = [z0 + 7.5, (z0 + z1) / 2, z1 - 7.5];
+    const signs = [];
+    for (const z of signZ) {
+      const y = walkH(fxPost, z) - 0.05, sx = fxPost + 0.42;
+      for (const dz of [-1.12, 1.12]) {
+        B.cylB('bark', 0.075, 0.095, 1.95, sx, y - 0.1, z + dz, { seg: 7 });
+        B.sphere('brass', 0.09, sx, y + 1.9, z + dz, { seg: 6 });
+      }
+      B.box('stuccoNavy', 0.07, 0.78, 2.5, sx, y + 1.38, z);
+      // one plane facing +x (the park side); the navy board box hides the flipped back face → 1 atlas cell per board
+      B.sign('园区边界 · 请止步', { bg: '#b8482f', fg: '#fff6e0', accent: '#ffe2a8', sub: 'PARK BOUNDARY · PLEASE TURN BACK' }, 2.38, 0.66, sx + 0.042, y + 1.38, z, Math.PI / 2);
+      signs.push({ x: +sx.toFixed(2), z: +z.toFixed(2), y: +(y + 1.38).toFixed(2) });
+    }
+    boundary.land = {
+      x: +fxPost.toFixed(2), z0: +z0.toFixed(2), z1: +z1.toFixed(2),
+      posts: posts.length, spans, ropes: spans * 2, ropeHeights: [0.98, 0.58], postSpacing: +stepZ.toFixed(2),
+      signs, postPositions: posts.map((p) => [p.x, +p.y.toFixed(2), p.z]),
     };
-    isle(348, -86, 30, 9, 20, 1.3);
-    isle(386, 92, 38, 12, 26, 2.4);
-    isle(318, -196, 22, 7, 16, 3.1);
-    isle(366, 206, 26, 8, 18, 4.2);
-    isle(410, -6, 16, 5, 12, 5.6);
-    // far silhouettes in the north / south sea (beyond the navigable border)
-    isle(70, -330, 40, 11, 26, 6.3);
-    isle(-110, 300, 34, 10, 24, 7.1);
-    isle(250, -305, 30, 9, 20, 8.2);
-    isle(225, 330, 30, 8, 20, 9.4);
+  }
+
+  // --- sea: coral / white buoy line + floating rope around the jet ski ARENA (InstancedMesh × 2 draw calls)
+  const seaBuoy = { im: null, lamps: null, lampMat: null, pts: [], quat: null };
+  {
+    const off = 1.25;
+    const x0 = ARENA.minX - off, x1 = ARENA.maxX + off, z0 = ARENA.minZ - off, z1 = ARENA.maxZ + off;
+    const ring = [];                              // ordered perimeter markers (rope runs between neighbours)
+    const pushEdge = (ax, az, bx, bz, n, openOnly) => {
+      for (let i = 0; i < n; i++) {
+        const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+        if (openOnly && coastI(x, z) > -1.0) continue;      // the west edge only where it is open sea
+        ring.push({ x: +x.toFixed(2), z: +z.toFixed(2), corner: i === 0 });
+      }
+    };
+    pushEdge(x0, z1, x1, z1, 47, false);          // south  (x0 → x1)
+    pushEdge(x1, z1, x1, z0, 51, false);          // east   (z1 → z0)
+    pushEdge(x1, z0, x0, z0, 47, false);          // north  (x1 → x0)
+    pushEdge(x0, z0, x0, z1, 51, true);           // west   (z0 → z1, open sea only)
+    const corners = ring.filter((p) => p.corner);
+    const floats = ring.filter((p) => !p.corner);
+    // floating rope between neighbouring markers (fixed height — buoys bob around it); skip the gap across land
+    const ROPE_Y = 1.02, ROPE_SAG = 0.22;
+    let ropeSpans = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d > 14) continue;                       // open-sea gap on the west edge
+      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      B.tube('canvasCream', [[a.x, ROPE_Y, a.z], [mx, ROPE_Y - ROPE_SAG, mz], [b.x, ROPE_Y, b.z]], 0.05, { radial: 4, step: 2.0 });
+      ropeSpans++;
+    }
+    // corner beacons: bigger coral float + tall mast + warm lamp + warning board facing the arena centre
+    const acx = (ARENA.minX + ARENA.maxX) / 2, acz = (ARENA.minZ + ARENA.maxZ) / 2;
+    const signs = [];
+    for (const c of corners) {
+      B.cylB('steelCoral', 0.55, 0.82, 0.62, c.x, 0.05, c.z, { seg: 12 });
+      B.cyl('steelWhite', 0.84, 0.84, 0.16, c.x, 0.36, c.z, { seg: 12 });
+      B.cyl('steelCoral', 0.26, 0.55, 0.34, c.x, 0.84, c.z, { seg: 12 });
+      B.cylB('steelDark', 0.055, 0.075, 2.85, c.x, 0.95, c.z, { seg: 6 });
+      B.sphere('bulbWarm', 0.14, c.x, 3.92, c.z, { seg: 7 });
+      if (fx && fx.bulbs) fx.bulbs.push(c.x, 3.92, c.z);
+      const dx = acx - c.x, dz = acz - c.z, dl = Math.hypot(dx, dz) || 1, nx = dx / dl, nz = dz / dl;
+      const ry = Math.atan2(nx, nz), bx = c.x + nx * 0.12, bz = c.z + nz * 0.12, by = 2.45;
+      B.box('stuccoNavy', 2.9, 0.8, 0.06, bx, by, bz, ry);
+      B.sign('海域边界 · 请勿越界', { bg: '#b8482f', fg: '#fff6e0', accent: '#ffe2a8', sub: 'SEA BOUNDARY · KEEP INSIDE' }, 2.76, 0.68, bx + nx * 0.042, by, bz + nz * 0.042, ry);
+      signs.push({ x: +c.x.toFixed(2), z: +c.z.toFixed(2), ry: +ry.toFixed(3) });
+    }
+    // buoy float geometry (merged once, instanced): float body + shoulder + mast + mast ball
+    const tmpl = builtGroup({ ...M, _b: M.steelWhite }, atlas, (gb) => {
+      gb.cyl('_b', 0.34, 0.52, 0.56, 0, 0.32, 0, { seg: 10 });
+      gb.cyl('_b', 0.2, 0.34, 0.24, 0, 0.72, 0, { seg: 10 });
+      gb.cyl('_b', 0.045, 0.055, 0.9, 0, 1.29, 0, { seg: 6 });
+      gb.sphere('_b', 0.085, 0, 1.76, 0, { seg: 7 });
+    });
+    const buoyGeo = tmpl.children.find((c) => c.name === 'static:_b').geometry;
+    const buoyMat = M.steelWhite.clone(); buoyMat.color.set(0xffffff); buoyMat.roughness = 0.5; buoyMat.metalness = 0.25;
+    const im = new THREE.InstancedMesh(buoyGeo, buoyMat, floats.length);
+    im.name = 'boundary-buoys'; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const cCoral = new THREE.Color(0xe2604c), cWhite = new THREE.Color(0xf3f0e8);
+    for (let i = 0; i < floats.length; i++) im.setColorAt(i, i % 2 ? cWhite : cCoral);
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    scene.add(im);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: true });
+    const limits = new THREE.InstancedMesh(new THREE.SphereGeometry(0.115, 8, 6), lampMat, floats.length);
+    limits.name = 'boundary-buoy-lamps'; limits.frustumCulled = false; limits.castShadow = false;
+    limits.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(limits);
+    seaBuoy.im = im; seaBuoy.lamps = limits; seaBuoy.lampMat = lampMat; seaBuoy.pts = floats;
+    seaBuoy.quat = floats.map((p, i) => i * 1.37);
+    boundary.sea = {
+      box: { minX: +x0.toFixed(2), maxX: +x1.toFixed(2), minZ: +z0.toFixed(2), maxZ: +z1.toFixed(2) },
+      arena: { minX: ARENA.minX, maxX: ARENA.maxX, minZ: ARENA.minZ, maxZ: ARENA.maxZ },
+      buoys: floats.length, corners: corners.length, ropeSpans, spacing: 8,
+      cornerPositions: signs,
+      buoyPositions: floats.map((p) => [p.x, p.z]),
+    };
   }
 
   // ---------------------------------------------------------------- buoys (bobbing, own meshes)
@@ -314,6 +440,7 @@ export function createSea(ctx) {
     scene.add(foam);
   }
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3();
+  const _m4l = new THREE.Matrix4(), _e3 = new THREE.Euler(), _qb = new THREE.Quaternion(), _pl = new THREE.Vector3();
 
   // ---------------------------------------------------------------- update (dt / elapsed / night)
   function update(dt, t, night = 0, noon = 0) {
@@ -330,6 +457,26 @@ export function createSea(ctx) {
       b.grp.rotation.z = Math.sin(t * 0.9 + b.phase) * 0.12;
       b.grp.rotation.x = Math.sin(t * 0.71 + b.phase * 1.3) * 0.09;
       b.lamp.position.y = 1.86 + Math.sin(t * 1.4 + b.phase) * 0.02;
+    }
+    // sea-boundary buoys: bob + tilt on the waves (InstancedMesh, one matrix pass per frame); lamps follow the mast
+    if (seaBuoy.im) {
+      const pts = seaBuoy.pts, n = pts.length;
+      const lg = 0.72 + 0.28 * night * dayK;
+      seaBuoy.lampMat.color.setRGB(lg, lg * 0.84, lg * 0.52);
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], ph = seaBuoy.quat[i];
+        const y = waveY(p.x, p.z, t) + 0.02;
+        _e3.set(Math.sin(t * 0.71 + ph * 1.3) * 0.09, 0, Math.sin(t * 0.9 + ph) * 0.12, 'YXZ');
+        _qb.setFromEuler(_e3);
+        _p3.set(p.x, y, p.z); _s3.set(1, 1, 1);
+        _m4.compose(_p3, _qb, _s3);
+        seaBuoy.im.setMatrixAt(i, _m4);
+        _pl.set(p.x, y + 1.83, p.z);                 // lamp sits on the mast top (local y 1.83)
+        _m4l.compose(_pl, _qb, _s3);
+        seaBuoy.lamps.setMatrixAt(i, _m4l);
+      }
+      seaBuoy.im.instanceMatrix.needsUpdate = true;
+      seaBuoy.lamps.instanceMatrix.needsUpdate = true;
     }
     // sailboats: ride the waves, slow swing around their anchor, flap the sails
     for (const s of sailboats) {
@@ -410,7 +557,8 @@ export function createSea(ctx) {
 
   return {
     update, obstacleList,
-    counts: { buoys: buoys.length, sailboats: sailboats.length, skiff: skiffs.length, motorboats: motorboats.length, gulls: gulls.length, farIslands: 9, reachableIslands: ISLANDS.length, foam: FOAM_N, dockProps: 4 + 5 + 2 + 2 },
+    counts: { buoys: buoys.length, sailboats: sailboats.length, skiff: skiffs.length, motorboats: motorboats.length, gulls: gulls.length, farIslands: 0, reachableIslands: ISLANDS.length, foam: FOAM_N, dockProps: 4 + 5 + 2 + 2 },
+    boundary,
     features: islandFeatures,
     islands: ISLANDS,
     get snapshot() {

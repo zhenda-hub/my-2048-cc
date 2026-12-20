@@ -1869,6 +1869,7 @@ window.__park = {
   facilities: ctx.facilities, interactables: ctx.interactables,
   parkSigns: ctx.parkSigns || null,          // outside-the-gate map board + checklist board positions / sizes
   islandFeatures: ctx.islandFeatures || null,
+  get boundary() { return sea.boundary; },   // west land rope fence + sea ARENA buoy/rope line (counts + positions)
   get guideBoard() {
     return ctx.guideBoard ? {
       items: ctx.guideBoard.items, keys: GUIDE_KEYS.slice(),
