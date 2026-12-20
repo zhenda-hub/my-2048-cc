@@ -1,7 +1,9 @@
 // Night-time headlights — ONLY while the player is riding that vehicle.
-// The 3 motorcycles (moto1, moto2, nmoto1) and 3 jet skis (jetski, jetski2, jetski3) are parked with their lamps off
-// (no beam, no pool, no halo, no spotlight, lens emissive dark). When the player boards one, its headlight fades in
-// over ~0.25 s; on exit it switches off immediately. Only one rig can be lit at a time (the player rides one ride).
+// The 3 motorcycles (moto1, moto2, nmoto1) and all 6 rideable watercraft (jetski, jetski2, jetski3, sailboat,
+// speedboat, dinghy) are parked with their lamps off (no beam, no pool, no halo, no spotlight, lens emissive dark).
+// When the player boards one, its headlight fades in over ~0.25 s; on exit it switches off immediately. Only one rig
+// can be lit at a time (the player rides one ride). The speedboat gets the full bright bow headlight; the sailboat
+// and the dinghy carry small bow lamps (short, dim cones + small pools); the jet skis keep their original spec.
 //
 // Each lit rig gets (all additive, hidden in day / dusk → 0 draw calls when unlit):
 //   - two nested volumetric cones parented to the vehicle rig (apex at the lens, opening along local +z, tipped down):
@@ -38,6 +40,27 @@ const SPEC = {
     halo: { scale: 0.56, op: 0.58 },
     pool: { w: 4.6, len: 10.5, start: 1.0, op: 0.30 },
   },
+  speedboat: {
+    lamp: [0, 0.78, 3.06], tilt: 0.07,
+    outer: { len: 15.5, r0: 0.08, r1: 2.25, op: 0.086, sharp: 1.7, fill: 0.10 },
+    inner: { len: 10.5, r0: 0.055, r1: 0.9, op: 0.20, sharp: 2.6, fill: 0.16 },
+    halo: { scale: 0.62, op: 0.62 },
+    pool: { w: 5.4, len: 13.0, start: 1.1, op: 0.34 },
+  },
+  sailboat: {
+    lamp: [0, 0.90, 2.97], tilt: 0.09,
+    outer: { len: 7.0, r0: 0.05, r1: 1.05, op: 0.062, sharp: 1.7, fill: 0.10 },
+    inner: { len: 4.5, r0: 0.035, r1: 0.42, op: 0.14, sharp: 2.6, fill: 0.16 },
+    halo: { scale: 0.36, op: 0.50 },
+    pool: { w: 2.6, len: 5.6, start: 0.8, op: 0.20 },
+  },
+  dinghy: {
+    lamp: [0, 0.52, 1.72], tilt: 0.1,
+    outer: { len: 6.0, r0: 0.045, r1: 0.9, op: 0.056, sharp: 1.7, fill: 0.10 },
+    inner: { len: 3.8, r0: 0.03, r1: 0.36, op: 0.13, sharp: 2.6, fill: 0.16 },
+    halo: { scale: 0.32, op: 0.48 },
+    pool: { w: 2.2, len: 4.8, start: 0.7, op: 0.18 },
+  },
 };
 const BEAM_COLOR_OUTER = new THREE.Color(1.0, 0.88, 0.68);
 const BEAM_COLOR_INNER = new THREE.Color(1.0, 0.94, 0.80);
@@ -71,10 +94,10 @@ function poolQuad(w, len) {
 }
 
 export function createHeadlights({ scene, vehicles, jetskis, M }) {
-  // rigs: only motorcycles + jet skis (bicycles get no headlight)
+  // rigs: only motorcycles + rideable watercraft (bicycles get no headlight); each boat names its own lamp spec
   const rigs = [];
   for (const r of vehicles || []) if (r.isMoto) rigs.push({ ride: r, type: 'moto', lit: 0 });
-  for (const r of jetskis || []) rigs.push({ ride: r, type: 'jetski', lit: 0 });
+  for (const r of jetskis || []) rigs.push({ ride: r, type: SPEC[r.lightType] ? r.lightType : 'jetski', lit: 0 });
 
   const uTime = { value: 0 };
   const uNight = { value: 0 };
@@ -168,7 +191,7 @@ export function createHeadlights({ scene, vehicles, jetskis, M }) {
   // shared geometry + materials per type (only one rig is ever visible, so the shared uniforms are exact).
   // The pool material is per type too because the moto / jetski pools have different opacity.
   const geos = {}, mats = {}, poolMats = {};
-  for (const type of ['moto', 'jetski']) {
+  for (const type of Object.keys(SPEC)) {
     const S = SPEC[type];
     geos[type] = { outer: coneGeo(S.outer), inner: coneGeo(S.inner), pool: poolQuad(S.pool.w, S.pool.len) };
     mats[type] = {
@@ -245,7 +268,7 @@ export function createHeadlights({ scene, vehicles, jetskis, M }) {
       const x = rig.ride.x, z = rig.ride.z, h = rig.ride.heading, fx = Math.sin(h), fz = Math.cos(h);
       const P = SPEC[rig.type].pool;
       const px = x + fx * (P.start + P.len / 2), pz = z + fz * (P.start + P.len / 2);
-      const py = rig.type === 'jetski' ? waveY(px, pz, t) + 0.10 : Math.max(0, walkH(px, pz)) + 0.06;
+      const py = rig.type !== 'moto' ? waveY(px, pz, t) + 0.10 : Math.max(0, walkH(px, pz)) + 0.06;
       rig.pool.position.set(px, py, pz);
       rig.pool.rotation.y = h;
       // the shared uNight / halo opacity / lens emissive follow this (the only visible) rig's fade level
@@ -265,7 +288,7 @@ export function createHeadlights({ scene, vehicles, jetskis, M }) {
       const sx = ride.x + fx * lz + Math.cos(h) * lx, sy = ride.y + ly, sz = ride.z + fz * lz - Math.sin(h) * lx;
       spot.position.set(sx, sy, sz);
       const tx = ride.x + fx * 6.5, tz = ride.z + fz * 6.5;
-      const ty = want.type === 'jetski' ? waveY(tx, tz, t) : Math.max(0, walkH(tx, tz));
+      const ty = want.type !== 'moto' ? waveY(tx, tz, t) : Math.max(0, walkH(tx, tz));
       spot.target.position.set(tx, ty, tz);
       spot.target.updateMatrixWorld();
       spot.intensity = 74 * k * want.lit;
@@ -279,7 +302,13 @@ export function createHeadlights({ scene, vehicles, jetskis, M }) {
     return {
       night: +nightNow.toFixed(3), occupied: activeId, visibleCount, spotCount,
       spotIntensity: +spot.intensity.toFixed(1),
-      beamOpacity: { motoOuter: +(SPEC.moto.outer.op * litLevel).toFixed(3), motoInner: +(SPEC.moto.inner.op * litLevel).toFixed(3), jetskiOuter: +(SPEC.jetski.outer.op * litLevel).toFixed(3), jetskiInner: +(SPEC.jetski.inner.op * litLevel).toFixed(3) },
+      beamOpacity: {
+        motoOuter: +(SPEC.moto.outer.op * litLevel).toFixed(3), motoInner: +(SPEC.moto.inner.op * litLevel).toFixed(3),
+        jetskiOuter: +(SPEC.jetski.outer.op * litLevel).toFixed(3), jetskiInner: +(SPEC.jetski.inner.op * litLevel).toFixed(3),
+        speedboatOuter: +(SPEC.speedboat.outer.op * litLevel).toFixed(3), speedboatInner: +(SPEC.speedboat.inner.op * litLevel).toFixed(3),
+        sailboatOuter: +(SPEC.sailboat.outer.op * litLevel).toFixed(3), sailboatInner: +(SPEC.sailboat.inner.op * litLevel).toFixed(3),
+        dinghyOuter: +(SPEC.dinghy.outer.op * litLevel).toFixed(3), dinghyInner: +(SPEC.dinghy.inner.op * litLevel).toFixed(3),
+      },
       poolOpacity: activeRig ? +(SPEC[activeRig.type].pool.op * litLevel).toFixed(3) : 0,
       haloOpacity: +haloMat.opacity.toFixed(3),
       lensEmissive: M && M.headlightLamp ? +M.headlightLamp.emissiveIntensity.toFixed(3) : 0,

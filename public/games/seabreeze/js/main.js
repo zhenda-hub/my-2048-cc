@@ -103,8 +103,8 @@ const reef = createReef(ctx);   // underwater reef / fish / seaweed / jellyfish 
 const rides = buildRides(ctx);
 // front-court rental vehicles (3 bicycles + 2 motorcycles) — static parking zone merges into B, rides go into `rides`
 const vehicles = createVehicles(ctx, rides);
-// night headlights (motorcycles + jet skis, only while ridden): additive beam cones + ground / sea light pools + 1 pooled spotlight
-const headlights = createHeadlights({ scene, vehicles: vehicles.list, jetskis: rides.jetskiFleet || [], M });
+// night headlights (motorcycles + every rideable watercraft, only while ridden): additive beam cones + ground / sea light pools + 1 pooled spotlight
+const headlights = createHeadlights({ scene, vehicles: vehicles.list, jetskis: rides.waterFleet || rides.jetskiFleet || [], M });
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
@@ -189,13 +189,13 @@ for (const v of vehicles.list) {
   v.onBump((tag, impact, name) => { if (game.mode === 'riding' && game.activeRide === v) { toast('bike-hit', 1600, { name: name || VEHICLE_BUMP_NAME[tag] || '障碍物' }); audio.bikeBump(true); } });
   v.onEdge((kind) => { if (game.mode === 'riding' && game.activeRide === v) { toast(kind === 'water' ? 'bike-water' : 'bike-bound', 1700); audio.bikeBump(false); } });
 }
-// jet ski fleet: wire player sync + feedback for every boat (real objects name what was hit; borders get their own notice)
-for (const j of rides.jetskiFleet || []) {
+// watercraft fleet (3 jet skis + sailboat / speedboat / dinghy): wire player sync + feedback for every boat
+for (const j of rides.waterFleet || rides.jetskiFleet || []) {
   j.setPlayer(player);
   j.onBump((tag) => { if (game.mode === 'riding' && game.activeRide === j) { toast('jetski-hit', 1700, { name: BUMP_NAME[tag] || '障碍物' }); audio.jetskiBump(true); } });
   j.onEdge((tag) => { if (game.mode === 'riding' && game.activeRide === j) { toast(tag === 'shore' ? 'jetski-shallow' : 'jetski-edge', 1800); audio.jetskiBump(false); } });
 }
-function returnJetskisHome() { for (const j of rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
+function returnJetskisHome() { for (const j of rides.waterFleet || rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
 const dog = createDog(scene, col, player);
 // pet-dog one-shots (all on the sfx bus): frisbee whoosh / happy bark at release, pop + chirp on catch, bark when it comes back
 dog.onEvent = (ev) => {
@@ -657,6 +657,8 @@ const _v = new THREE.Vector3();
 // Jet skis: you can interact either at the dynamic beach anchor (it.x/z, which follows the boat's nearest dry sand)
 // OR whenever you are standing right next to the boat itself (measured to the hull), whichever is closer.
 const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
+// every rideable watercraft (3 jet skis + sailboat / speedboat / dinghy) uses the same water-side boarding rules
+const isBoatInteractable = (id) => typeof id === 'string' && (id.indexOf('jetski') === 0 || (!!rides[id] && rides[id].kind === 'jetski'));
 // the pet dog is a dynamic interaction target (no fixed spot): offered when no facility / bench is in range
 const DOG_IT = { id: 'dog', kind: 'dog', r: 2.8, x: 0, y: 0, z: 0 };
 function findNearestInteractable() {
@@ -665,9 +667,9 @@ function findNearestInteractable() {
   // swimming floats near the waterline (pos.y ≈ −0.5 … 0.1) — compare waterfront facilities against sea level 0
   const py = swim ? 0 : player.pos.y;
   for (const it of ctx.interactables) {
-    // while out swimming only the water-side interactions stay active (jet skis / ferry); land stalls, rides and
+    // while out swimming only the water-side interactions stay active (watercraft / ferry); land stalls, rides and
     // benches / loungers never prompt from the water
-    if (swim && !(it.id.indexOf('jetski') === 0 || it.id === 'ferry')) continue;
+    if (swim && !(isBoatInteractable(it.id) || it.id === 'ferry')) continue;
     let d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
     let ok = d < it.r && Math.abs(py - (it.y || 0)) < 1.6;
     // ring interaction (the carousel): the player can stand all the way around a big round ride, so trigger on the
@@ -678,7 +680,7 @@ function findNearestInteractable() {
       if (dr < it.ring.r && Math.abs(py - (it.y || 0)) < 1.6) { ok = true; d = Math.min(d, dr); }
     }
     if (swim && it.id === 'ferry') ok = d < 6.0 && Math.abs(py - (it.y || 0)) < 2.4;   // reach the ferry boat from the water
-    if (it.id && it.id.indexOf('jetski') === 0) {
+    if (isBoatInteractable(it.id)) {
       const r = rides[it.id];
       if (r) {
         d = Math.min(d, Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
@@ -972,7 +974,7 @@ function tryInteract() {
       else if (it.id === 'carousel') toast('carousel', 2600);
       else if (it.id === 'pendulum') toast('pendulum', 2600);
       else if (it.id === 'bumper') toast(isTouch ? 'bumper-touch' : 'bumper', 3200);
-      else if (ride.kind === 'jetski') toast('jetski', 3200);
+      else if (ride.kind === 'jetski') toast(ride.toastKey || 'jetski', 3200);
       else if (ride.kind === 'bike') toast(ride.isMoto ? (isTouch ? 'moto-start-touch' : 'moto-start') : (isTouch ? 'bike-start-touch' : 'bike-start'), 3400);
     }
   }
@@ -2076,7 +2078,7 @@ function frame() {
     }
     // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
     // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : game.activeRide.id === 'jetski' ? 7 : game.activeRide.kind === 'bike' ? 8 : 4.5;
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : game.activeRide.kind === 'jetski' ? (game.activeRide.camSmooth || 7) : game.activeRide.kind === 'bike' ? 8 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -2109,7 +2111,7 @@ function frame() {
   cam.pos.lerp(_desiredPos, a); cam.look.lerp(_desiredLook, Math.min(1, a * 1.25));
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
   const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
-  const jetFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? clamp(game.activeRide.speedNow / 14, 0, 1) * 6 : 0;
+  const jetFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? clamp(game.activeRide.speedNow / (game.activeRide.maxF || 14), 0, 1) * (game.activeRide.fovAdd || 6) : 0;
   const bikeFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike' ? clamp(game.activeRide.speedNow / (game.activeRide.isMoto ? 14.5 : 7.2), 0, 1) * (game.activeRide.isMoto ? 8 : 4) : 0;
   const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive + jetFov + bikeFov;
   if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
@@ -2207,6 +2209,11 @@ window.__park = {
   get jetski() { return rides.jetski ? rides.jetski.state : null; },
   get jetskis() { return (rides.jetskiFleet || []).map((j) => j.state); },
   get jetskiFleet() { return rides.jetskiFleet || []; },
+  get boats() { return (rides.waterFleet || rides.jetskiFleet || []).map((j) => j.state); },
+  get boatFleet() { return rides.waterFleet || rides.jetskiFleet || []; },
+  get sailboat() { return rides.sailboat ? rides.sailboat.state : null; },
+  get speedboat() { return rides.speedboat ? rides.speedboat.state : null; },
+  get dinghy() { return rides.dinghy ? rides.dinghy.state : null; },
   get vehicles() { return vehicles.states; },
   get vehicleFleet() { return vehicles.list; },
   get vehicleZones() { return vehicles.zones; },
