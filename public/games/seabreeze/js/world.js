@@ -79,10 +79,17 @@ export function natH(x, z) {
   const push = westPush(x);
   const iNS = Math.min(z - northShore(x) + push, southShore(x) - z + push);
   if (iNS <= 0) return Math.min(h0, iNS * 0.085);
+  // East of the east shoreline it is open sea whatever the north / south coast lines (which are defined for all x) say.
+  // The north / south berm used to spill past shoreX(z): at the NE / SE coast corners (east beach × north/south shore)
+  // the +0.3 m berm raised the seabed above the water as a long sand ridge visible on the sea surface at wave troughs.
+  const dLand = shoreX(z) - x;          // + west of the east waterline (land), − east of it (east sea)
+  if (dLand <= 0) return h0;            // pure east sea floor: -(x - shoreX) * 0.085, never lifted
   const Wn = 4, ramp = 3;
   const hNS = 0.3 * (iNS < Wn ? iNS / Wn : Math.max(0, 1 - (iNS - Wn) / ramp));
   const b = 1 - smooth01(0, Wn + ramp, iNS);
-  return h0 * (1 - b) + hNS * b;
+  // taper the berm to 0 in the last Wn metres before the east waterline → continuous with the sea floor (h0 = 0 at shoreX)
+  const corner = smooth01(0, Wn, dLand);
+  return h0 * (1 - b) + hNS * b * corner;
 }
 // Height the character walks on (includes raised plaza, exact stair steps matching the visible geometry, boardwalk and pier)
 export const STAIR = { nDepth: 0.33333, sDepth: 0.41667 };
