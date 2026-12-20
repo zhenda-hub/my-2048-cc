@@ -892,16 +892,44 @@ export function buildRides(ctx) {
   }
 
   // =====================================================================
-  // 7. FERRY BOAT  "海风号" — 环灯塔航线, boardable from the pier
+  // 7. FERRY BOAT  "海风号" — 环岛观光线, boardable from the pier
   // =====================================================================
   {
-    const HOME = [144, 27.5];
-    const path = new THREE.CatmullRomCurve3([
-      V3(144, 0, 27.5), V3(160, 0, 31), V3(177, 0, 22), V3(185, 0, -6), V3(176, 0, -46), V3(154, 0, -76),
-      V3(132, 0, -70), V3(122, 0, -38), V3(124, 0, -6), V3(132, 0, 14),
-    ], true, 'centripetal');
-    path.arcLengthDivisions = 800; path.updateArcLengths();
+    // Route (2026-12, 3× sea): the old 275 m / ~1 min loop never left the pier bay — it cut straight across the
+    // cruising motorboat's ellipse (gap −3.4 m) and sat 100+ m from three of the four enlarged islands. The new loop is
+    // ~1208 m / ~2 min 51 s at 7.8 m/s and stays in open water the whole way: west under the pier, around the south of
+    // the east bay, up the outer east lane past 椰风岛 and 海鸥岛, round the lighthouse cape into the north sea, a full
+    // circuit of 听潮岛, back along the north shore, down the inner east lane (beach stage to the west, 海鸥岛 to the
+    // east) and around the pier head to the dock. Clearances (verified by sampling the arc length, see docs/seabreeze.md):
+    // ≥12 m off land, ≥9.8 m off the island rims, ≥8.4 m inside ARENA, ≥4.7 m off every static / cruising prop.
+    // Bow points west at the dock, so the loop passes the dock from the east (pier head turn).
+    const HOME = [144, 29.0];
+    const ROUTE = [
+      // dock → south of the cruising motorboat ellipse → south of 椰风岛
+      [144, 29.0], [133, 32], [123, 40], [116, 52], [114, 66], [116, 84], [122, 98], [134, 108], [152, 112],
+      // around 椰风岛 (south → east), then north up the outer east lane (between the island rims and the ARENA fence)
+      [174, 114], [198, 111], [211, 102], [217, 88], [217, 72], [215, 52], [214, 28], [214, 4], [214, -22], [214, -48],
+      // 海鸥岛 east side → north of it, round the NE cape past the lighthouse
+      [215, -68], [215, -84], [212, -100], [201, -111], [183, -116], [160, -118],
+      [140, -125], [124, -132], [108, -139], [96, -144],
+      // north sea: south of the lighthouse sailboat + the cruising motorboat ellipse, then the north channel
+      [87, -151], [79, -161], [67, -168], [51, -171], [35, -170],
+      [22, -163], [12, -153], [2, -144], [-11, -139], [-25, -138], [-40, -139], [-54, -141], [-67, -146], [-79, -155],
+      // full circuit of 听潮岛: west → north → east
+      [-86, -168], [-83, -180], [-72, -187], [-56, -190], [-38, -190], [-22, -188], [-9, -181], [2, -176],
+      // return east: south of the motorboat ellipse and north of the ARENA fence, back to the NE cape
+      [16, -180], [34, -186], [56, -186], [76, -179], [92, -168], [106, -156], [120, -146], [136, -140], [150, -129],
+      // inner east lane southbound: beach / stage to the west, 海鸥岛 to the east
+      [157, -112], [160, -96], [156, -80], [155, -62], [158, -44], [160, -28], [163, -12], [168, 1], [174, 11], [179, 21],
+      // around the pier head (between the ferry buoy and the sailboat) → dock from the east
+      [179, 31], [173, 38], [166, 40.5], [158, 39], [151, 34],
+    ];
+    const path = new THREE.CatmullRomCurve3(ROUTE.map(([x, z]) => V3(x, 0, z)), true, 'centripetal');
+    path.arcLengthDivisions = 2400; path.updateArcLengths();
     const L = path.getLength();
+    const VMAX = 7.8, ACC = 1.2, DEC = 0.95;                 // m/s, m/s² (ramp up / brake into the dock)
+    const duration = Math.round(L / VMAX + 15.1);            // 170 s (simulated 169.9 s)
+    const durTxt = `${Math.floor(duration / 60)} 分 ${String(duration % 60).padStart(2, '0')} 秒`;
     // dock: floating pontoon + gangway + mooring posts (static)
     B.boxB('planks', 9.0, 0.22, 2.0, 144, 0.42, 25.6);
     B.boxB('steelDark', 0.3, 0.6, 2.4, 140.2, -0.2, 25.6); B.boxB('steelDark', 0.3, 0.6, 2.4, 147.8, -0.2, 25.6);
@@ -916,7 +944,7 @@ export function buildRides(ctx) {
     B.boxB('steelTeal', 0.14, 2.6, 0.14, -1.4, 0, 0); B.boxB('steelTeal', 0.14, 2.6, 0.14, 1.4, 0, 0);
     B.box('steelTeal', 3.2, 0.16, 0.16, 0, 2.7, 0); B.box('stuccoNavy', 3.0, 1.0, 0.12, 0, 3.25, 0);
     B.sign('海风号 · 摆渡船', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 按 E 登船' }, 3.0, 0.96, 0, 3.25, 0.07, 0);
-    B.sign('海风号 · 摆渡船', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 3.0, 0.96, 0, 3.25, -0.07, Math.PI);
+    B.sign('海风号 · 摆渡船', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环岛观光线' }, 3.0, 0.96, 0, 3.25, -0.07, Math.PI);
     B.popFrame();
     col.addCircle(146.5 - 1.4, 17.6, 0.18, 'p'); col.addCircle(146.5 + 1.4, 17.6, 0.18, 'p');
     // boat model
@@ -955,22 +983,38 @@ export function buildRides(ctx) {
       boat.lookAt(_p.x + _t.x, boat.position.y, _p.z + _t.z);
     };
     place(0);
+    // back to the berth at HOME (also used when the player steps off mid-route or the loop finishes at the dock)
+    const snapHome = () => { u = 0; v = 0; speed = 0; place(0); };
     const ride = {
       id: 'ferry', name: '海风号 · 摆渡船', done: false, seat: null,
-      stat: `航线约 ${Math.round(L)}m · 航速 6.5m/s · 途经灯塔外海`,
+      stat: `航线约 ${Math.round(L)}m · 航速 ${VMAX}m/s · 约 ${durTxt} · 途经椰风岛 / 海鸥岛 / 听潮岛`,
+      // debug / verification surface: closed Catmull-Rom control points, length, cruise speed and nominal duration
+      route: { points: ROUTE, home: HOME, closed: true, length: +L.toFixed(1), vmax: VMAX, duration },
       boatPos() { return boat.position; },
-      board() { u = 0; v = 0; riding = true; speed = 0; this.done = false; this.seat = seat; return seat; },
-      canExit() { return riding; },   // [E] returns to the pier dock
-      exit() { riding = false; this.seat = null; return { x: 144, z: 20, heading: 0 }; },
+      board() { u = 0; v = 0; riding = true; speed = 0; this.done = false; this.seat = seat; place(0); return seat; },
+      canExit() { return riding; },   // [E] returns to the pier dock at any time (even mid-route)
+      exit() { riding = false; this.seat = null; snapHome(); return { x: 144, z: 20, heading: 0 }; },
+      // progress sample (0..1 along the loop, metres travelled, speed, world position / heading)
+      progress() {
+        path.getPointAt(u % 1, _p); path.getTangentAt(u % 1, _t);
+        return {
+          riding, done: !!this.done, u: +u.toFixed(4), dist: +(u * L).toFixed(1), length: +L.toFixed(1),
+          speed: +speed.toFixed(2), x: +_p.x.toFixed(2), z: +_p.z.toFixed(2), heading: +Math.atan2(_t.x, _t.z).toFixed(3),
+        };
+      },
+      // test hook only: jump to a normalised position on the loop (the game logic never calls it)
+      debugSet(uu) { u = clamp(uu, 0, 0.9999); v = 0; speed = 0; place(u); return this.progress(); },
       update(dt, t) {
         if (riding && !this.done) {
-          if (u < 0.03) v = Math.min(6.2, v + 2.0 * dt);
-          else if (u > 0.94) v = Math.max(0, v - 0.95 * dt);
-          else v += (6.2 - v) * Math.min(1, dt * 1.5);
+          // distance-based speed profile: ease out of the berth, cruise at VMAX, brake into the dock so the boat comes to
+          // rest exactly at HOME. (The old fixed `u > 0.94 → −0.95 m/s²` rule stopped ~50 m short on a 1.2 km route.)
+          const dist = u * L, rem = L - dist;
+          const vlim = Math.min(VMAX, Math.sqrt(2 * ACC * Math.max(0, dist - 1.5)) + 0.25, Math.sqrt(2 * DEC * Math.max(0, rem - 0.4)) + 0.08);
+          v = v < vlim ? Math.min(vlim, v + ACC * 1.15 * dt) : Math.max(vlim, v - DEC * 1.5 * dt);
           speed = v; u += v * dt / L;
-          if (u >= 0.995 || (u > 0.94 && v < 0.06)) { v = 0; this.done = true; }
+          if (u >= 0.9999 || (rem <= 1.0 && v <= 0.06)) { u = 0; v = 0; speed = 0; this.done = true; }   // docked at HOME
         }
-        place(Math.min(u, 0.9999));
+        place(u >= 1 ? 0 : u);
         boat.rotateZ(Math.sin(t * 1.15) * 0.035); boat.rotateX(Math.sin(t * 0.9) * 0.018 + (riding ? clamp(speed * 0.006, 0, 0.04) : 0));
       },
       camera(pos, look) {
@@ -981,7 +1025,7 @@ export function buildRides(ctx) {
     };
     rides.ferry = ride;
     inter.push({ id: 'ferry', name: ride.name, prompt: '登上「海风号」出海', x: 144, z: 20, r: 3.4, y: 1.2, iy: 2.0, pri: 1 });
-    fac.push({ id: 'ferry', name: ride.name, en: 'Sea Breeze Ferry', desc: '从海风码头出发的环灯塔航线：沿栈桥出海，绕过 30m 灯塔外海再返回，全程约 1 分钟。', x: 144, z: 20, icon: 'ferry', kind: 'ride', r: 12 });
+    fac.push({ id: 'ferry', name: ride.name, en: 'Sea Breeze Ferry', desc: `从海风码头出发的环岛观光线：绕过椰风岛与海鸥岛外海、灯塔岬，进北海绕听潮岛一周，再沿北岸与东海岸返回码头，全程约 ${durTxt}（可在航行中随时按互动回到码头）。`, x: 144, z: 20, icon: 'ferry', kind: 'ride', r: 12 });
   }
 
   // =====================================================================
