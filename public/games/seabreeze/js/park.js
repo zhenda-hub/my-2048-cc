@@ -865,8 +865,8 @@ export function buildPark(ctx) {
     B.pushFrame(0, 0, 20, 0);
     for (const sz of [-3.5, 3.5]) { B.boxB('steelTeal', 0.3, 5.4, 0.3, 104.6, 0.1, sz); col.addCircle(104.6, 20 + sz, 0.25, 'pier-sign'); }
     B.box('stuccoNavy', 0.3, 1.2, 7.6, 104.6, 5.5, 0);
-    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 5.6, 1.1, 104.8, 5.5, 0, Math.PI / 2);
-    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环灯塔航线' }, 5.6, 1.1, 104.4, 5.5, 0, -Math.PI / 2);
+    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环岛观光线' }, 5.6, 1.1, 104.8, 5.5, 0, Math.PI / 2);
+    B.sign('海风码头 · 摆渡船', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY · 环岛观光线' }, 5.6, 1.1, 104.4, 5.5, 0, -Math.PI / 2);
     // ferry kiosk on the pier deck near the start
     B.boxB('stuccoCream', 2.2, 2.5, 2.0, 110.2, 1.33, -1.6);
     B.box('stuccoCoral', 2.7, 0.18, 2.5, 110.2, 3.92, -1.6);
@@ -876,7 +876,7 @@ export function buildPark(ctx) {
     B.sign('摆渡船票', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRY TICKET ¥10' }, 2.1, 0.55, 110.2, 3.45, -0.56, 0);
     B.popFrame();
     col.addBox(110.2, 18.4, 1.15, 1.05, 0, 'kiosk');
-    addFac({ id: 'pier', name: '海风码头', en: 'Sea Breeze Pier', desc: '160m 长的木栈桥伸入海中，码头尽头有八角凉亭，摆渡船从这里出发绕灯塔一圈。', x: 130, z: 20, icon: 'pier', kind: 'landmark', r: 12 });
+    addFac({ id: 'pier', name: '海风码头', en: 'Sea Breeze Pier', desc: '160m 长的木栈桥伸入海中，码头尽头有八角凉亭，摆渡船从这里出发环岛观光（椰风岛、海鸥岛、听潮岛与灯塔岬外海）。', x: 130, z: 20, icon: 'pier', kind: 'landmark', r: 12 });
 
     // ---- Beach props ----
     const r = rng(777);
