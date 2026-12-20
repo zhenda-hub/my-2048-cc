@@ -5,7 +5,7 @@ import { GeoBuilder, Colliders, walkH, WORLD, coastI, ISLANDS, islandNorm, isOnP
 import { createEnvironment } from './environment.js';
 import { createSea } from './sea.js';
 import { buildPark, drawParkMap } from './park.js';
-import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets } from './mapnav.js';
+import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets, MAP_BOUNDS } from './mapnav.js';
 import { buildRides } from './rides.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
@@ -100,6 +100,7 @@ const fountain = createFountain(scene);
 const NIGHT_EMISSIVE = [
   ['glassLamp', 0.25, 3.6], ['bulbWarm', 0.9, 3.4], ['neonPink', 1.2, 3.2], ['neonCyan', 1.2, 3.2], ['_sign', 0.36, 1.55],
   ['facadeCream', 0, 1.15], ['facadeCoral', 0, 1.15], ['facadeTeal', 0, 1.15], ['facadeNavy', 0, 1.15], ['facadeMint', 0, 1.15], ['mapBoard', 0.25, 1.2],
+  ['guideBoard', 0.3, 1.15],
 ];
 
 // additive glow sprites at every bulb position (visible at night)
@@ -138,6 +139,22 @@ for (const j of rides.jetskiFleet || []) {
 }
 function returnJetskisHome() { for (const j of rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
 const dog = createDog(scene, col, player);
+
+// ---------------------------------------------------------------- park checklist board (游玩攻略 / 游园清单) progress
+// The checklist is drawn on the guide board texture (ctx.guideBoard from park.js). Completing something in the park
+// ticks the matching row on the board (redraw + texture upload — only on change, never per frame).
+const GUIDE_KEYS = ['rides', 'balloon', 'snack', 'drink', 'lounge', 'jetski', 'island', 'night'];
+const GUIDE_RIDE_IDS = ['ferris', 'coaster', 'drop', 'pendulum', 'carousel', 'bumper', 'ferry'];
+const guideDone = new Set();
+const guideRides = new Set();
+const guideIslandZones = new Set(ISLANDS.map((i) => i.name));
+function guideCheck(key) {
+  const idx = GUIDE_KEYS.indexOf(key);
+  if (idx < 0 || guideDone.has(idx)) return false;
+  guideDone.add(idx);
+  if (ctx.guideBoard) ctx.guideBoard.setProgress(guideDone);
+  return true;
+}
 
 // ---------------------------------------------------------------- game state
 const game = {
@@ -532,6 +549,7 @@ function setTime(idx) {
     timeShown = idx;
   }
   toast('time-' + idx);
+  if (idx === 1) guideCheck('night');
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
@@ -564,6 +582,8 @@ function findNearestInteractable() {
 }
 function boardRide(ride) {
   if (player.resting) player.endResting();
+  if (ride.kind === 'jetski') guideCheck('jetski');
+  else if (GUIDE_RIDE_IDS.includes(ride.id)) { guideRides.add(ride.id); if (guideRides.size >= GUIDE_RIDE_IDS.length) guideCheck('rides'); }
   game.mode = 'riding'; game.activeRide = ride;
   rideLook.yaw = 0; rideLook.pitch = 0;
   audio.unlock(); audio.rideStart(ride.id);
@@ -637,6 +657,7 @@ function interactPromptKey(it) {
 function startRest(it) {
   const kind = it.kind === 'lie' ? 'lie' : 'sit';
   player.setResting({ id: it.id, kind, x: it.seat.x, y: it.seat.y, z: it.seat.z, heading: it.seat.heading, exit: it.exit });
+  if (kind === 'lie') guideCheck('lounge');
   keys.clear(); jumpQueued = false;
   hideInfo();
   audio.click();
@@ -673,20 +694,24 @@ function tryInteract() {
       if (player.hasBalloons) { toast('balloon-have'); break; }
       player.setBalloons(true); audio.balloon();
       toast('balloon-got');
+      guideCheck('balloon');
       break;
     case 'snack':
       audio.snack();
       toast('snack');
+      guideCheck('snack');
       break;
     case 'coffee':
       audio.coffee();
       addDrinkToTable('coffee');
       toast('coffee');
+      guideCheck('drink');
       break;
     case 'juice':
       audio.juice();
       addDrinkToTable('juice');
       toast('juice');
+      guideCheck('drink');
       break;
     default: {
       if (it.kind === 'sit' || it.kind === 'lie') { startRest(it); break; }   // benches / sun loungers
@@ -1428,11 +1453,15 @@ const _desiredPos = new THREE.Vector3(), _desiredLook = new THREE.Vector3(), _tg
 const _probe = { x: 0, z: 0 };
 
 function collideCam(tx, ty, tz, pos) {
+  // height-aware: the probe carries its own Y so the camera flies above low props (planters, benches, fences, hedges,
+  // bins) instead of being yanked in close to the player — only tall obstacles (walls, gate pillars, poles, trees,
+  // sign boards, …) shorten the boom.
+  const topY = pos.y, dy = topY - ty;
   for (const f of [1, 0.86, 0.74, 0.62, 0.5, 0.38, 0.26]) {
     _probe.x = tx + (pos.x - tx) * f; _probe.z = tz + (pos.z - tz) * f;
     const px = _probe.x, pz = _probe.z;
-    col.resolve(_probe, 0.3);
-    if (Math.hypot(_probe.x - px, _probe.z - pz) < 0.05) { pos.set(_probe.x, ty + (pos.y - ty) * f, _probe.z); break; }
+    col.resolve(_probe, 0.3, -Infinity, 0.62, ty + dy * f);
+    if (Math.hypot(_probe.x - px, _probe.z - pz) < 0.05) { pos.set(_probe.x, ty + dy * f, _probe.z); break; }
   }
   const floor = walkH(pos.x, pos.z) + 0.45;
   if (pos.y < floor) pos.y = floor;
@@ -1597,6 +1626,7 @@ function frame() {
     const z = zoneName(player.pos.x, player.pos.z);
     if (z !== game.zone) {
       game.zone = z;
+      if (guideIslandZones.has(z)) guideCheck('island');
       const zi = zoneIdxByText.get(z);
       if (zi !== undefined && zi !== zoneShown) { hudZonePool[zoneShown].classList.remove('on'); hudZonePool[zi].classList.add('on'); zoneShown = zi; }
     }
@@ -1645,6 +1675,16 @@ window.__park = {
   get jetskiFleet() { return rides.jetskiFleet || []; },
   mapArrowAngle() { return mapArrowAngle(); },
   facilities: ctx.facilities, interactables: ctx.interactables,
+  parkSigns: ctx.parkSigns || null,          // outside-the-gate map board + checklist board positions / sizes
+  islandFeatures: ctx.islandFeatures || null,
+  get guideBoard() {
+    return ctx.guideBoard ? {
+      items: ctx.guideBoard.items, keys: GUIDE_KEYS.slice(),
+      done: [...guideDone].map((i) => GUIDE_KEYS[i]), ridesDone: [...guideRides],
+      x: ctx.parkSigns ? ctx.parkSigns.guideBoard.x : null, z: ctx.parkSigns ? ctx.parkSigns.guideBoard.z : null,
+      canvasW: ctx.guideBoard.w, canvasH: ctx.guideBoard.h,
+    } : null;
+  },
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
   get state() {
     player.root.getWorldPosition(_v);
@@ -1680,7 +1720,7 @@ window.__park = {
   setFpsOverride(v) { fpsOverride = v == null ? null : +v; return fpsOverride; },
   measure: {
     parkBounds: { minX: WORLD.minX, maxX: WORLD.maxX, minZ: WORLD.minZ, maxZ: WORLD.maxZ },
-    landSize: 'park peninsula x -130..130, z -112..128 (east beach to x≈104), pier to x=160; three-sided sea (east/north/south) with approachable islands to x=200, z -174..182',
+    landSize: 'park peninsula x -130..130, z -112..128 (east beach to x≈104), pier to x=160; three-sided sea (east/north/south) with four enlarged islands (east to x≈207, north to z≈-179, south to z≈187), navigable sea x -150..226, z -200..204',
     ferrisTop: 57, ferrisRimRadius: 26, ferrisGondolas: 24,
     coasterLength: +rides.coaster.trackLength.toFixed(1), coasterCrest: +rides.coaster.crestHeight.toFixed(1),
     dropTowerTop: 40.2, pendulumFrame: 31, lighthouseTop: 30.6, gateWidth: 19.0, gateHeight: 14.6, gateTopWithFinial: 16.5,
@@ -1712,7 +1752,7 @@ window.__park = {
   get mapListOpen() { return mmList.classList.contains('open'); },
   setMapZoom,
   map: {
-    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: -150, x1: 230, z0: -178, z1: 190 } }; },
+    get state() { const r = mini.getBoundingClientRect(); return { size: MMSIZE, width: r.width, height: r.height, targets: navTargets.length, bounds: { x0: MAP_BOUNDS.x0, x1: MAP_BOUNDS.x1, z0: MAP_BOUNDS.z0, z1: MAP_BOUNDS.z1 } }; },
     worldToScreen(wx, wz) { return mapToClient(wx, wz, mini.getBoundingClientRect(), MMSIZE); },
     screenToWorld(clientX, clientY) { return clientToMapWorld(clientX, clientY, mini.getBoundingClientRect(), MMSIZE); },
     facilityScreen(id) { const t = navById.get(id); return t ? mapToClient(t.x, t.z, mini.getBoundingClientRect(), MMSIZE) : null; },

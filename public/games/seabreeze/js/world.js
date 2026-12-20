@@ -3,18 +3,23 @@ import * as THREE from './vendor/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 export const WORLD = {
-  minX: -131, maxX: 212, minZ: -134, maxZ: 148,   // playable bounds (x up to the offshore islands; north/south beaches to the waterline)
+  // playable bounds: the park peninsula plus the four enlarged offshore islands (east to x≈207, north to z≈-179, south to z≈187)
+  minX: -131, maxX: 232, minZ: -200, maxZ: 204,
   waterY: 0,
 };
 
 // Reachable offshore islands (L2 rework): elliptical sand domes sitting in the sea east of the beach.
-// Height profile: islandH(x,z) = -0.12 + (h + 0.12) * sqrt(1 - d^2), d = normalized elliptical radius.
-// The dome mesh in sea.js uses the exact same numbers (rx, rz, h) — keep them in sync with walkH().
+// Height profile: islandH(x,z) = -0.5 + (h + 0.5) * sqrt(1 - d^2), d = normalized elliptical radius.
+// The rim sits at -0.5 m (below the waterline) so the sand dome slopes into the sea instead of ending in a raised
+// shelf; the walkable shoreline is where h crosses -0.35 m (d ≈ 0.999). The dome mesh in sea.js uses the exact
+// same numbers (rx, rz, h) — keep them in sync with walkH().
+// Enlarged islands (2026-12): roughly 2.4–2.8× the old footprint so each one fits a pavilion / deck, a path,
+// seating and greenery. The dome mesh (islands.js) and the map ellipses both read these numbers.
 export const ISLANDS = [
-  { id: 'coconut', name: '椰风岛', en: 'Coconut Isle', x: 188, z: 84, rx: 12, rz: 9.5, h: 2.8 },      // east sea (south)
-  { id: 'gull', name: '海鸥岛', en: 'Gull Rock', x: 190, z: -82, rx: 9, rz: 8, h: 2.2 },              // east sea (north)
-  { id: 'tide', name: '听潮岛', en: 'Tide Song Isle', x: -40, z: -164, rx: 14, rz: 10, h: 2.6 },      // north sea
-  { id: 'coral', name: '珊瑚岛', en: 'Coral Cay', x: -10, z: 172, rx: 13, rz: 10, h: 2.5 },           // south sea
+  { id: 'coconut', name: '椰风岛', en: 'Coconut Isle', x: 188, z: 84, rx: 19, rz: 15, h: 3.2 },        // east sea (south) — palm pavilion
+  { id: 'gull', name: '海鸥岛', en: 'Gull Rock', x: 190, z: -82, rx: 15, rz: 13, h: 2.8 },             // east sea (north) — bird lookout deck
+  { id: 'tide', name: '听潮岛', en: 'Tide Song Isle', x: -40, z: -164, rx: 20, rz: 15, h: 3.0 },       // north sea — tide pavilion / beacon
+  { id: 'coral', name: '珊瑚岛', en: 'Coral Cay', x: -10, z: 172, rx: 19, rz: 15, h: 3.0 },            // south sea — flower arbour / loungers
 ];
 export function islandNorm(x, z, isl) {
   const dx = (x - isl.x) / isl.rx, dz = (z - isl.z) / isl.rz;
@@ -28,7 +33,7 @@ export function islandH(x, z) {
     if (Math.abs(x - isl.x) > isl.rx * 1.2 || Math.abs(z - isl.z) > isl.rz * 1.2) continue;
     const d = islandNorm(x, z, isl);
     if (d >= 1) continue;
-    const hh = -0.12 + (isl.h + 0.12) * Math.sqrt(1 - d * d);
+    const hh = -0.5 + (isl.h + 0.5) * Math.sqrt(1 - d * d);
     if (hh > best) best = hh;
   }
   return best;
@@ -91,7 +96,7 @@ export function walkH(x, z) {
     if (x >= 107 && x <= 160) return 1.33;
     if (x >= 102 && x < 107) return 0.02 + (1.33 - 0.02) * (x - 102) / 5;
   }
-  // offshore islands: walkable sand dome (rim dips to -0.12 m at the waterline)
+  // offshore islands: walkable sand dome (rim dips to -0.5 m below the waterline)
   const ih = islandH(x, z);
   if (ih > -0.35) return ih;
   return natH(x, z);
@@ -324,7 +329,11 @@ export class Colliders {
   }
   // Resolve a circle at (px,pz) radius r against all nearby colliders. Mutates and returns pos.
   // feetY + step: colliders whose finite `top` is not higher than feetY + step are ignored (walk onto them).
-  resolve(pos, r, feetY = -Infinity, step = 0.62) {
+  // camY (optional): camera-collision mode — a collider whose top is below the camera probe height does not block
+  // the camera (so low planters / benches / fences / hedges never pull the third-person camera in); tall walls,
+  // pillars, poles, trees and the sign boards (no top / camTop) still block. `top` = walkable furniture surface,
+  // `camTop` = explicit camera-blocking height for non-walkable low props (fences, hedges, bins).
+  resolve(pos, r, feetY = -Infinity, step = 0.62, camY = null) {
     const c = this.cell;
     let x = pos.x, z = pos.z;
     const cx = Math.floor(x / c), cz = Math.floor(z / c);
@@ -338,7 +347,10 @@ export class Colliders {
     }
     for (let pass = 0; pass < 2; pass++) {
       for (const it of cand) {
-        if (it.top !== undefined && it.top <= feetY + step) continue; // low enough to step onto
+        if (camY !== null) {
+          const ct = it.camTop !== undefined ? it.camTop : it.top;
+          if (ct !== undefined && camY > ct + 0.2) continue;   // camera flies above this low prop
+        } else if (it.top !== undefined && it.top <= feetY + step) continue; // low enough to step onto
         if (it.t === 1) {
           let dx = x - it.x, dz = z - it.z, d2 = dx * dx + dz * dz; const rr = r + it.r;
           if (d2 < rr * rr) {

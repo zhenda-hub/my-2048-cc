@@ -39,7 +39,7 @@ export function fence(B, col, x1, z1, x2, z2, o = {}) {
   B.beam(mat, [x1, y0 + h, z1], [x2, y0 + h, z2], 0.07, 0.07);
   B.beam(mat, [x1, y0 + h * 0.55, z1], [x2, y0 + h * 0.55, z2], 0.05, 0.05);
   if (o.picket) { const m = Math.round(len / 0.3); for (let i = 1; i < m; i++) { const t = i / m; B.boxB(mat, 0.03, h - 0.14, 0.03, x1 + dx * t, y0 + 0.06, z1 + dz * t); } }
-  if (o.collide !== false && col) col.addSeg(x1, z1, x2, z2, 0.14, 'fence');
+  if (o.collide !== false && col) { const seg = col.addSeg(x1, z1, x2, z2, 0.14, 'fence'); if (seg) seg.camTop = y0 + h + 0.15; }
 }
 // Fence along an arc (angles in radians, measured in XZ: x = cx + R cos a, z = cz + R sin a)
 export function fenceArc(B, col, cx, cz, R, a0, a1, o = {}) {
@@ -88,7 +88,7 @@ export function bin(B, col, x, z, o = {}) {
   B.cylB(m, 0.3, 0.26, 0.82, x, y0 + 0.08, z, { seg: 10 });
   B.cyl('steelDark', 0.33, 0.33, 0.07, x, y0 + 0.92, z, { seg: 10 });
   B.cyl('steelDark', 0.1, 0.26, 0.12, x, y0 + 1.02, z, { seg: 10 });
-  if (col) col.addCircle(x, z, 0.34, 'bin');
+  if (col) { const bc = col.addCircle(x, z, 0.34, 'bin'); bc.camTop = y0 + 1.15; }
 }
 
 // Flower blob cluster in the current frame (y is the height of the soil surface)
@@ -115,7 +115,7 @@ export function planter(B, col, x, z, w, d, ry = 0, o = {}) {
 export function hedgeRow(B, col, x, z, w, d, h = 0.85, ry = 0) {
   B.boxB('hedge', w, h, d, x, 0, z, ry);
   B.boxB('hedge', w * 0.96, 0.12, d * 0.9, x, h, z, ry);
-  if (col) col.addBox(x, z, w / 2, d / 2, ry, 'hedge');
+  if (col) { const hb = col.addBox(x, z, w / 2, d / 2, ry, 'hedge'); hb.camTop = h + 0.15; }
 }
 export function treeRound(B, col, x, z, s = 1, o = {}) {
   const y0 = o.y || 0, seed = (x * 13.7 + z * 7.3) | 0;
@@ -206,6 +206,28 @@ export function signpost(B, col, x, z, ry, items) {
 // Stalls + kiosks registered by buildPark() so drawParkMap() can mark them on the minimap / map board.
 const stallMarks = [];
 
+// Interactive rest spots: benches ('sit') and sun loungers ('lie'). Also used by islands.js so the offshore islands
+// get real sit / lie rest points (ids keep counting bench1.. / lounge1.. across the whole park).
+const restCount = { bench: 0, lounge: 0 };
+export function resetRestCounts() { restCount.bench = 0; restCount.lounge = 0; }
+export function pushRestPoint(inter, kind, x, z, ry, y0, o = {}) {
+  const isLie = kind === 'lie';
+  const prefix = isLie ? 'lounge' : 'bench';
+  const id = prefix + (++restCount[prefix]);
+  const outZ = isLie ? 1.5 : 0.92;                 // exit spot in front of the furniture (clear of its collider)
+  const seatTop = o.seatTop !== undefined ? o.seatTop : 0.355;   // top of the flat bed, local y above the furniture base
+  const seat = isLie
+    ? { x: x + Math.sin(ry) * 0.82, y: y0 + seatTop + 0.125, z: z + Math.cos(ry) * 0.82, heading: ry }
+    : { x, y: y0 + 0.025, z, heading: ry };
+  const it = {
+    id, kind, name: isLie ? '沙滩躺椅' : '长椅', prompt: isLie ? '躺下休息' : '坐下休息',
+    x, z, y: y0, r: isLie ? 2.1 : 2.2, iy: 1.0,
+    seat, exit: { x: x + Math.sin(ry) * outZ, z: z + Math.cos(ry) * outZ, heading: ry },
+  };
+  inter.push(it);
+  return it;
+}
+
 // ============================ park content ============================
 export function buildPark(ctx) {
   const { B, M, atlas, col, fx } = ctx;
@@ -219,22 +241,8 @@ export function buildPark(ctx) {
   // prompt switches to 'rest-up'. `seat` is where the player root (feet) is parked: for a lounger the root
   // sits at the foot end (local +z 0.82) and the rig lies flat towards the backrest (local -z), with the
   // pelvis on the flat bed and the torso propped up on the tilted backrest. `exit` is where they stand up.
-  const restCount = { bench: 0, lounge: 0 };
-  const addRestPoint = (kind, x, z, ry, y0, o = {}) => {
-    const isLie = kind === 'lie';
-    const prefix = isLie ? 'lounge' : 'bench';
-    const id = prefix + (++restCount[prefix]);
-    const outZ = isLie ? 1.5 : 0.92;                 // exit spot in front of the furniture (clear of its collider)
-    const seatTop = o.seatTop !== undefined ? o.seatTop : 0.355;   // top of the flat bed, local y above the furniture base
-    const seat = isLie
-      ? { x: x + Math.sin(ry) * 0.82, y: y0 + seatTop + 0.125, z: z + Math.cos(ry) * 0.82, heading: ry }
-      : { x, y: y0 + 0.025, z, heading: ry };
-    inter.push({
-      id, kind, name: isLie ? '沙滩躺椅' : '长椅', prompt: isLie ? '躺下休息' : '坐下休息',
-      x, z, y: y0, r: isLie ? 2.1 : 2.2, iy: 1.0,
-      seat, exit: { x: x + Math.sin(ry) * outZ, z: z + Math.cos(ry) * outZ, heading: ry },
-    });
-  };
+  resetRestCounts();
+  const addRestPoint = (kind, x, z, ry, y0, o = {}) => pushRestPoint(inter, kind, x, z, ry, y0, o);
 
   // ---------------- A. Grounds: roads & plazas ----------------
   // Forecourt (south of entrance)
@@ -253,7 +261,7 @@ export function buildPark(ctx) {
   for (let i = 0; i < 6; i++) B.boxB('plaza', 28, 0.6 - 0.1 * i, 0.42, 0, 0, 112 + i * 0.416 + 0.2);
   // Colliders + balustrades for the plaza edges
   for (const sx of [-1, 1]) {
-    col.addSeg(sx * 28, 96, sx * 28, 112, 0.3, 'plaza-edge');
+    { const pe = col.addSeg(sx * 28, 96, sx * 28, 112, 0.3, 'plaza-edge'); if (pe) pe.camTop = 1.75; }   // 0.6 m plaza + 1.0 m balustrade: camera flies over it
     fence(B, null, sx * 27.8, 96.2, sx * 27.8, 111.8, { h: 1.0, y: 0.6, step: 2.2 });
     fence(B, null, sx * 14.2, 112, sx * 27.8, 112, { h: 1.0, y: 0.6, step: 2.3 });
     fence(B, null, sx * 12.2, 96, sx * 27.8, 96, { h: 1.0, y: 0.6, step: 2.3 });
@@ -345,16 +353,39 @@ export function buildPark(ctx) {
   // 第五轮：取消买票门槛——游客中心不再是可互动点，全园设施免费畅玩
   addFac({ id: 'ticket', name: '游客中心 · 免费入园', en: 'Visitor Centre', desc: '全园免费入园：所有设施、小吃和气球全部免费畅玩，无需购票。', x: 17, z: 100.2, icon: 'ticket', kind: 'service', r: 7 });
 
-  // Park map board on the plaza
+  // ---- Outside the gate (forecourt, south of the entrance steps): park map board + park checklist board ----
+  // Both face +z (south, toward arriving visitors at the spawn) and flank the central approach to the steps;
+  // they are OUTSIDE the gate arch (gate is at z=104, the boards sit at z=116.6 on the forecourt).
   {
-    const y0 = 0.6, mx = -8.6, mz = 99.2;
+    const y0 = 0.04, mz = 116.6;                      // forecourt paving top
+    // 1) Park map board (west side, x = -10.8)
+    const mx = -10.8;
     for (const sx of [-1, 1]) B.boxB('steelNavy', 0.14, 2.9, 0.14, mx + sx * 1.55, y0, mz);
+    B.box('concrete', 3.9, 0.14, 0.72, mx, y0 + 0.07, mz);                   // footing
     B.box('steelNavy', 3.5, 2.5, 0.16, mx, y0 + 2.25, mz);
     B.box('stuccoCoral', 3.8, 0.22, 0.3, mx, y0 + 3.55, mz);
-    B.plane('mapBoard', 3.2, 2.2, mx, y0 + 2.25, mz + 0.09, 0, 0, 0);
+    B.plane('mapBoard', 2.64, 2.2, mx, y0 + 2.25, mz + 0.09, 0, 0, 0);   // 768×640 texture → 1.2:1, no stretch
     B.box('stuccoNavy', 3.8, 0.5, 0.2, mx, y0 + 3.95, mz);
-    B.sign('园区导览图', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'PARK MAP' }, 3.7, 0.48, mx, y0 + 3.95, mz + 0.13, 0);
-    col.addBox(mx, mz, 1.85, 0.2, 0, 'mapboard');
+    B.sign('园区导览图', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'PARK MAP · OUTSIDE THE GATE' }, 3.7, 0.48, mx, y0 + 3.95, mz + 0.13, 0);
+    B.sphere('bulbWarm', 0.11, mx - 1.78, y0 + 3.68, mz + 0.2, { seg: 6 }); fx.bulbs.push(mx - 1.78, y0 + 3.68, mz + 0.2);
+    B.sphere('bulbWarm', 0.11, mx + 1.78, y0 + 3.68, mz + 0.2, { seg: 6 }); fx.bulbs.push(mx + 1.78, y0 + 3.68, mz + 0.2);
+    col.addBox(mx, mz, 1.9, 0.28, 0, 'mapboard');
+
+    // 2) Park checklist / guide board (east side, x = 10.6) — double-sided (south + north faces both readable)
+    const gx = 10.6, gy0 = y0;
+    for (const sx of [-1, 1]) B.boxB('steelNavy', 0.15, 4.25, 0.15, gx + sx * 1.32, gy0, mz);
+    B.box('concrete', 3.3, 0.14, 0.7, gx, gy0 + 0.07, mz);
+    B.box('steelNavy', 2.95, 3.7, 0.14, gx, gy0 + 2.45, mz);
+    B.plane('guideBoard', 2.7, 3.5, gx, gy0 + 2.45, mz + 0.081, 0, 0, 0);
+    B.plane('guideBoard', 2.7, 3.5, gx, gy0 + 2.45, mz - 0.081, 0, Math.PI, 0);
+    B.box('stuccoCoral', 3.25, 0.22, 0.3, gx, gy0 + 4.4, mz);
+    for (const sx of [-1.25, 1.25]) { B.sphere('bulbWarm', 0.1, gx + sx, gy0 + 4.5, mz + 0.14, { seg: 6 }); fx.bulbs.push(gx + sx, gy0 + 4.5, mz + 0.14); }
+    col.addBox(gx, mz, 1.58, 0.28, 0, 'guideboard');
+
+    ctx.parkSigns = {
+      mapBoard: { x: mx, z: mz, y: y0, ry: 0, w: 3.5, h: 2.5, centerY: y0 + 2.25, collider: { hx: 1.9, hz: 0.28 } },
+      guideBoard: { x: gx, z: mz, y: y0, ry: 0, w: 2.7, h: 3.5, centerY: y0 + 2.45, collider: { hx: 1.58, hz: 0.28 } },
+    };
   }
   // Flag row along the plaza south edge
   {
@@ -1042,10 +1073,13 @@ export function buildPark(ctx) {
     addFac({ id: 'mechzone', name: '机械游乐区', en: 'Thrill Zone', desc: '园区西侧的大型机械游乐区：摩天轮、过山车、跳楼机、大摆锤、旋转木马与碰碰车都集中在这里。', x: -82, z: 20, icon: 'zone', kind: 'landmark', r: 12 });
   }
 
-  // Map board texture + clock face texture (generated here because they depend on the layout)
+  // Map board texture + park checklist board texture + clock face texture (generated here because they depend on the layout)
   const mapTex = makeParkMapTexture(ctx);
   M.mapBoard = new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.7, emissive: 0xffffff, emissiveMap: mapTex, emissiveIntensity: 0.25 });
   M.mapBoard.userData = { uvScale: 0, cast: false };
+  const guide = makeGuideBoard(ctx);
+  M.guideBoard = new THREE.MeshStandardMaterial({ map: guide.texture, roughness: 0.72, emissive: 0xffffff, emissiveMap: guide.texture, emissiveIntensity: 0.3 });
+  M.guideBoard.userData = { uvScale: 0, cast: false };
   M.clockFace = new THREE.MeshStandardMaterial({ map: makeClockTexture(), roughness: 0.8 });
   M.clockFace.userData = { uvScale: 0, cast: false };
 }
@@ -1055,7 +1089,7 @@ function flowersAt(B, x, y, z, n, seed) {
 }
 
 // Schematic park map drawn with 2D canvas; reused for the map board and the HUD minimap.
-export const MAP_BOUNDS = { x0: -150, x1: 230, z0: -178, z1: 190 };   // three-sided sea + the four offshore islands
+export const MAP_BOUNDS = { x0: -160, x1: 240, z0: -196, z1: 200 };   // three-sided sea + the four enlarged offshore islands (matches mapnav.js + jetski ARENA)
 export function drawParkMap(c, size, opts = {}) {
   const x = c.getContext('2d');
   const sc = size / (MAP_BOUNDS.x1 - MAP_BOUNDS.x0);
@@ -1063,7 +1097,7 @@ export function drawParkMap(c, size, opts = {}) {
   const X = (wx) => ox + wx * sc, Z = (wz) => zoff + oz + wz * sc;
   const rect = (x0, z0, x1, z1, fill, stroke) => { x.fillStyle = fill; x.fillRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); if (stroke) { x.strokeStyle = stroke; x.lineWidth = Math.max(1, sc * 0.5); x.strokeRect(X(x0), Z(z0), (x1 - x0) * sc, (z1 - z0) * sc); } };
   // three-sided sea: fill the whole canvas with the sea gradient, then stamp the peninsula land mass + islands on top
-  const g = x.createLinearGradient(0, Z(-178), size, Z(190));
+  const g = x.createLinearGradient(0, Z(MAP_BOUNDS.z0), size, Z(MAP_BOUNDS.z1));
   g.addColorStop(0, '#7fd0d6'); g.addColorStop(0.55, '#5fb7c8'); g.addColorStop(1, '#2f7fa8');
   x.fillStyle = g; x.fillRect(0, 0, size, size);
   // land polygon: west mainland + peninsula (north coast → east coast → south coast), coast functions from world.js
@@ -1074,10 +1108,14 @@ export function drawParkMap(c, size, opts = {}) {
   for (let wz = northShore(108); wz <= southShore(108); wz += 3) x.lineTo(X(shoreX(wz)), Z(wz));
   for (let wx = 108; wx >= -142; wx -= 3) x.lineTo(X(wx), Z(southShore(wx)));
   x.lineTo(X(-142), Z(MAP_BOUNDS.z1)); x.lineTo(X(MAP_BOUNDS.x0), Z(MAP_BOUNDS.z1)); x.closePath(); x.fill();
-  // reachable offshore sand islands (same ellipses as world.js ISLANDS)
+  // reachable offshore sand islands (same ellipses as world.js ISLANDS) + a small theme dot (pavilion / deck / beacon / arbour)
+  const ISLE_DOT = { coconut: '#1f8a86', gull: '#55617a', tide: '#c0392b', coral: '#e88fb0' };
   for (const isl of ISLANDS) {
     x.fillStyle = '#f0dba8'; x.beginPath(); x.ellipse(X(isl.x), Z(isl.z), isl.rx * sc, isl.rz * sc, 0, 0, 7); x.fill();
-    x.fillStyle = '#9ccf7a'; x.beginPath(); x.ellipse(X(isl.x), Z(isl.z), isl.rx * 0.55 * sc, isl.rz * 0.55 * sc, 0, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(255,246,224,0.55)'; x.lineWidth = Math.max(1, sc * 0.7); x.stroke();
+    x.fillStyle = '#9ccf7a'; x.beginPath(); x.ellipse(X(isl.x), Z(isl.z), isl.rx * 0.66 * sc, isl.rz * 0.66 * sc, 0, 0, 7); x.fill();
+    x.fillStyle = ISLE_DOT[isl.id] || '#1f8a86'; x.beginPath(); x.arc(X(isl.x), Z(isl.z), 3.1 * sc, 0, 7); x.fill();
+    x.strokeStyle = '#fff6e0'; x.lineWidth = Math.max(1, sc * 0.45); x.stroke();
   }
   // zones
   rect(-30, -15, 30, 94, '#e9dcc3');                    // main street
@@ -1140,6 +1178,92 @@ function makeParkMapTexture(ctx) {
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
   return t;
+}
+// ---- Park checklist board ("游玩攻略 / 游园清单") ----
+// Static-layout canvas text (auto-fits every line with measureText), drawn once into a 720×900 texture; the header
+// goes through drawSignText() so it lands in signTextAudit like every other bilingual canvas sign.
+// `done` is an optional Set of item indexes (0-based) — checked items get a tick + struck-through colour.
+export const GUIDE_ITEMS = [
+  { lines: ['坐遍 7 大设施', '摩天轮 · 过山车 · 跳楼机 · 大摆锤 · 旋转木马 · 碰碰车 · 摆渡船'], en: 'Ride all 7 rides' },
+  { lines: ['领一束海风气球'], en: 'Get a bunch of balloons' },
+  { lines: ['吃一份铁板鱿鱼'], en: 'Try the grilled squid' },
+  { lines: ['喝咖啡与鲜榨果汁'], en: 'Coffee & fresh juice at the beach bar' },
+  { lines: ['躺椅上看海'], en: 'Lounge on the beach and watch the sea' },
+  { lines: ['骑摩托艇出海'], en: 'Ride a jet ski out to sea' },
+  { lines: ['登上一座小岛'], en: 'Land on one of the four islands' },
+  { lines: ['夜晚看灯光'], en: 'See the park lights at night' },
+];
+const GUIDE_W = 720, GUIDE_H = 900;
+const GUIDE_ZH_FONT = '"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+const GUIDE_EN_FONT = '"Trebuchet MS","Microsoft YaHei",Arial,sans-serif';
+export function drawGuideBoard(x, done = null) {
+  const W = GUIDE_W, H = GUIDE_H;
+  // panel background: deep navy with a warm header band and a thin double frame
+  x.fillStyle = '#1f3556'; x.fillRect(0, 0, W, H);
+  let sr = 987654321;
+  const rnd = () => { sr = (sr * 1664525 + 1013904223) >>> 0; return sr / 4294967296; };
+  for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(${rnd() > 0.5 ? 255 : 0},${rnd() > 0.5 ? 255 : 0},${rnd() > 0.5 ? 255 : 0},0.035)`; x.fillRect(rnd() * W, rnd() * H, 20 + rnd() * 70, 2); }
+  x.fillStyle = '#26456e'; x.fillRect(14, 14, W - 28, 136);
+  x.strokeStyle = '#f2b84b'; x.lineWidth = 8; x.strokeRect(14, 14, W - 28, H - 28);
+  x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 3; x.strokeRect(28, 28, W - 56, H - 56);
+  // header (bilingual, auto-fit): title + English subtitle
+  drawSignText(x, {
+    text: '游玩攻略', sub: 'PARK CHECKLIST · 游园清单',
+    fg: '#fff6e0', accent: '#f2b84b', shadow: true,
+    box: { x0: 44, y0: 30, x1: W - 44, y1: 136 }, mainBase: 64, subBase: 24, gap: 6,
+    canvasW: W, canvasH: H, label: 'guide-board',
+  });
+  // checklist rows: checkbox (26×26) + Chinese line(s) + English line, each auto-shrunk to fit the safe width
+  const x0 = 58, x1 = W - 58, boxS = 26, tx = x0 + boxS + 16, maxW = x1 - tx;
+  let y = 168;
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  GUIDE_ITEMS.forEach((it, idx) => {
+    const isDone = !!(done && done.has(idx));
+    const nZh = it.lines.length;
+    const zhSize = 26, zhLead = 31, enSize = 15, enLead = 22;
+    const rowH = nZh * zhLead + enLead + 8;
+    // checkbox
+    x.strokeStyle = isDone ? '#7fe0c8' : '#f2b84b'; x.lineWidth = 4; x.lineJoin = 'round';
+    x.strokeRect(x0, y + 2, boxS, boxS);
+    if (isDone) {
+      x.fillStyle = 'rgba(127,224,200,0.18)'; x.fillRect(x0 + 3, y + 5, boxS - 6, boxS - 6);
+      x.strokeStyle = '#7fe0c8'; x.lineWidth = 5; x.beginPath();
+      x.moveTo(x0 + 6, y + 17); x.lineTo(x0 + 12, y + 23); x.lineTo(x0 + 21, y + 10); x.stroke();
+    }
+    // Chinese lines (bold, auto-fit width)
+    let cy = y + 21;
+    x.fillStyle = isDone ? 'rgba(255,246,224,0.55)' : '#fff6e0';
+    for (const line of it.lines) {
+      let sz = zhSize;
+      x.font = `800 ${sz}px ${GUIDE_ZH_FONT}`;
+      let m = x.measureText(line); if (m.width > maxW) { sz *= maxW / m.width; x.font = `800 ${sz.toFixed(2)}px ${GUIDE_ZH_FONT}`; }
+      x.fillText(line, tx, cy);
+      if (isDone) { const w2 = x.measureText(line).width; x.strokeStyle = 'rgba(127,224,200,0.75)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(tx, cy - 7); x.lineTo(tx + w2, cy - 7); x.stroke(); }
+      cy += zhLead;
+    }
+    // English line (auto-fit width)
+    let es = enSize;
+    x.font = `600 ${es}px ${GUIDE_EN_FONT}`;
+    let em = x.measureText(it.en); if (em.width > maxW) { es *= maxW / em.width; x.font = `600 ${es.toFixed(2)}px ${GUIDE_EN_FONT}`; }
+    x.fillStyle = isDone ? 'rgba(160,222,208,0.85)' : '#f2b84b';
+    x.fillText(it.en, tx, cy + 2);
+    y += rowH + 12;
+  });
+  // footer note (small, within the inner frame)
+  x.font = `600 13px ${GUIDE_EN_FONT}`; x.fillStyle = 'rgba(255,246,224,0.7)'; x.textAlign = 'center';
+  x.fillText('海风湾游乐园 · 全部免费 · 完成一项就在牌子上打勾', W / 2, H - 38);
+}
+function makeGuideBoard(ctx) {
+  const c = document.createElement('canvas'); c.width = GUIDE_W; c.height = GUIDE_H;
+  const x = c.getContext('2d');
+  drawGuideBoard(x, null);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+  const board = {
+    canvas: c, texture: t, w: GUIDE_W, h: GUIDE_H, items: GUIDE_ITEMS.length,
+    setProgress(done) { drawGuideBoard(c.getContext('2d'), done); t.needsUpdate = true; return [...done]; },
+  };
+  ctx.guideBoard = board;
+  return board;
 }
 function makeClockTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
