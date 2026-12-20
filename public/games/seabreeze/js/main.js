@@ -163,6 +163,20 @@ const NIGHT_LIGHTS = [
 const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
   const l = new THREE.PointLight(c, 0, dist, 2); l.position.set(x, y, z); l.visible = false; scene.add(l); return { l, base };
 });
+// ALL night-only lights (the 9 street/plaza point lights + the 2 fountain lights + the 2 stage spotlights) switch
+// on/off TOGETHER through this single gate, instead of each one flipping `.visible` on its own intensity threshold.
+// Why: three.js bakes the number of *visible* lights into every material's shader program key. Every distinct
+// combination (9 vs 11 point lights, 0 vs 2 spot lights…) made every material fetch a brand-new program, and
+// ANGLE/D3D11 links programs synchronously on the main thread (~0.35–0.42 s each, measured via
+// `getProgramInfoLog`) → 2–4 s freeze on a time-of-day click, with the program count growing on every switch.
+// With one gate there are exactly two lighting states (day: 0 extra lights, night: 11 point + 2 spot) and the
+// night state is precompiled asynchronously right after boot (`warmNightShaders`), so switching only does cache hits.
+const NIGHT_LIGHT_ON = 0.006;   // night blend above which the night lights are visible (≈ intensity 0.3)
+function setNightLightsVisible(on) {
+  for (const o of nightLights) o.l.visible = on;
+  if (fountain.lights) { fountain.lights.under.visible = on; fountain.lights.crown.visible = on; }
+  for (const sp of show.spots) sp.visible = on;
+}
 
 const audio = createAudio();
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
@@ -1837,7 +1851,9 @@ function frame() {
   show.update(dt, elapsed, night, game.timeIdx === 1);
   const sw = show.level, sbeat = show.beat;
   glow.material.opacity = night * 0.85 * dayK * (1 + 0.3 * sw * sbeat);
-  for (const o of nightLights) { const I = o.base * night * dayK * (1 + 0.12 * sw * sbeat); o.l.intensity = I; o.l.visible = I > 0.2; }
+  for (const o of nightLights) { const I = o.base * night * dayK * (1 + 0.12 * sw * sbeat); o.l.intensity = I; }
+  // one shared visibility gate for every night light (see NIGHT_LIGHT_ON above) – never per-light thresholds
+  setNightLightsVisible(night > NIGHT_LIGHT_ON);
   scene.environmentIntensity = (0.55 - 0.35 * night) + 0.3 * noon;
 
   // --- gameplay ---
@@ -2123,12 +2139,43 @@ function frame() {
 }
 function nightTargetLabel() { return TIME_NAMES[game.timeIdx]; }
 
+// ---------------------------------------------------------------- shader warm-up for the night lighting state
+// `renderer.compile()` walks the whole scene (whether an object is visible or not) and creates the WebGL program
+// for every material × the lights currently in the scene. With KHR_parallel_shader_compile (Chrome/Edge/Firefox/
+// Safari all expose it) `compileAsync` links them off the main thread while the game keeps rendering the day
+// state; `checkShaderErrors` must be off for the duration because otherwise three queries getProgramInfoLog(),
+// which blocks until the link finishes. Result: the night programs are in the cache before the user ever clicks
+// the time button, so a switch compiles nothing. Any leftover (hidden) object materials — stars, lighthouse
+// beams, the parade float — get compiled here too, since `traverse` ignores `.visible`.
+let shaderWarm = 'pending';     // 'pending' | 'compiling' | 'ready' | 'skipped'
+function warmNightShaders() {
+  if (!renderer.extensions.get('KHR_parallel_shader_compile')) { shaderWarm = 'skipped'; return; }
+  shaderWarm = 'compiling';
+  const prevCheck = renderer.debug.checkShaderErrors;
+  renderer.debug.checkShaderErrors = false;
+  // Compile one lighting state (all night lights on, or all off). Synchronous part = creating the program objects,
+  // linking runs off-thread; the real (current) light visibility is restored before the next frame renders.
+  const compileIn = (lightsOn) => {
+    setNightLightsVisible(lightsOn);
+    let p;
+    try { p = renderer.compileAsync(scene, camera); } catch (_) { p = Promise.resolve(); }
+    setNightLightsVisible(game.night > NIGHT_LIGHT_ON);
+    return p;
+  };
+  // Night state (11 point + 2 spot lights) first, then the plain day state. The day pass is what gives the
+  // materials of objects that are hidden at boot (parade float, fishing rod, dog frisbee…) their 0-light program —
+  // `compile()` walks the whole scene, visible or not, so those no longer compile the first time they show up.
+  const done = () => { renderer.debug.checkShaderErrors = prevCheck; shaderWarm = 'ready'; };
+  compileIn(true).then(() => compileIn(false), () => compileIn(false)).then(done, done);
+}
+
 // ---------------------------------------------------------------- boot
 const loadingEl = $('loading');
 loadingEl.classList.add('done');
 setTimeout(() => {
   loadingEl.remove();
   openHelp();   // onboarding: show the how-to-play card once the loading veil is gone
+  setTimeout(warmNightShaders, 600);   // after the veil + help card are up (doesn't block the first frames)
 }, 900);
 toast('welcome', 5200);
 refreshNavUi();
@@ -2161,6 +2208,7 @@ window.__park = {
     } : null;
   },
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds
+  get shaderWarm() { return shaderWarm; },
   get state() {
     player.root.getWorldPosition(_v);
     return {

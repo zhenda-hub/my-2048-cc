@@ -129,7 +129,10 @@ export function createLightShow({ scene, fx, rides, onChange }) {
     const sp = new THREE.SpotLight(0xffffff, 0, 30, 0.55, 0.65, 1.4);
     sp.position.set(i ? 3.4 : -3.4, 6.0, -1.6);
     sp.target.position.set(i ? 0.8 : -0.8, 1.2, 1.8);
-    sp.visible = false; sp.name = 'show-stage-spot-' + i;
+    // `.visible` is toggled centrally with the other night lights (main.js `setNightLightsVisible()`); only the
+    // intensity is driven here. Toggling a light on its own would create a new light-count combination → shader
+    // programs for every material get re-linked on the main thread (the time-switch freeze).
+    sp.name = 'show-stage-spot-' + i;
     stageGroup.add(sp); stageGroup.add(sp.target);
     spots.push(sp);
   }
@@ -200,7 +203,7 @@ export function createLightShow({ scene, fx, rides, onChange }) {
       _hsl(tt * 0.18 + i * 0.5, 0.85, 0.6, _c);
       sp.color.copy(_c);
       const I = sw * (110 + 120 * beat);
-      sp.intensity = I; sp.visible = I > 0.5;
+      sp.intensity = I;
     }
     stripMat.opacity = sw * (0.4 + 0.6 * beat);
     if (sw > 0.001) {
@@ -288,7 +291,7 @@ export function createLightShow({ scene, fx, rides, onChange }) {
       beamOpacity: beams.map((b) => +b.mat.opacity.toFixed(3)),
       stripOpacity: +stripMat.opacity.toFixed(3),
       spotIntensity: spots.map((s) => +s.intensity.toFixed(1)),
-      spotVisible: spots.map((s) => s.visible),
+      spotVisible: spots.map((s) => s.intensity > 0.5),
       lighthouseOpacity: lh && lh.materials ? +lh.materials.outer.uniforms.uOpacity.value.toFixed(3) : (lh && lh.beamMat ? +lh.beamMat.opacity.toFixed(3) : 0),
       lighthouseColor: lh && lh.materials ? '#' + lh.materials.outer.uniforms.uColor.value.getHexString() : (lh && lh.beamMat ? '#' + lh.beamMat.color.getHexString() : null),
       lighthouseSpeed: lh ? lh.beamSpeed : 0,

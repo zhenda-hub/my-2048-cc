@@ -301,6 +301,9 @@ export function createFountain(scene) {
   group.add(glow);
 
   // ---------------- 7. two night-only point lights (cyan underwater + warm crown) ----------------
+  // `.visible` is driven centrally by main.js `setNightLightsVisible()` (same gate as every other night light, so
+  // the scene has exactly two lighting states and no extra shader programs are compiled mid-game); here we only
+  // ever write their intensity / colour.
   const lightUnder = new THREE.PointLight(0x7fd4ff, 0, 26, 2);
   lightUnder.position.set(CX, 1.25, CZ); lightUnder.name = 'fountain-light-under'; lightUnder.visible = false;
   group.add(lightUnder);
@@ -370,15 +373,15 @@ export function createFountain(scene) {
       lightCrown.color.copy(BASE_CROWN).lerp(tint2, sw);
       const uI = 34 * night * (1 + sw * (0.55 + 0.75 * sbeat));
       const cI = 16 * night * (1 + sw * (0.45 + 0.65 * sbeat));
-      lightUnder.intensity = uI; lightUnder.visible = uI > 0.3;
-      lightCrown.intensity = cI; lightCrown.visible = cI > 0.3;
+      lightUnder.intensity = uI;
+      lightCrown.intensity = cI;
     } else {
       glowMat.color.copy(BASE_GLOW);
       glowMat.opacity = night * 0.55;
       lightUnder.color.copy(BASE_UNDER); lightCrown.color.copy(BASE_CROWN);
       const uI = 34 * night, cI = 16 * night;
-      lightUnder.intensity = uI; lightUnder.visible = uI > 0.3;
-      lightCrown.intensity = cI; lightCrown.visible = cI > 0.3;
+      lightUnder.intensity = uI;
+      lightCrown.intensity = cI;
     }
   }
 
