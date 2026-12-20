@@ -67,6 +67,20 @@ export function coastI(x, z) {
 const smooth01 = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function isOnPier(x, z) { return z >= 17 && z <= 23 && x >= 102 && x <= 160; }
 export function isOnBoardwalk(x, z) { return z >= -111 && z <= 111 && x >= 44 && x <= 52; }
+// Ferry dock at the pier's east end: the gangway down from the pier deck edge onto the floating pontoon + the pontoon
+// deck itself. Geometry (rides.js, ferry berth) and walkable height (walkH below) both read these numbers — keep them
+// in sync or the player floats / sinks / drops into the sea when stepping off the gangway.
+//   gangway top face: (z gz0, y gy0) = pier deck edge → (z gz1, y gy1) = pontoon deck, width 1.6 (x 143.2..144.8)
+//   pontoon deck: x px0..px1, z pz0..pz1, top y = py
+export const FERRY_DOCK = {
+  x: 144, halfW: 0.8, gz0: 23.2, gy0: 1.33, gz1: 24.95, gy1: 0.64,
+  px0: 139.5, px1: 148.5, pz0: 24.6, pz1: 26.6, py: 0.64,
+};
+// Walkable range of the ferry dock (gangway from z 23 — where the pier's walkH ends — down onto the pontoon).
+export function isOnFerryDock(x, z) {
+  if (Math.abs(x - FERRY_DOCK.x) <= FERRY_DOCK.halfW && z > 23 && z <= FERRY_DOCK.gz1) return true;
+  return x >= FERRY_DOCK.px0 && x <= FERRY_DOCK.px1 && z >= FERRY_DOCK.pz0 && z <= FERRY_DOCK.pz1;
+}
 
 // Natural terrain (ground mesh + beach + sea floor).
 // Base = the original east-only profile (0 on the park plateau, east beach slope 52→shoreX, sea floor east of shoreX).
@@ -112,6 +126,13 @@ export function walkH(x, z) {
     if (x >= 107 && x <= 160) return 1.33;
     if (x >= 102 && x < 107) return 0.02 + (1.33 - 0.02) * (x - 102) / 5;
   }
+  // ferry dock (mirrors rides.js ferry berth): gangway from the pier edge (z 23 → 24.95, 1.33 → 0.64) + pontoon deck
+  // (y 0.64). The gangway is checked first so its last 35 cm — which lies above the pontoon deck — keeps the ramp height.
+  if (Math.abs(x - FERRY_DOCK.x) <= FERRY_DOCK.halfW && z > 23 && z <= FERRY_DOCK.gz1) {
+    const t = Math.min(1, Math.max(0, (z - FERRY_DOCK.gz0) / (FERRY_DOCK.gz1 - FERRY_DOCK.gz0)));
+    return FERRY_DOCK.gy0 + (FERRY_DOCK.gy1 - FERRY_DOCK.gy0) * t;
+  }
+  if (x >= FERRY_DOCK.px0 && x <= FERRY_DOCK.px1 && z >= FERRY_DOCK.pz0 && z <= FERRY_DOCK.pz1) return FERRY_DOCK.py;
   // offshore islands: walkable sand dome (rim dips to -0.5 m below the waterline)
   const ih = islandH(x, z);
   if (ih > -0.35) return ih;

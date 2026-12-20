@@ -1,7 +1,7 @@
 // Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
 import * as THREE from './vendor/three.module.js';
 import { buildMaterials, rng, signTextAudit } from './textures.js';
-import { GeoBuilder, Colliders, walkH, waterDepth, WORLD, coastI, ISLANDS, islandNorm, isOnPier } from './world.js';
+import { GeoBuilder, Colliders, walkH, waterDepth, WORLD, coastI, ISLANDS, islandNorm, isOnPier, isOnFerryDock } from './world.js';
 import { createEnvironment } from './environment.js';
 import { createSea, waveY } from './sea.js';
 import { buildPark, drawParkMap } from './park.js';
@@ -1005,7 +1005,7 @@ function setCruise(on) {
 function zoneName(x, z) {
   // offshore islands + the three-sided ring sea first (they sit outside the park); the pier deck stays "海风码头 · 栈桥"
   for (const isl of ISLANDS) if (islandNorm(x, z, isl) < 1.08) return isl.name;
-  if (coastI(x, z) < -3.0 && !isOnPier(x, z)) return '环岛外海';
+  if (coastI(x, z) < -3.0 && !isOnPier(x, z) && !isOnFerryDock(x, z)) return '环岛外海';
   if (z < -110) return '北岸沙滩';
   if (z > 129.5) return '南岸沙滩';
   if (z > 114) return '入口广场 · 迎宾前庭';

@@ -44,7 +44,9 @@ export function createCrowd(scene, col = null) {
   for (let i = 0; i < 6; i++) stand(-62, 13.6 + i * 0.95, Math.PI);       // ferris wheel queue
   for (let i = 0; i < 5; i++) stand(-104, -25.8 - i * 1.05, Math.PI);     // coaster queue
   for (let i = 0; i < 4; i++) stand(-107.3 + (i % 2) * 1.2 - 0.6 + 0.6, 56.0 + i * 1.0, Math.PI); // drop tower queue
-  for (let i = 0; i < 3; i++) stand(142.0 + i * 1.3, 21.3, Math.PI / 2);  // pier waiting for ferry
+  // ferry queue: kept on the west half of the pier so the walkway from the boarding point (144,20) to the gangway
+  // (x 143.2..144.8, z 23.2) stays clear — they used to stand right in the gangway mouth (x 142.0/143.3/144.6).
+  for (let i = 0; i < 3; i++) stand(139.6 + i * 1.25, 21.3, Math.PI / 2);  // pier waiting for ferry
   for (let i = 0; i < 3; i++) stand(-35.0 + i * 1.3, 60.6, Math.PI);      // carousel
   // --- round 3: more varied routes -------------------------------------------------
   // pier walkers (out to the pavilion and back), sea-gazing idlers on the boardwalk / lookout, slow strollers with pauses
