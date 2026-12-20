@@ -667,7 +667,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 南岸 `southShore(x) = 138 + 2.5·sin(0.04x+1.3) + 1.2·sin(0.1x)`（≈ 134.4…141.5）；
   - `westPush(x) = 6·max(0, −142 − x)`：x 西于 `COAST.xWest = -142` 后南北岸线向外撇开，海在这里收口，西侧保留大陆；
   - `coastI(x,z) = min(shoreX(z)−x, z−northShore(x)+push, southShore(x)−z+push)`：到最近海岸的有符号内陆距离（+ 内陆 / − 海上），供海面波浪、泡沫、摩托艇浅滩夹取和区域名用。
-- **地形**（`natH`）：以原来的东岸剖面为底（园内平地 0；东滩 x 52→`shoreX` 由 0 升到 0.3m；东侧海里 −(x−shore)·0.085），北/南岸再刻一条 4m 宽沙埂（水线 0 → 0.3m，再用 3m 缓回底面）；离南北岸 7m 以上的园区内部与改版前完全一致。`walkH` 在栈桥之后先查 `islandH`，再 `natH`；`isDeepWater = walkH < −0.35`，所以三面海岸都能走到水线（北岸可走到 z≈−129，南岸 z≈+145），再往外被深水挡住。`WORLD = { minX:-131, maxX:232, minZ:-200, maxZ:204 }`（2026-12 随小岛扩建放大：原来 maxX 212 / minZ −134 / maxZ 148 会把听潮岛 z<−134 与珊瑚岛 z>148 上的行走钳回海里，导致上岛后走不动）。
+- **地形**（`natH`）：以原来的东岸剖面为底（园内平地 0；东滩 x 52→`shoreX` 由 0 升到 0.3m；东侧海里 −(x−shore)·0.085），北/南岸再刻一条 4m 宽沙埂（水线 0 → 0.3m，再用 3m 缓回底面）；离南北岸 7m 以上的园区内部与改版前完全一致。**北/南沙埂只在东岸水线（`x <= shoreX(z)`）以内生效**：`x > shoreX(z)` 直接返回东侧海床 `h0`，沙埂在最后 4m（`smooth01(0, 4, shoreX − x)`）内收成 0 与海床连续——否则北/南岸线（对所有 x 有定义）会把 +0.3m 沙埂带到东岸外的海面上，在 NE / SE 两个岸角形成露出水面的沙脊（见「海面河床露出修复」）。`walkH` 在栈桥之后先查 `islandH`，再 `natH`；`isDeepWater = walkH < −0.35`，所以三面海岸都能走到水线（北岸可走到 z≈−129，南岸 z≈+145），再往外被深水挡住。`WORLD = { minX:-131, maxX:232, minZ:-200, maxZ:204 }`（2026-12 随小岛扩建放大：原来 maxX 212 / minZ −134 / maxZ 148 会把听潮岛 z<−134 与珊瑚岛 z>148 上的行走钳回海里，导致上岛后走不动）。
 - **地形网格**（`environment.js`）：`terrain-beach` 东滩/东海床（x 50..340, z −200..200，随小岛外扩）；`terrain-beach-north`（x −160..50, z −200..−108）与 `terrain-beach-south`（x −160..50, z 124..200）两条沙岸条带（顶点色按 `natH` 干沙/湿沙/浅水/深水着色，与东滩同一套沙色）；`terrain-land` 草地网格在园区内保持 y=−0.02，园区外按 `natH−0.25` 下沉（藏在沙带与海面之下）。
 - **海面**：`ocean` 平面扩到 x −170..450、z −435..435（170×220 段）；顶点着色器用 `coastI` 算离岸距离：`off = smoothstep(0, 26, −i)` 调波浪幅度，并向内陆 `−6·smoothstep(0, 24, i)` 下沉，绝不穿出园内地面/沙滩；片元着色器的 `vDepth = max(0, −i)` 驱动三面的岸线泡沫带。
 - **小地图**（`park.js drawParkMap` + `mapnav.js MAP_BOUNDS`，两处同步）：范围 `{ x0:-160, x1:240, z0:-196, z1:200 }`（`main.js` 的 `__park.map.state.bounds` 直接读 `MAP_BOUNDS`）；底图先铺整幅海面渐变，再用 `northShore → shoreX → southShore` 画半岛陆地多边形（西侧连大陆），四座小岛按 `ISLANDS` 椭圆画在海上（沙色椭圆 + 奶油色细描边 + 0.66 比例草地椭圆 + 一枚主题色圆点：椰风岛青绿 `#1f8a86` / 海鸥岛灰蓝 `#55617a` / 听潮岛珊瑚红 `#c0392b` / 珊瑚岛粉 `#e88fb0`）。导航节点/路线（都在园区陆地上）不变。
@@ -1020,6 +1020,41 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 夜晚：桩顶灯泡 + 浮筒灯 + 转角顶灯亮起，牌面自发光（`bb-verify-land-fence-night-1440x900.png`、`bb-verify-sea-corner-night-1440x900.png`）。
 - 844×390 触屏（`hasTouch: true`，dpr 2）：`body.touch`、`scrollWidth === clientWidth === 844`、pageerror 0；出生视角（`bb-verify-spawn-touch-844x390.png`）、西侧木桩栅栏（`bb-verify-west-fence-touch-844x390.png`）、海上转角浮标（`bb-verify-sea-corner-touch-844x390.png`）均正常。
 - **draw call / fps / 几何**（1440×900 headless，起点广场视角）：`staticMaterials 51 → 51`（无新材质桶；缆绳 / 木桩 / 牌框 / 牌面全合进 `B` 现有 `bark / steelDark / steelWhite / brass / canvasCream / stuccoNavy / _sign / bulbWarm`）；`staticTris 287,828 → 299,042`（+11,214）；新实例化网格只多 **2 个 draw call**（`boundary-buoys` + `boundary-buoy-lamps`，二者在广场视角可见时 `drawCalls 327 → 329`；不可见时 0 增量）；总三角 534k → 585k（浮筒在视野内时）；桌面 fps **142 → 142**、触屏 844×390 fps **142**（headless 实测，pixelRatio 1 / 触屏 2）。
+
+## 海面河床露出修复（X 对角线 / 东北·东南岸角，2026-12）
+
+**用户反馈**：地图是个正方形，画 X 交叉线，右上交叉线、右下交叉线的位置河床有问题，有时候海面上会看到河床。
+
+**根因**（`world.js` `natH`）：`natH` 先取东岸剖面 `h0 = natEast(x,z)`，再把北/南岸沙埂 `hNS`（水线 0 → 0.3m，4m 宽 + 3m 缓坡）按权重 `b` 混进去：`natH = h0·(1−b) + hNS·b`。但北岸线 `northShore(x)` / 南岸线 `southShore(x)` 是**对所有 x 定义**的，北岸 / 南岸水面在 `x > shoreX(z)` 处一路向东延到 x=340；那一带 `h0` 已经很深（−(x−shoreX)·0.085），可 `iNS = z − northShore(x)` 很小（0…7m）时 `b≈1`、`hNS>0`，于是 `natH` 被抬到 **>0**：一条沿 `z ≈ northShore(x)`（x 102…130，z −124.5…−113）和 `z ≈ southShore(x)`（x 102…165，z 130.5…141.5）的沙脊横在东侧海面上，最厚 0.119m（(103,−115)）。海面波幅 ±0.57m，波谷时沙脊直接露出水面（「有时候能看到河床」）——正是正方形地图 X 两条对角线在东北 / 东南角穿过的位置（西南→东北对角线过 `(152,−121)` 附近，西北→东南对角线过 `(167,140)` 附近；沙脊主体在 NE 岸角 `(124,−120)` 和 SE 岸角 `(137,140)` 一带）。
+
+**改法**（只改 `world.js` 的 `natH`，`natEast` / 岸线函数 / `walkH` / `isDeepWater` / 岛屿 / ARENA / 缆绳 / 海面着色器均未动）：
+
+```js
+const dLand = shoreX(z) - x;          // + 东岸水线以西（陆地），− 以东（东侧海）
+if (dLand <= 0) return h0;            // 东岸以东是纯东侧海床：-(x - shoreX) * 0.085，不再被北/南沙埂抬起
+...
+const corner = smooth01(0, Wn, dLand); // 沙埂在最后 4m（Wn=4）收到 0，在 shoreX 处与海床（h0=0）连续，无台阶
+return h0 * (1 - b) + hNS * b * corner;
+```
+
+- `x > shoreX(z)` 时 `iNS<=0` 仍走原来的 `min(h0, iNS·0.085)`；`iNS>0`（落在北/南岸线纬度带里）直接返回 `h0`，海床永远 ≤0。
+- `x <= shoreX(z)` 的陆地：`iNS<=0` 不变；`iNS>0` 时只在距东岸水线 4m 以内把沙埂渐隐（`corner`），使 `x→shoreX⁻` 与 `x→shoreX⁺` 都收敛到 0（连续性实测：整条东岸两侧 0.05m 处高差 ≤ **0.0046m**，NE/SE 岸角 ±2m 扫描 ≤ 0.0034m）。北/南沙滩（x ≤ 50，距 shoreX ≥ 50m）与园区设施点全部不受影响。
+
+**实测**（Playwright `channel:'chrome'` headless + `--enable-gpu`，脚本 `.agents/diag/xdiag_probe.mjs`、`.agents/diag/xdiag_regress.mjs`；把 `terrain-beach*` 三个真实地形网格按 1m 网格栅格化成高度图，对 ARENA 正方形 `x[-150,226] × z[-200,204]` 的海面格（`coastI <= −1.5` 且不在四岛沙裙 `d<1.16` 内，共 79,156 格）比较「地形顶高 − 海面波谷」`−0.57·(0.18+0.82·off)`；两条 X 对角线各 121 个采样点）：
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 海床高于波谷的格数 `violations` | **219** | **0** |
+| 最大超出量 `worst`（格, 高度, 波谷） | **+0.579m** @ (137,140) = 0.009 vs −0.57 | 无（最差格仍低于波谷 0.057m） |
+| 顶部 6 格 | (137,140)+(160,140)+(138,140)+(159,140)+(158,140)+(139,140)，另 (124,−120)+(125,−120)+(123,−120) | — |
+| X 对角线（NW→SE / SW→NE，各 121 点）最大 gap | −0.057 / −0.076 | −0.057 / −0.076（对角线本身贴水面处未变） |
+| 俯视海面色块（中央 36%×50% 裁剪）沙色像素 NE / SE @1440×900 | **4033 px (1.73%) / 1336 px (0.57%)** | **0 / 0** |
+| 844×390 触屏俯视沙色像素 | 0（该视口下沙脊只有亚像素宽；几何审计仍 219 格超标） | 0 |
+| pageerror / console error | 0 | 0 |
+
+- 回归（`xdiag_regress.mjs`，20 个传送点全部 `onGround=true`）：园区与沙滩高度与文档基线一致（(92,−92)=0.073、(60,−80)=0.256、(84,45)=0.124、(60,16)=0.256、北岸 (0,−124) y −0.22、南岸 (0,136) y 0.08）；北/南岸沙滩仍可走到水线（(30,−118.6) 命中 `jetski2`、( −30,133.9) 命中 `jetski3`、(106,44) 命中 `jetski`，均「骑上摩托艇」）；四岛台基/长椅不变（椰风岛 3.34 / 海鸥岛 3.08 / 听潮岛 3.14 / 珊瑚岛 3.0）；`boundary` 陆地 49 桩 / 96 绳、海上 146 浮筒、`farIslands 0`、`reachableIslands 4`、`ARENA` 不变。SE 岸角水线处玩家不再能沿沙脊走出海（(98,139) y −0.31 已是浅海，改前沙脊上为 +0.09）。
+- 系统回归：`npm run check:games`（23 文件 / 24 段脚本）、`npm run test:run`（78 passed）、`npm run type-check`、`npm run build` 全绿。
+- 截图（保留在 `.agents/shots/`，各含 NE / SE × 俯视 / 平视 × 黄昏·夜晚·正午 + 全图俯视总览 + 844×390 触屏俯视）：`xdiag-{before,after}-{NE,SE}-{top,side}-{dusk,night,noon}-1440x900.png`、`xdiag-{before,after}-overview-top-noon-1440x900.png`、`xdiag-{before,after}-{NE,SE}-top-noon-844x390.png`（共 32 张）；数据 `xdiag-before.json` / `xdiag-after.json`（`.agents/diag/`）。改前 `xdiag-before-NE-top-noon-1440x900.png` / `xdiag-before-SE-top-noon-1440x900.png` 海面中央有细长沙脊、`xdiag-before-SE-side-noon-1440x900.png` 水面上露出两块沙洲；改后 `xdiag-after-*.png` 均为干净海面。
 
 ## 已知取舍
 
