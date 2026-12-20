@@ -128,7 +128,7 @@
   实测：手机横屏（vmin 375–412）= 11.3px，平板 1024×768 = 14.6px，1180×820 = 15.6px，桌面 1080p / 2K 封顶 16px。
 - HUD 的 `font-size / padding / gap / 圆角 / 小地图 / 摇杆 / 按钮` 全部 `calc(var(--s) * n)`；CSS 里除发丝线（1–3px 边框）、阴影、`clamp` 端点外不写死 px。
 - 触屏最小触摸目标 44px：`.btns button` 和 `#help-close` 的 `min-height: calc(var(--s) * 3.9)`，摇杆 11.5`--s`，动作键 4.2 / 4.8 / 5.8`--s`。
-- 媒体查询只做布局开关：`@media (max-width: 900px)` 隐藏键盘提示；`@media (max-height: 520px)` 在触屏上隐藏时段 chip；`@media (orientation: portrait)` 显示横屏引导。
+- 媒体查询只做布局开关：`@media (max-width: 900px)` 隐藏键盘提示；`@media (max-height: 520px)` 在触屏上隐藏时段 chip；`@media (orientation: portrait)` 显示横屏引导；`@media (min-width: 900px) and (min-height: 600px)`（触屏 = 平板横屏 1024×768 / 1180×820 / 1366×1024）把 `body.touch` 的 `--ctl-lift` 设为 `calc(var(--s) * 4.8)`，摇杆 / 动作键的 `bottom` 都加 `var(--ctl-lift)`（手机 `:root` 默认 `0px`，位置不变）。
 - 安全区：`viewport-fit=cover` + `env(safe-area-inset-*)` 用在 `#backlib`、小地图、chiprow、topright、摇杆、动作键、提示条、toast 上；触屏顶部提醒栈（`--pr-drop` / `--toast-drop` / `--tip-drop` / `--jw-drop`）同样以 `env(safe-area-inset-top)` 为基准。
 - 手势：`html, body { overscroll-behavior: none }`，`#scene / #joy / .tbtn { touch-action: none }`，帮助弹窗 `touch-action: pan-y` 仍可滚动。
 
@@ -138,9 +138,9 @@
 |---|---|---|
 | 品牌 block | 左上 | 隐藏（让给返回入口 + 小地图） |
 | 小地图 | 左下（下方按钮栏 `目的地 L / 地图 F / + −`） | **左上**（返回入口下方；legend 隐藏；**右侧紧贴竖排 `+ / −` 胶囊，无「目的地」按钮**，导航条排在胶囊右边） |
-| 移动 | 键盘 | **左下** 虚拟摇杆 |
+| 移动 | 键盘 | **左下** 虚拟摇杆（平板横屏整体抬高 4.8`--s`，距底 ≈ 12.5% 视高） |
 | 视角 | 鼠标 | 画面拖动（灵敏度 ×1.6） |
-| 动作 | `Shift / Space / E` | **右下** 跑 / 跳 / 互动 |
+| 动作 | `Shift / Space / E` | **右下** 跑 / 跳 / 互动（平板横屏同样抬高 4.8`--s`，距底 ≈ 12.2% 视高） |
 | 时段 / 巡航 / 声音 / 说明 | 右上（带 `kbd`） | 右上（无 `kbd`，44px 高） |
 | 提示条 | 底部 `[E] …`（常驻） | **顶部居中深色胶囊**（不带 `[E]`，可直接点；每次出现只显示 3 秒后淡出，见「手机端提醒挪到顶部 + 3 秒自动消失」） |
 | toast | 底部居中偏上 | **顶部居中**（提示条下方，避开顶栏；按各自时长自动消失） |
@@ -1428,6 +1428,34 @@ return h0 * (1 - b) + hNS * b * corner;
 - **仍正常走动 / 不卡死 / 不抖动**：116 个行走 NPC 的位置（loop 45 / lane 71）35 s 内每人移动 **21.7–57.7 m（均值 44.8 m，最慢的 0.62 m/s 漫步者理论 21.7 m）**，0 个卡死；相邻 100 ms 位移最大 **0.203 m**（无瞬移）；方向抖动专项（`.agents/npc-jitter.mjs`，12 s × 10 Hz 逐 NPC 统计换向与最大步长）没有在拐角来回抖的 NPC（较高的换向计数只是直线上的坐标符号噪声，路径长度与 `speed × 时间` 吻合）；36 个站姿 NPC 位移 0（被挪出障碍物后原地站住）。pageerror 0、console error 0。
 - **截图**（`.agents/shots/`）：`npc-before-fountain-north|fountain-east|beach|street-stalls|carousel-1440x900.png` 与对应 `npc-after-*-1440x900.png`，另 `npc-after-{fountain-north,fountain-east,beach}-844x390.png`。改前可见：NPC 站在喷泉池沿 / 花坛 / 花盆 / 沙滩舞台上、走在旋转木马圆台里；改后全部在障碍外侧的步道 / 沙滩上，环线仍绕喷泉走。
 - **回归**：`npm run check:games`、`npm run build`、`npm run test:run` 全绿。
+
+## 平板横屏：触屏摇杆 / 动作键整体上移（2026-12）
+
+**反馈**：平板端左下方向摇杆与右侧三个动作键（跑 / 跳 / 互动）位置太低，手持平板时手指托在底边，按起来别扭。
+
+**定位**：改前触屏控件贴底 —— `#joy { bottom: safe + 1.8--s }`、`.touch-actions { bottom: safe + 1.6--s }`，平板横屏（`--s` 14.59 / 15.58px）距底只有 **26 / 23px（约 3% 视高）**，而手机 844×390 是 20 / 18px（约 5%，比例反而更大）；尺寸本身没问题（摇杆 11.5`--s`、动作键 4.2 / 4.8 / 5.8`--s`，都 ≥44px）。
+
+**改法**（`css/style.css`，只改位置、不改尺寸，仍是 `--s` 单刻度）：
+- `:root` 新增 `--ctl-lift: 0px`，`#joy` / `.touch-actions` 的 `bottom` 末尾加 `var(--ctl-lift)`；尺寸、左侧 / 右侧偏移、knob、`gap`、`.tbtn-run` 的 `margin-bottom` 全部不动。
+- 布局开关：`@media (min-width: 900px) and (min-height: 600px) { body.touch { --ctl-lift: calc(var(--s) * 4.8); } }` —— 命中平板横屏（1024×768、1180×820、1366×1024），**不命中**手机横屏 844×390 / 667×375 / 732×412（宽 < 900）、竖屏 390×844 与 932×430 这类细长手机；桌面 `body.touch` 不存在，完全不受影响。
+- 抬升量 4.8`--s` ≈ 9.1vmin，加上原来的 1.8 / 1.6`--s` 后距底 ≈ 12.5% / 12.2% 视高（`--s` 封顶 16px 后 1366×1024 为 10.3% / 10.0%）。
+
+**实测**（Playwright headless Chrome，`hasTouch: true, isMobile: true`，preview 5948，脚本 `.agents/touchctl-probe.mjs` / `.agents/touchctl-verify.mjs`）：
+
+| 视口 | `#joy` 距底（改前 → 改后） | `.touch-actions` 距底（改前 → 改后） | 抬升 |
+|---|---|---|---|
+| 1024×768 平板 | 26.3px (3.4%) → **96.3px (12.5%)** | 23.3px (3.0%) → **93.4px (12.2%)** | +70.0 / +70.1px（4.8`--s`） |
+| 1180×820 平板 | 28.0px (3.4%) → **102.8px (12.5%)** | 24.9px (3.0%) → **99.7px (12.2%)** | +74.8px |
+| 1366×1024 平板 | 28.8px (2.8%) → **105.6px (10.3%)** | 25.6px (2.5%) → **102.4px (10.0%)** | +76.8px |
+| 844×390 手机 | 20.3px → 20.3px（不变） | 18.1px → 18.1px（不变） | 0 |
+| 667×375 / 732×412 / 390×844 手机 | 不变（y / x / 宽高逐项与改前一致） | 不变 | 0 |
+
+- 尺寸 / 触控目标不变：1024×768 摇杆 167.8px、跑 61.3 / 跳 70.0 / 互动 84.6；手机 129.9 / 47.5 / 54.2 / 65.5，均 ≥44px。
+- 与顶部 HUD 零重叠：`#joy` / `.touch-actions` 对所有可见 HUD（`.minimap-wrap`、`.map-zoom-ctl`、`.chiprow`、`.topright`、`#backlib`、`#fac-tip`、`#prompt`、`#toast`、`#nav-hud`、`#oxygen`、`#jet-warn`、`#infocard`）rect 交集为空；提示条 3 秒状态（传送到摩天轮互动点 → `#prompt.show`）同样不压控件；`scrollWidth === clientWidth` 无横溢。
+- 触屏操作正常（CDP `Input.dispatchTouchEvent` / `touchscreen.tap`，平板与手机各跑一遍）：推摇杆角色移动（1024×768 800ms 走 2.5m，松手 `joy.mag = 0`）、点「跑」切换 `.on` + `aria-pressed`、点「跳」离地、点「互动」上 / 下摩天轮（`mode: riding → walk`）、清屏隐藏控件 + 右下「显示界面」恢复。
+- 放大态大地图（`body.map-open`）仍会盖到控件区域 —— 改前就这样（手机端本次未改位置也同样重叠，地图打开时控件仍保留），不在本次范围；抽屉 `body.info-open` 仍由 CSS 隐藏控件。
+- 截图（`.agents/shots/`）：`sb-touchctl-before|after-tablet-1024x768.png`、`sb-touchctl-before|after-tablet-1180x820.png`、`sb-touchctl-before|after-phone-844x390.png`、`sb-touchctl-after-zoomed-tablet-1024x768.png`、`sb-touchctl-after-zoomed-tablet-1180x820.png`。
+- 回归：`npm run check:games`、`npm run build`、`npm run test:run` 全绿。
 
 ## 已知取舍
 

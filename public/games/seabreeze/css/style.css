@@ -23,6 +23,7 @@
   --s3: calc(var(--s) * 0.9);
   --s4: calc(var(--s) * 1.25);
   --s5: calc(var(--s) * 1.9);
+  --ctl-lift: 0px; /* 触屏控件抬升量：手机为 0，平板横屏在下面的布局开关里抬高 */
   --font-cn: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
   --font-display: "Georgia", "Times New Roman", "Songti SC", serif;
 }
@@ -278,12 +279,12 @@ body.map-open .brand, body.map-open .chiprow, body.map-open .topright, body.map-
 body.touch #joy { display: block; }
 body.touch .touch-actions { display: flex; }
 
-#joy { position: absolute; left: calc(env(safe-area-inset-left, 0px) + var(--s) * 1.8); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.8); width: calc(var(--s) * 11.5); height: calc(var(--s) * 11.5); border-radius: 50%; background: radial-gradient(circle at 50% 45%, rgba(27,58,92,0.42), rgba(13,31,52,0.62)); border: 2px solid rgba(255,246,224,0.3); box-shadow: var(--shadow); touch-action: none; pointer-events: auto; }
+#joy { position: absolute; left: calc(env(safe-area-inset-left, 0px) + var(--s) * 1.8); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.8 + var(--ctl-lift)); width: calc(var(--s) * 11.5); height: calc(var(--s) * 11.5); border-radius: 50%; background: radial-gradient(circle at 50% 45%, rgba(27,58,92,0.42), rgba(13,31,52,0.62)); border: 2px solid rgba(255,246,224,0.3); box-shadow: var(--shadow); touch-action: none; pointer-events: auto; }
 #joy::before { content: ""; position: absolute; inset: 16%; border-radius: 50%; border: 1px dashed rgba(255,246,224,0.28); pointer-events: none; }
 #joy.active { border-color: rgba(242,184,75,0.8); }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: calc(var(--s) * 4.6); height: calc(var(--s) * 4.6); border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--cream), var(--mustard)); border: 2px solid rgba(16,38,63,0.55); box-shadow: 0 3px 10px rgba(4,12,24,0.5); transform: translate(-50%, -50%); pointer-events: none; transition: transform 40ms linear; will-change: transform; }
 
-.touch-actions { position: absolute; right: calc(env(safe-area-inset-right, 0px) + var(--s) * 1.6); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.6); align-items: flex-end; gap: calc(var(--s) * 0.9); pointer-events: none; }
+.touch-actions { position: absolute; right: calc(env(safe-area-inset-right, 0px) + var(--s) * 1.6); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.6 + var(--ctl-lift)); align-items: flex-end; gap: calc(var(--s) * 0.9); pointer-events: none; }
 .tbtn { pointer-events: auto; touch-action: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; font: inherit; font-weight: 900; color: var(--cream); background: radial-gradient(circle at 38% 30%, rgba(27,58,92,0.9), rgba(13,31,52,0.88)); border: 2px solid var(--line); box-shadow: var(--shadow); cursor: pointer; user-select: none; -webkit-user-select: none; transition: transform 80ms ease-out, background 120ms ease-out, border-color 120ms ease-out; }
 .tbtn:active { transform: scale(0.94); }
 .tbtn-run { width: calc(var(--s) * 4.2); height: calc(var(--s) * 4.2); font-size: calc(var(--s) * 1.3); margin-bottom: calc(var(--s) * 1.3); }
@@ -292,6 +293,13 @@ body.touch .touch-actions { display: flex; }
 .tbtn-interact { width: calc(var(--s) * 5.8); height: calc(var(--s) * 5.8); font-size: calc(var(--s) * 1.5); background: radial-gradient(circle at 38% 30%, #ef7c66, var(--coral)); border-color: rgba(255,246,224,0.55); }
 .tbtn-interact.ready { animation: pulse 1.1s ease-out infinite; border-color: var(--mustard); }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(242,184,75,0.65), var(--shadow); } 100% { box-shadow: 0 0 0 calc(var(--s) * 1.1) rgba(242,184,75,0), var(--shadow); } }
+
+/* 平板横屏（触屏且视口短边 ≥ 600、宽 ≥ 900：1024×768 / 1180×820 / 1366×1024；手机 844×390 / 667×375 / 732×412 不减）：
+   摇杆与右侧动作键整体抬高 4.8--s —— 手持平板时手指托在底边，原来的 1.8/1.6--s（约 3% 视高）太贴底。
+   只用布局开关放大 --ctl-lift，尺寸 / 触控目标 / 间距全部不变。实测抬升后距底 ≈ 12.5% 视高（1024×768 96px、1180×820 103px、1366×1024 106px）。 */
+@media (min-width: 900px) and (min-height: 600px) {
+  body.touch { --ctl-lift: calc(var(--s) * 4.8); }
+}
 
 /* touch layout: minimap moves top-left (joystick owns bottom-left), brand hidden, hints off */
 body.touch .brand { display: none; }
