@@ -1444,3 +1444,41 @@ return h0 * (1 - b) + hNS * b * corner;
   - 缩放：点 `+` 后 `mapOpen === true`、`zoom = mapZoomMax()`（3.01 / 2.89 / 4.68 / 2.44），侧边栏、`#map-close`、侧栏列表行可见且 ≥44px，点侧栏行开始导航（`nav.state.active`，`#nav-hud.on` 在大地图顶部、不压侧栏/关闭/缩放键）；点 `−` 回 1×；双指捏合张开 → 放大、捏合 → 回 1× 均通过；轻点小地图标记开始导航；CDP 触摸推摇杆角色移动 4.3m 后松手停止；`跑` 切换、`跳` 起跳、`互动` 键可命中。
   - 桌面 1440×900：`body.touch` 不出现；`.map-bar` 仍 flex 一行显示 `目的地 (124×40)`、`地图 (105×40)`、`+ −`（各 40×40）；`L` 开关弹窗（焦点第一行 `.mm-item`、Esc 关闭焦点回 `#mm-list-btn`）；点按钮开弹窗（30 行）、点行开始导航；`F` 开放大地图（焦点 `.map-dest`、`#map-close` 高 36.8px、缩放键在地图内左下）、再按 `F` 收起焦点回 `#map-open-btn`；点 `+` / `−` 两档切换正常。
   - `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。
+
+## 时段切换卡顿优化（N 按钮 / `#btn-night`，2026-12）
+
+**症状**：点「时段」（或按 `N`）切换时画面卡住 2–4 秒，首次切到夜晚、以及夜晚 ↔ 正午 / 黄昏来回切都会卡。
+
+**根因（实测打点，Playwright headless Chrome 1440×900 / 844×390 + 包 `WebGLRenderingContext.getProgramInfoLog` / `linkProgram`）**：
+
+- three.js 把**可见灯光数量**（`NUM_POINT_LIGHTS / NUM_SPOT_LIGHTS …`）编进每个材质的着色器程序缓存键。切时段时，`nightLights`（9 盏点光，`I > 0.2`）、喷泉 2 盏夜灯（`uI > 0.3`）、灯光秀 2 盏 `SpotLight`（`I > 0.5`）各自按**不同阈值**翻转 `.visible`，再加上星空 / 灯塔光束 / 光晕的 `.visible`，于是灯光数量在 1 秒内跳好几次组合（0 / 9 / 10 / 11 点 + 0 / 2 聚光）。
+- 每次灯光数量组合变化 → 场景里所有 `MeshStandardMaterial / Lambert / Basic`（三十多个材质变体）都要取一个**新的着色器程序**去编译。ANGLE/D3D11 下程序链接在主线程同步阻塞：打点里每个 `getProgramInfoLog` 卡 **350–420 ms**，一次切夜晚 12 个程序 ≈ **4.1 s**；后续切回还会不断命中没见过的新组合，`renderer.info.programs` 从 33 一路涨到 218（桌面）/ 200（移动）。
+- 灯塔 / 星空 / 灯秀对象第一次可见时也要首次编译材质（少量，几十 ms 量级，属次要原因）。
+- `setTime()` 本身很轻（只改 `game.nightTarget / noonTarget` + 切 HUD 文案），卡顿全部发生在随后几帧的 `renderer.render()` 里。
+
+**改法**（`js/main.js`、`js/fountain.js`、`js/show.js`）：
+
+1. **灯光可见性收口成一个门**：`NIGHT_LIGHT_ON = 0.006`，`setNightLightsVisible(on)` 每帧统一设置 9 盏夜点光 + 喷泉 2 盏灯 + 灯秀 2 盏聚光的 `.visible`；`fountain.js` / `show.js` 只改 `intensity`（`spotVisible` 改为 `intensity > 0.5` 保持 API 语义）。场景只剩两种灯光状态：白天（0 点 0 聚光）和夜晚（11 点 2 聚光）。
+2. **启动后异步预热两种状态**（`warmNightShaders()`，loading 帘幕撤掉 + 帮助卡弹出后 600 ms 触发）：临时把所有夜灯置为可见 → `renderer.compileAsync(scene, camera)`（走 `KHR_parallel_shader_compile`，链接在 GPU 进程并行完成，主线程只花 ~25 ms 建程序对象）→ 立刻恢复真实可见性；夜晚态就绪后再编译一次白天态（`compile()` 的 `traverse` 不看 `.visible`，顺带把开场隐藏的巡游花车 / 钓竿等材质的 0 灯程序也编好）。期间 `renderer.debug.checkShaderErrors = false`（否则 three 调 `getProgramInfoLog()` 会同步等待链接），结束恢复。
+3. 运行时切时段只是查已编译程序的缓存：`renderer.info.programs` 全程 78 不变，`linkProgram` 也一次不触发。画面 / 过渡 / 灯光秀 2 s 自动开演 / 灯塔 / 星空 / 喷泉灯全部不变（`__park.shaderWarm` 暴露 `pending | compiling | ready | skipped`）。
+
+**实测**（`.agents/bench/timeswitch.mjs`，每视口新开 Chrome（冷 GPU 缓存），点击 `#btn-night` 或按 `N`，每次后观察 4 s，含夜晚自动开演；`longtask` = `PerformanceObserver('longtask')`）：
+
+| 场景 | 改前（主线程长任务 最大 / 总；rAF 最大间隔） | 改后（最大 / 总；rAF 最大间隔） |
+|---|---|---|
+| 桌面 1440×900 黄昏→夜晚（首次） | **4084 ms** / 4139 ms | **0 ms** / 0 ms（最大间隔 76 ms） |
+| 桌面 夜晚→正午（首次） | 0 ms / 0 ms（该次未命中新组合） | 0 ms / 0 ms |
+| 桌面 正午→黄昏（首次） | **3491 ms** / 9969 ms（多段） | **0 ms** / 0 ms |
+| 桌面 后续 3 次切换 | 最大 437 ms；程序数 156→218 持续增长 | 全部 0 ms；程序数恒定 78 |
+| 移动 844×390 黄昏→夜晚（首次） | **4067 ms** / 4124 ms | **0 ms** / 0 ms（最大间隔 76 ms） |
+| 移动 正午→黄昏（首次） | **2292 ms** / 4441 ms | **0 ms** / 0 ms |
+| 移动 后续 3 次切换 | 最大 425 ms；程序数 139→200 | 全部 0 ms（1 次 51 ms）；程序数恒定 78 |
+
+（改后剩下的 41.8 ms 间隔是空闲时本来就有的 2 Hz 小抖动，改前同样存在。）
+
+**验收**：
+
+- 三时段截图对照（`.agents/shots/{before,after}-{desktop,mobile}-{dusk,night,night-show,noon}.png`；`before-night` 因卡顿还停在亮天，`after-night` 已经是夜色）：黄昏 / 正午 / 夜晚+灯光秀 两两平均像素差 3–10（云、海浪、设施旋转的相位差），色调整体一致。
+- 状态断言（`.agents/bench/visual.mjs`）：夜晚 `lightsOn=9`、可见灯光 `11 点 + 2 聚光`、`stars.visible=true`、灯塔光束 `night>0.9 / visible`、喷泉灯 `~[68, 29]`、约 2 s 后 `show.active=true / level=1 / spotVisible [true,true]`；正午灯光收敛为 0、星空 / 灯塔隐藏、喷泉灯 0；`pageerror 0`。
+- 启动（`readyAt`）不变：桌面 ~5.6–6.5 s / 移动 ~2.4 s（预热 ~1.2 s 异步发生在加载完成之后，不阻塞首帧）；白天常驻灯光仍是 0，白天 fps 134 不变。
+- `npm run check:games` / `npm run test:run` / `npm run build` / `npm run test:e2e` 全绿。
