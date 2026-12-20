@@ -16,6 +16,7 @@
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/vehicles.js` | 两个租车点（南：前庭西侧 `bike1..3 / moto1..2`；北：观景台步道旁 `nbike1..3 / nmoto1`，共 9 辆）：低多边形造型、地面驾驶物理、`col.resolve` 碰撞 / 水边 / 园区边界阻挡、追尾相机、上下车落点、停车区静态装饰、两处租车点设施与地图标记 `RENTAL_MARKS`；`__park.vehicles / vehicleZones` |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频（`npc.js` 的 152 个游客路线在加载时按 `col` 碰撞体 + 干地重算，见「游客 NPC 寻路遵守障碍 / 水域」） |
+| `js/riders.js` | 设施 NPC 同乘（`createRideRiders({scene, rides})`）：10 个 InstancedMesh 共用全部乘员（+10 draw call，约 +2.3 万三角面），乘员绑定到 `ride.riderMounts` 的座位锚点（挂在车厢 / 轿厢 / 摆臂 / 座舱 / 船体上，随设施运动学走），只做装饰、不碰撞不参与互动；`__park.rideNpcs` / `__park.rides.<id>.riders` 调试接口 |
 | `js/swimfx.js` | 游泳水面特效：固定池涟漪环（14）+ 水花水滴（InstancedMesh 24）+ 潜水气泡（InstancedMesh 24），`createSwimFx(scene)` → `{ ripple, splash, bubble, update, counts }`，`__park.swimFx` 暴露计数 |
 | `js/reef.js` | 水下生态：静态珊瑚 / 海葵 / 海星 / 贝壳 / 砗磲 / 海胆 / 礁石并入 `ctx.B`（0 额外 draw call）+ 鱼群（1 个 InstancedMesh 168 条、12 群、靠近受惊散开）+ 随浪摇摆海草（InstancedMesh 220 片）+ 漂浮水母（InstancedMesh 16 只，夜间微光）；`__park.reef / reefFish() / reefSchool()` |
 | `js/fishing.js` | 钓鱼：鱼竿 / 鱼线 / 浮标 / 跃出水面的渔获模型 + 抛竿→等待→咬钩→收线→渔获状态机与 10 种鱼图鉴（`FISH_SPECIES`、`rollSpecies()`）；`__park.fishing` 调试接口 |
@@ -1655,3 +1656,76 @@ return h0 * (1 - b) + hNS * b * corner;
 - `npm run check:games` / `npm run build` / `npm run test:run` 全绿。
 - 截图（`.agents/shots/`）：`carousel-touch-844x390-prompt-south.png`、`carousel-touch-844x390-riding.png`、`carousel-touch-667x375-prompt-south.png`、`carousel-touch-667x375-riding.png`、`carousel-touch-732x412-riding.png`、`carousel-touch-844x390-south-final.png`、`carousel-touch-desktop-1440x900-prompt.png`、`carousel-touch-desktop-1440x900.png`（另有排查用 `carousel-touch-probe1.png` / `probe2.png`）。
 - 调试：`__park.interactables.find(i => i.id === 'carousel')` 可看到 `ring` / `pri`；`__park.state.nearest` / `prompt` / `mode` 仍照常。
+
+## 设施同乘 NPC：玩家乘坐时不再「一个人玩」（`js/riders.js`，2026-12）
+
+**症状**（用户）：乘坐跳楼机 / 过山车时只有玩家一个人，看着空荡；要求排查其它可乘设施有无同类现象并一并修复。
+
+**排查清单（改前：玩家上座后，玩家所在载具 / 同场可见的其它乘员数）**：
+
+| 设施 | 改前其它乘员 | 结论 |
+|---|---|---|
+| 跳楼机 `drop`（8 座环形车厢） | 0（7 个空座） | 空荡 → 补 7 个 NPC |
+| 过山车 `coaster`（3 节 × 4 座 = 12 座） | 0（3 节车厢全空） | 空荡 → 补 8 个 NPC（车 0 后排 2 + 车 1 四座 + 车 2 前排 2；玩家占车 0 前排中间） |
+| 摩天轮 `ferris`（24 个轿厢） | 0（每个轿厢只有玩家；且轿厢窗带原本是不透明深色金属，里面看不见） | 补 32 个 NPC（每厢 1 人 + 每 3 厢加 1 人），玩家所在轿厢自动隐藏；轿厢窗带改半透明（`glassCabin`），玩家自己也终于能从外面看见 |
+| 旋转木马 `carousel`（12 匹木马） | 0（11 匹空马） | 补 11 个 NPC，随木马上下轻晃 |
+| 大摆锤 `pendulum`（12 座环形吊舱） | 0（11 个空座） | 补 11 个 NPC（举手 + 尖叫） |
+| 碰碰车 `bumper`（4 辆） | 3 辆 NPC 车在场上跑，但**车里没有驾驶员**（无人车） | 补 4 个驾驶员：3 辆巡逻车常驻 + 玩家车（上车后隐藏） |
+| 摆渡船 `ferry` | 0（甲板 / 长椅全空） | 补 5 个乘客：长椅 3 人（玩家对侧 + 左侧 2）+ 船头站立 2 人 |
+| 摩托艇 `jetski / jetski2 / jetski3` | 单人载具 | 合理，不动 |
+
+**改法**：
+
+- 新增 `js/riders.js` `createRideRiders({scene, rides})`：与 `npc.js` / `stage.js` 同款 1.9 m 低模骨架（大腿 / 小腿分开、上臂、躯干、头、帽子、嘴），**10 个 InstancedMesh 共用全部 78 个乘员**（draw call +10，三角面约 +2.3 万，fps 无变化）。每个乘员有自己的配色 / 体型 / 相位。
+- 绑定方式：`rides.js` 在各设施的**运动学节点**上建座位锚点 `makeSeat(...)` 并收集到 `ride.riderMounts`（跳楼机 `car`、过山车各节 `train[k]`、摩天轮各 `gondolas[i]`、旋转木马 `car`、大摆锤 `gond`、碰碰车 `cars[k]`、摆渡船 `boat`）。`riders.update()` 每帧读锚点的 `matrixWorld`，把坐姿（根节点相对座位 `(0,-0.9,0)`、坐姿再下沉 0.36，腿 `-1.42 / 膝 1.38`，与玩家 `boardRide` 的坐姿同一套数值）乘上去 → 乘员与车厢 / 轿厢 / 摆臂 / 座舱 / 船体完全同步，不会漂移或穿模（实测座位局部坐标漂移 ≤ 0.09 m，源自动画本身）。
+- 姿态按设施类型（`kind`）与设施兴奋度 `ride.excite`（`0..1`）驱动：`calm` 摩天轮 / 站立摆渡（手放腿上环顾、偶尔挥手）、`rail` 船头站立（一手扶栏看海）、`cheer` 大摆锤（双手高举、随摆角尖叫）、`grip` 跳楼机 / 过山车（静止时扶扶手；高速 / 下坠时**臀部离座 0.42 m 腾空** + 双臂高举成 V 字 + 张嘴，这样也能越过过山车高靠背 / 头枕，从追尾镜头里看得见）、`carousel` 旋转木马（一手抓铜杆、随木马起伏）、`drive` 碰碰车（扶方向盘、转向晃动）。`excite` 由各设施自身状态算：过山车车速、跳楼机时间轴（提升 / 下坠 / 触底）、大摆锤摆角、其余低值常驻。
+- 隐藏规则：摩天轮玩家所在轿厢的 NPC 用 `hidden` 隐藏（玩家不会和 NPC 重叠）；碰碰车 0 号车的驾驶员在玩家上车后隐藏（玩家开车）。
+- 装饰性：乘员不在 `col` 里、不参与互动 / 提示 / 结算 / 上下车；不改变玩家座位、相机、`timed ones`（跳楼机 / 大摆锤 / 碰碰车时长）与任何 `board()/exit()` 逻辑。白天夜晚都显示。
+- 摩天轮窗带：`textures.js` 新增 `glassCabin`（半透明蓝绿色玻璃，`depthWrite:false`），`rides.js` 里摩天轮轿厢的窗带网格改用它（仍是 1 个材质 / 24 个 mesh，draw call 不变）。
+- 调试接口：`__park.rideNpcs` → `{ total, visible, drawCalls, byRide: { ferris: { total, visible, kinds }, ... }, riders: [{ ride, kind, hidden, x, y, z }] }`；`__park.rides.<id>.riders` → 该设施当前可见乘员 `{ kind, x, y, z, local }`（`local` 为躯干在座位局部坐标，绑定验证用），`__park.rides.<id>.riderCountTotal` 为总数。
+
+**验证**（Playwright headless Chrome 1440×900 + 844×390，构建产物 `vite preview`，脚本 `.agents/ride-verify.mjs` / `.agents/ride-verify-mobile.mjs`（gitignored））：
+
+| 项 | 结果 |
+|---|---|
+| 逐个设施上座 + 截图（玩家视角 + 侧视 / 俯视 / 特写） | `drop` 7、`coaster` 8、`ferris` 30/32（玩家轿厢 2 人隐藏）、`carousel` 11、`pendulum` 11、`bumper` 3（+ 玩家车 1 人隐藏）、`ferry` 5 |
+| 随设施运动（0.7 s 采样）：玩家位移 vs 乘员位移 + 座位局部坐标漂移 | 全部通过：跳楼机 17.5 m / 漂移 0.002 m；过山车 3.4 m / 0.000 m；摩天轮 1.8 m / 0.000 m；旋转木马 1.9 m / 0.090 m（木马起伏）；大摆锤 3.1 m / 0.047 m；摆渡船 4.1 m / 0.008 m；碰碰车 NPC 车 5.5 m / 0.000 m |
+| 性能（`__park.stats`，仪表盘视角） | 同机位开 / 关乘员网格：draw call 198 → 188（**+10**），三角面 +23,166；fps 140 / 140 无变化；白天常驻乘员不增加材质程序（同 8 个 `MeshStandardMaterial`） |
+| 夜晚（`setTime(1)`） | 旋转木马 / 跳楼机 / 大摆锤乘员照常显示，`pageerror 0` |
+| 移动 844×390（`hasTouch, isMobile`） | 同上，`pageerror 0` |
+| `npm run check:games` / `npm run build` / `npm run test:run` | 全绿 |
+
+- 截图（`.agents/shots/`，改前 / 改后对照）：`before-{drop,coaster,ferris,carousel,pendulum,bumper,ferry}-{a,b}.png`、`after-…`、`verify-{ride}-player.png`、`verify-{ride}-side.png`、`verify-drop-top.png` / `verify-drop-fall.png` / `verify-drop-fall-close.png`、`verify-coaster-fast{1..4}.png` / `verify-coaster-sidefast{1,2}.png`、`verify-ferris-low.png` / `verify-ferris-cabins.png`、`verify-ferry-{side,front,deck}.png`、`verify-bumper-top.png`、`verify-{desktop,mobile}-{carousel,drop,pendulum}-night.png`。
+
+## BA 返工：跳楼机裆部白球 / 大摆锤与跳楼机「桌板」/ 摩天轮腿出舱 / 玩家手臂反应（2026-12）
+
+用户反馈逐条定位与修复（`public/games/seabreeze/js/{rides.js,character.js,main.js}`）：
+
+### 1. 跳楼机每个座位裆部的白色圆球 → 删除
+- **根因**：`rides.js` 跳楼机座椅循环里 `gb.sphere('bulbWarm', 0.09, px, 0.36, 0.6, { seg: 5 })`——每张座椅正前方 `(px, 0.36, 0.6)`（座位局部 +z 朝外，y 0.36 正好在两腿之间）放了一颗 9 cm 的 `bulbWarm` 白灯泡；它没进 `fx.bulbs`（夜里也不亮），只是装饰残留。玩家和 7 个 NPC 共用同一套车体所以每人裆部都有一颗。
+- **改法**：删掉该行（保留注释说明）。其它设施无同款球。
+
+### 2. 大摆锤 & 跳楼机座位上像有张「桌子」→ 都改成压腿杆
+- **大摆锤根因**：`rides.js` pendulum `gond` 座椅几何 `gb.box('steelYellow', 0.94, 0.1, 0.5, 0, 1.06, 0.15)`：0.94 × 0.10 × 0.50 m 黄色平板在座位前上方 y = 1.06（坐姿头部中心 ≈ 1.03）→ 每座脸前一块小桌面，把 NPC 全挡住。**改法**：换成压腿杆 `steelYellow 0.94 × 0.09 × 0.16 @ (0, 0.48, 0.27)`（大腿 0.34 / 座面顶 0.69）+ 两根短支架 `steelDark 0.07 × 0.22 × 0.07 @ (±0.42, 0.6, 0.27)`。
+- **跳楼机根因**：drop tower 座椅循环里一套「过肩压杆」：两根 0.5 m 立柱 `steelDark 0.08 × 0.5 × 0.08 @ (px ± 0.46, 0.85, 0.5)` + 一块 **0.98 × 0.09 × 0.50 的黄色大板 @ (px, 1.08, 0.28)** + 前横杆 `0.98 × 0.09 × 0.09 @ (px, 1.08, 0.52)`；板子在座位前上方 y = 1.08（坐姿头部中心 ≈ 0.95、胸 ≈ 0.5–0.8）→ 每座眼前一块托盘，像桌子挡人。**改法**：换成压腿杆 `steelYellow 0.98 × 0.08 × 0.12 @ (px, 0.42, 0.30)`（大腿 0.18–0.34 → 杆底 0.38，0.04 间隙）+ 两根短支架 `steelDark 0.07 × 0.22 × 0.07 @ (px ± 0.44, 0.51, 0.30)` 接座面前缘。乘员（含玩家）只是坐在凳子上。
+- **顺带排查其它设施座位**（`seat-probe.mjs` 特写 `ba-before-{coaster-seats,carousel-seat,ferry-seats,bumper-seats}.png`）：过山车每座那块 `_trim 0.5 × 0.1 × 0.5 @ y 0.96` 实际埋在车体盒（y 0.41–1.03）内部不可见，座顶是靠背/头枕 → 无桌板、不改；旋转木马（鞍布/马尾）、摆渡船（长椅/棚柱）、碰碰车、摩天轮都无桌面状部件。
+- 当时的「尖叫声效」曾加入、经过两版后按用户要求**已整体取消**（`audio.js` 里 `scream*` / 更新里的触发块 / `__park.audio.screams` / `setScreams` 均已删除；`coaster.speedNow` 保留给原有的过山车隆隆声）。
+
+### 3. 摩天轮乘客的腿从轿厢里露出来 → 座位锚点上移 0.30 m
+- **根因**：轿厢座位锚点 `makeSeat(g, 0.05, -3.12, 0, π/2)` 太低：坐姿鞋底在舱体 y ≈ -4.02，外壳最低点（底盖 `cyl(1.04, 0.86, 0.26, 0, -3.68, 0)`）在 **-3.81** → 脚/小腿穿出舱底 0.20 m；玩家与 NPC 共用该锚点都会露腿。
+- **改法**：锚点 y `-3.12 → -2.82`（+0.30）。鞋底 = -3.72 → 距舱底 **+0.09 m 余量**；帽顶 ≈ -2.34，仍低于顶盖穹顶下沿 -2.12（**+0.22 m**）、在透明窗带（-3.08…-2.26）内；上身（-3.20…-2.62）在窗带可见，腿脚收进下舱壁实体内不再露出。
+
+### 4. 玩家乘坐跳楼机 / 大摆锤时手臂被固定 → 和 NPC 一样有反应动作（`character.js` + `main.js`）
+- **根因**：玩家坐姿（`setSitting`）把双臂固定为 `armX -0.45 / foreX -0.9`，只有 `ridePose`（jetski/bike/moto）会改写手臂；drop / pendulum 没设 `ridePose`，玩家两手一直僵在身侧，而旁边 NPC 乘员（`riders.js`）会抓扶手 / 举 V 字。
+- **改法**：`character.js` 新增乘坐反应通道 `P.setRideAction({ up, lift, spread })` + `rideActBlend`（12/s 平滑混合，`setSitting(false)` 复位）：
+  - `up = 0`：抓扶手 / 压腿杆——上臂 `armX -0.95`、前臂 `foreX -0.70`（肘弯）、两臂略内收 `armZ ±0.10`；
+  - `up = 1`：双臂高举成 V——上臂 `armX -2.50`、前臂 `-0.15`（近直）、`armZ ±0.36`、身体后仰 `bodyRx -0.05`、抬头 `headX -0.10`；
+  - 中间线性插值；`lift` 让骨盆离座 `bodyY +0.30 × lift`（腾空）。
+  - `main.js` 每帧在 `player.update` 之前按当前设施喂值（与 NPC 乘员同一 `excite` 曲线）：跳楼机 `up = clamp((excite − 0.35) / 0.4, 0, 1)`、`lift = up`（上升段 excite 0.1/0.3 → 抓扶手；释放前约 1 s 起到 1 → V 字 + 腾空到触底）；大摆锤 `up = clamp((excite − 0.08) / 0.78, 0, 1)`（`excite = |摆角|/1.35` → 最低点手放压腿杆、摆到最高点双手举高，回摆自然收下）；其它设施 / 下车 / 步行一律 `setRideAction(null)` → `rideActBlend` 回 0，原姿态不变。
+- **实测**（Playwright 1440×900 + 844×390，`.agents/ba3-verify.mjs`）：玩家 `armLx`（上臂前抬角，单位 rad）— 跳楼机：平台/上升 0.3 s ≈ **-0.95**（抓扶手）→ 升顶 5.0 s ≈ -0.95 → 下坠 7.8 s ≈ **-2.48**（双臂 V 字，NPC 同刻 -2.55）→ 触底 9.2 s ≈ -2.45 → 回站台 -0.95；`bodyY` 由 -0.36 → -0.06（离座 0.30 m）。大摆锤一周期：最低点（|摆角| < 0.1）`armLx` ≈ **-1.0**，最高点（|摆角| ≈ 1.3）≈ **-2.5**，随摆角连续变化。其它设施（过山车 / 摩天轮 / 木马 / 碰碰车 / 摆渡船）玩家 `armLx` 保持 **-0.45**（原坐姿），下车后恢复步行摆臂。
+- 截图（`.agents/shots/`）：`ba3-drop-up.png`（上臂 V 字+腾空）、`ba3-drop-grip.png`（上升抓扶手）、`ba3-drop-close-up.png`；`ba3-pendulum-top.png`（摆到最高双手举高）、`ba3-pendulum-bottom.png`（最低点手放腿上）；`ba3-mobile-drop.png`、`ba3-mobile-pendulum.png`。
+
+### 验证
+- `npm run check:games` / `type-check` / `test:run`（78）/ `build` / `test:e2e`（8）全绿；`.agents/ride-verify.mjs` 28/28、`.agents/ride-verify-mobile.mjs` 通过，`pageerror / console error 0`；78 乘员与运动学绑定不变。
+- 截图（`.agents/shots/`，旧图保留）：`ba-before-drop-seat-close.png` / `ba-after-drop-seat-close.png`（裆部白球，改前/改后）；`ba-before-pendulum-seat-close.png` / `ba-after-pendulum-seat-close.png`（大摆锤桌板 → 压腿杆）；`ba-after-drop-seat-close.png`（旧托盘）vs `ba-after2-drop-seat-{close,side,front}.png`（压腿杆）；`ba-before/after-ferris-npc-{side,below,front}.png`、`ba-before/after-ferris-player-cabin{,-low}.png`（腿出舱）；座位排查 `ba-before-coaster-seats.png` / `ba-before-carousel-seat.png` / `ba-before-ferry-seats.png` / `ba-before-bumper-seats.png`；`after-{drop,coaster,ferris,carousel,pendulum,bumper,ferry}-{a,b}.png` 玩家视角。
+- 脚本（gitignored）：`ba-probe.mjs`、`ferris-close.mjs`、`drop-close.mjs`、`seat-probe.mjs`、`ba3-verify.mjs`。

@@ -403,6 +403,8 @@ export function buildMaterials() {
   def('pool', std({ color: 0x2fa9c4, roughness: 0.05, metalness: 0.55, envMapIntensity: 1.5 }), 1, false);
   def('glass', std({ color: 0x16324a, metalness: 0.88, roughness: 0.07, envMapIntensity: 1.5 }), 1, true);
   def('glassLamp', std({ color: 0xfff3d0, emissive: 0xffc36b, emissiveIntensity: 0.25, roughness: 0.3 }), 1, false);
+  // ferris-wheel cabin window band: tinted see-through glazing so the riders inside (player + NPC companions) show
+  def('glassCabin', std({ color: 0x2c5a70, metalness: 0.55, roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false, envMapIntensity: 1.5 }), 1, false);
   // vehicle headlight lens (moto + jet ski): its own material so headlights.js can keep it dull while the vehicle is
   // parked and light it up only while the player rides it (the shared glassLamp follows the street lamps all night)
   def('headlightLamp', std({ color: 0xf1ead6, emissive: 0xffd48c, emissiveIntensity: 0.12, roughness: 0.16, metalness: 0.15, envMapIntensity: 1.4 }), 1, false);

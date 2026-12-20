@@ -109,7 +109,7 @@ export function buildRides(ctx) {
     wg.finalize(wheelGroup);
     // --- 24 gondolas (2 meshes each: coloured shell + shared glass band) ---
     const paintKeys = ['steelCoral', 'steelTeal', 'steelYellow'];
-    const glassMat = M.glass;
+    const glassMat = M.glassCabin;   // tinted, see-through: riders inside the cabins stay visible
     const gondolas = [];
     // cached merged geometry per paint colour
     const shellByColor = {};
@@ -140,9 +140,20 @@ export function buildRides(ctx) {
       const pk = paintKeys[i % 3];
       const shell = new THREE.Mesh(shellByColor[pk], M[pk]); shell.castShadow = true; g.add(shell);
       const gl = new THREE.Mesh(glassGeo, glassMat); gl.castShadow = false; g.add(gl);
-      g.userData.seat = makeSeat(g, 0.05, -3.12, 0, Math.PI / 2); // faces radially outward (gondola local +x)
+      // Seat anchor y -2.82 (was -3.12): a seated 1.7 m rider's sole bottom lands at gondola y ≈ -3.72, 0.09 m above
+      // the hull bottom (-3.81) instead of poking 0.2 m out through the floor; head (y ≈ -2.51) stays inside the
+      // window band (-3.08..-2.26). Fixes player + NPC legs sticking out of the cabin.
+      g.userData.seat = makeSeat(g, 0.05, -2.82, 0, Math.PI / 2); // faces radially outward (gondola local +x)
       g.position.set(Math.cos(i * STEP) * R, Math.sin(i * STEP) * R, 0);
       wheelGroup.add(g); gondolas.push(g);
+    }
+    // NPC companions: one sightseer in every cabin + a second one in every third cabin. Both ride the cabin's own
+    // seat anchor (seat local -z/+z = sideways along the rim) so they stay upright and follow the wheel; the
+    // rider's own cabin hides its NPCs (hidden) so the player never shares a body with them.
+    const ferrisMounts = [];
+    for (let i = 0; i < N; i++) {
+      ferrisMounts.push({ seat: gondolas[i].userData.seat, lx: 0.21, lz: 0.04, kind: 'calm', hidden: () => riderIdx === i });
+      if (i % 3 === 0) ferrisMounts.push({ seat: gondolas[i].userData.seat, lx: -0.21, lz: 0.04, kind: 'calm', hidden: () => riderIdx === i });
     }
     let angle = 0, riderIdx = -1, rotAccum = 0, orbit = 0.6, done = false;
     B.cylB('concrete', 2.2, 2.6, 0.5, CX, 0, CZ, { seg: 16 });
@@ -151,6 +162,8 @@ export function buildRides(ctx) {
       id: 'ferris', name: '海风之眼 · 摩天轮', done: false, seat: null,
       wheel: wheelGroup, rim: { CX, CZ, HUB, R, N },   // exposed for the night light show (rim lamp chase rides on wheel)
       stat: '轮盘半径 26m · 轮心高 31m · 最高点 57m · 24 个轿厢',
+      riderMounts: ferrisMounts,
+      get excite() { return 0.12; },
       board() {
         const target = -Math.PI / 2;
         let best = 0, bd = 9;
@@ -358,6 +371,13 @@ export function buildRides(ctx) {
     const train = [];
     for (let k = 0; k < 3; k++) { const c = k === 0 ? carProto : carProto.clone(true); c.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(c); train.push(c); }
     const seat = makeSeat(train[0], 0.0, 0.86, 0.58, 0);
+    // NPC riders: car 0 back row (2), car 1 all four seats, car 2 front row (2) = 8 companions. The player's seat is
+    // the front-row centre of car 0, so those two seats stay empty. Each seat is a child of its car → it follows
+    // the exact track motion + banking.
+    const coasterMounts = [];
+    for (const [carIdx, rz, sxs] of [[0, -0.5, [-0.4, 0.4]], [1, -0.5, [-0.4, 0.4]], [1, 0.55, [-0.4, 0.4]], [2, 0.55, [-0.4, 0.4]]]) {
+      for (const sx of sxs) coasterMounts.push({ seat: makeSeat(train[carIdx], sx, 0.86, rz, 0), kind: 'grip' });
+    }
     let u = 0, v = 0, riding = false, speedNow = 0;
     const CAR_GAP = 4.9 / L;
     const setCar = (car, uu, lag) => {
@@ -375,6 +395,9 @@ export function buildRides(ctx) {
       id: 'coaster', name: '怒海狂涛 · 过山车', done: false, seat: null, 
       stat: `轨道总长 ${Math.round(L)}m · 主坡 ${Math.round(yc)}m · 3 节车厢 · 最高约 72km/h`,
       trackLength: L, crestHeight: yc,
+      riderMounts: coasterMounts,
+      get speedNow() { return speedNow; },   // exposed: audio.js reads it for the coaster rumble
+      get excite() { return clamp((speedNow - 5) / 13, 0, 1); },
       board() { u = 0; v = 0; riding = true; this.done = false; speedNow = 0; placeTrain(0); this.seat = seat; return seat; },
       canExit() { return riding; },   // [E] bails out safely to the station
       exit() { riding = false; this.seat = null; return { x: -104, z: -27.6, heading: 0 }; },
@@ -470,9 +493,13 @@ export function buildRides(ctx) {
         gb.box('steelCoral', 0.95, 0.14, 0.85, px, 0.55, 0.15); // seat
         gb.box('steelCoral', 0.95, 0.95, 0.14, px, 1.02, -0.32, 0, -0.12); // back
         gb.box('steelYellow', 0.5, 0.26, 0.16, px, 1.5, -0.36, 0, -0.12); // headrest
-        gb.box('steelDark', 0.08, 0.5, 0.08, px + 0.46, 0.85, 0.5); gb.box('steelDark', 0.08, 0.5, 0.08, px - 0.46, 0.85, 0.5);
-        gb.box('steelYellow', 0.98, 0.09, 0.09, px, 1.08, 0.52); gb.box('steelYellow', 0.98, 0.09, 0.5, px, 1.08, 0.28);
-        gb.sphere('bulbWarm', 0.09, px, 0.36, 0.6, { seg: 5 });
+        // lap bar: a slim yellow bar across the thighs (y 0.42 sits just above the seated thighs at 0.18–0.34) on two
+        // short brackets down to the seat front. (Was: two 0.5 m posts up to a 0.98 × 0.09 × 0.50 yellow tray at
+        // y 1.08 — at shoulder / head height it read as a little table in front of every seat and hid the riders.)
+        gb.box('steelYellow', 0.98, 0.08, 0.12, px, 0.42, 0.3);
+        gb.box('steelDark', 0.07, 0.22, 0.07, px + 0.44, 0.51, 0.3); gb.box('steelDark', 0.07, 0.22, 0.07, px - 0.44, 0.51, 0.3);
+        // (removed) gb.sphere('bulbWarm', 0.09, px, 0.36, 0.6): a 9 cm white lamp ball sat right in front of every
+        // seat at crotch height — it read as a white ball between each rider's legs, nothing else used it.
         gb.popFrame();
       }
       gb.finalize(car);
@@ -483,6 +510,8 @@ export function buildRides(ctx) {
       seats.push(makeSeat(car, Math.sin(a) * 2.45 + Math.cos(a) * k * 1.25, 0.64, Math.cos(a) * 2.45 - Math.sin(a) * k * 1.25, a));
     }
     // use the south-facing seat (a = 0) for boarding
+    // NPC riders: the other 7 seats of the same car (seats 1..7) always ride along — arms up / screaming at the drop.
+    const dropMounts = seats.slice(1).map((s) => ({ seat: s, kind: 'grip' }));
     let t = 0, riding = false;
     const Y0 = 1.05, YTOP = 33.2, YLAND = 4.6, GRAV = 21;
     const T_FALL = 7.3;                                          // free-fall release
@@ -496,6 +525,11 @@ export function buildRides(ctx) {
       id: 'drop', name: '海天极速 · 跳楼机', done: false, seat: null,
       stat: '塔高 40m · 提升 32m · 自由落体 1.65s',
       tLand: T_LAND,
+      riderMounts: dropMounts,
+      get excite() {
+        if (t >= 5.2 && t < T_LAND + 0.45) return clamp(0.45 + (t - 5.2) / 1.6, 0, 1);   // hoist hold + free fall + catch
+        return t >= 0.9 && t < 5.4 ? 0.3 : 0.1;
+      },
       board() { t = 0; riding = true; camY = Y0; dive = 0; this.done = false; this.seat = seats[0]; return seats[0]; },
       canExit() { return riding; },   // [E] bails out safely to the boarding gate
       exit() { riding = false; this.seat = null; return { x: TX, z: TZ + 11.2, heading: 0 }; },
@@ -587,7 +621,11 @@ export function buildRides(ctx) {
         gb.pushFrame(cx, 0, cz, Math.atan2(-Math.cos(a), -Math.sin(a)));
         gb.box('steelNavy', 0.9, 0.18, 0.8, 0, 0.6, 0); gb.box('steelNavy', 0.9, 0.9, 0.16, 0, 1.05, -0.36, 0, -0.15);
         gb.box('steelYellow', 0.5, 0.25, 0.16, 0, 1.52, -0.4, 0, -0.15);
-        gb.box('steelYellow', 0.94, 0.1, 0.5, 0, 1.06, 0.15);
+        // lap bar: a 0.94 × 0.09 × 0.16 bar across the thighs at y 0.48 (seat top 0.69, knee/thigh at 0.34) held by two
+        // short brackets. (Was a 0.94 × 0.10 × 0.50 plate at y 1.06 / z 0.15 — at head height it read as a table over
+        // every seat and hid the riders.)
+        gb.box('steelYellow', 0.94, 0.09, 0.16, 0, 0.48, 0.27);
+        gb.box('steelDark', 0.07, 0.22, 0.07, 0.42, 0.6, 0.27); gb.box('steelDark', 0.07, 0.22, 0.07, -0.42, 0.6, 0.27);
         gb.popFrame();
         gb.rod('steelDark', Math.cos(a) * 2.2, 0.56, Math.sin(a) * 2.2, Math.cos(a) * 3.5, 0.56, Math.sin(a) * 3.5, 0.045, 5);
         gb.sphere('bulbWarm', 0.13, Math.cos(a + 0.26) * 3.5, 0.1, Math.sin(a + 0.26) * 3.5, { seg: 6 });
@@ -600,6 +638,8 @@ export function buildRides(ctx) {
       seats.push(makeSeat(gond, sc, 0.72, ss, Math.atan2(-sc, -ss)));
     }
     const RIDER_SEAT = 3;                 // the south-facing chair (a = π/2), nearest the gate
+    // NPC riders: the other 11 chairs of the gondola (they swing + spin with the arm, arms up + screaming)
+    const pendulumMounts = seats.filter((_, i) => i !== RIDER_SEAT).map((s) => ({ seat: s, kind: 'cheer' }));
     const AMBIENT_AMP = 1.08, RIDE_AMP = 1.38, RIDE_LEN = 60;
     let riding = false, riderSeat = -1, rideT = 0, amp = AMBIENT_AMP;
     // arm.rotation.z = amp * sin(t * 0.78): the gondola swings in the x-y plane through (PX, PY, PZ).
@@ -607,6 +647,8 @@ export function buildRides(ctx) {
       id: 'pendulum', name: '怒海摆锤', done: false, seat: null,
       stat: 'A 字支架高 31m · 臂长 22m · 摆角 ±62°（乘坐时加大到 ±79°）· 座舱自转',
       get angle() { return arm.rotation.z; },   // exposed for the self-test / debug API
+      riderMounts: pendulumMounts,
+      get excite() { return clamp(Math.abs(arm.rotation.z) / 1.35, 0, 1) * (riding ? 1 : 0.82); },
       board() { riding = true; riderSeat = RIDER_SEAT; rideT = 0; this.done = false; this.seat = seats[RIDER_SEAT]; return this.seat; },
       canExit() { return riding; },
       exit() { riding = false; riderSeat = -1; this.seat = null; return { x: PX, z: PZ + 7.0, heading: 0 }; },
@@ -680,10 +722,14 @@ export function buildRides(ctx) {
       const a = i / 12 * TAU, rr = 6.3;
       seats.push(makeSeat(car, Math.cos(a) * rr, 1.78, Math.sin(a) * rr, -a + Math.PI / 2));
     }
+    // NPC riders: the other 11 horses (seat 0 is the player's). They bob gently in the saddle with the carousel.
+    const carouselMounts = seats.slice(1).map((s) => ({ seat: s, kind: 'carousel' }));
     let riding = false, riderSeat = -1, orbit = 0;
     const ride = {
       id: 'carousel', name: '海风旋转木马', done: false, seat: null,
       stat: '直径 18m · 12 匹木马 · 转速 4 rpm',
+      riderMounts: carouselMounts,
+      get excite() { return 0.2; },
       board() { riding = true; riderSeat = 0; this.done = false; orbit = 0.9; this.seat = seats[0]; return seats[0]; },
       canExit() { return riding; },
       exit() { riding = false; this.seat = null; return { x: CX, z: CZ + 12.2, heading: 0 }; },
@@ -744,6 +790,8 @@ export function buildRides(ctx) {
       scene.add(c); cars.push(c);
     }
     const seat = makeSeat(cars[0], 0, 1.04, -0.16, 0);
+    // NPC drivers: the three patrol cars always have a driver; car 0 carries one too until the player boards it.
+    const bumperMounts = cars.map((c, i) => ({ seat: makeSeat(c, 0, 1.04, -0.16, 0), kind: 'drive', hidden: i === 0 ? () => riding : null }));
     const RIDE_LEN = 25;
     // rink is 25.2 × 16.4 m (x ±12.6, z ±8.2); the car footprint (r ≈ 1.25) stays inside the white line and clear of the fence
     const BX = HX - 1.35, BZ = HZ - 1.45;                          // 11.25 × 6.75 m of car-centre travel
@@ -756,6 +804,8 @@ export function buildRides(ctx) {
     rides.bumper = {
       id: 'bumper', name: '碰碰车', done: false, seat: null,
       stat: '电玩馆大棚 25.2 × 16.4m · 4 辆碰碰车（1 玩家 + 3 NPC）· 约 25 秒',
+      riderMounts: bumperMounts,
+      get excite() { return riding ? 0.45 : 0.25; },
       bumpCount: 0,
       get cars() { return cars; },   // exposed for the self-test / debug API
       get speed() { return +(vel.x * Math.sin(hdg) + vel.y * Math.cos(hdg)).toFixed(3); },   // signed speed along the nose
@@ -938,6 +988,15 @@ export function buildRides(ctx) {
       gb.finalize(boat);
     }
     const seat = makeSeat(boat, 1.0, 1.3, 0.6, 0);
+    // NPC passengers: 3 seated on the benches (the player's bench at +x/0.6 stays free) + 2 standing on the bow deck.
+    // Seats are children of the boat → they inherit its heading, pitch and roll.
+    const ferryMounts = [
+      { seat: makeSeat(boat, -1.05, 1.3, -1.0, 0), kind: 'calm' },
+      { seat: makeSeat(boat, -1.05, 1.3, 0.6, 0), kind: 'calm' },
+      { seat: makeSeat(boat, 1.05, 1.3, -1.0, 0), kind: 'calm' },
+      { seat: makeSeat(boat, -0.62, 1.73, 1.95, 0.35), kind: 'rail', stand: true },
+      { seat: makeSeat(boat, 0.66, 1.73, 2.05, -0.25), kind: 'rail', stand: true },
+    ];
     let u = 0, v = 0, riding = false, speed = 0;
     const place = (uu) => {
       path.getPointAt(uu % 1, _p); path.getTangentAt(uu % 1, _t);
@@ -948,6 +1007,8 @@ export function buildRides(ctx) {
     const ride = {
       id: 'ferry', name: '海风号 · 摆渡船', done: false, seat: null,
       stat: `航线约 ${Math.round(L)}m · 航速 6.5m/s · 途经灯塔外海`,
+      riderMounts: ferryMounts,
+      get excite() { return 0.12; },
       boatPos() { return boat.position; },
       board() { u = 0; v = 0; riding = true; speed = 0; this.done = false; this.seat = seat; return seat; },
       canExit() { return riding; },   // [E] returns to the pier dock

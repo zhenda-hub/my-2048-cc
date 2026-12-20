@@ -7,6 +7,7 @@ import { createSea, waveY } from './sea.js';
 import { buildPark, drawParkMap } from './park.js';
 import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets, MAP_BOUNDS } from './mapnav.js';
 import { buildRides } from './rides.js';
+import { createRideRiders } from './riders.js';
 import { createCrowd } from './npc.js';
 import { createPlayer } from './character.js';
 import { createDog } from './dog.js';
@@ -101,6 +102,8 @@ const sea = createSea(ctx);   // L1 sea dressing (static parts merge into B; ani
 ctx.sea = sea;
 const reef = createReef(ctx);   // underwater reef / fish / seaweed / jellyfish (static parts merge into B)
 const rides = buildRides(ctx);
+// instanced NPC companions riding the multi-seat rides (bound to seat anchors inside the rides' kinematics)
+const rideRiders = createRideRiders({ scene, rides });
 // front-court rental vehicles (3 bicycles + 2 motorcycles) — static parking zone merges into B, rides go into `rides`
 const vehicles = createVehicles(ctx, rides);
 // night headlights (motorcycles + jet skis, only while ridden): additive beam cones + ground / sea light pools + 1 pooled spotlight
@@ -1891,6 +1894,18 @@ function frame() {
     game.activeRide.update(dt, elapsed, inp);   // bumper reads the driving input from here
     if (game.activeRide.done) exitRide();
   }
+  // player arm reaction on the drop tower / pendulum: same `excite` curve the NPC riders use (grip → arms up in a V,
+  // body lifts with the free fall); every other ride / state passes null → plain seated / walking pose untouched.
+  {
+    const ar = game.mode === 'riding' && game.activeRide ? game.activeRide : null;
+    if (ar && ar.id === 'drop') {
+      const up = clamp(((ar.excite || 0) - 0.35) / 0.4, 0, 1);
+      player.setRideAction({ up, lift: up, spread: 1 });
+    } else if (ar && ar.id === 'pendulum') {
+      const up = clamp(((ar.excite || 0) - 0.08) / 0.78, 0, 1);
+      player.setRideAction({ up, lift: 0, spread: 1 });
+    } else player.setRideAction(null);
+  }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
   // --- swimming feedback: enter / exit splash + stroke ripples & swish (only while actually walking the beach) ---
   if (player.swimming !== wasSwimming) {
@@ -1959,6 +1974,7 @@ function frame() {
   crowd.update(dt, elapsed);
   parade.update(dt, elapsed, night, sw);
   stageShow.update(dt, elapsed);
+  rideRiders.update(dt, elapsed);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
   if (game.mode === 'walk' && !player.resting) {
     const npcs = crowd.npcs;
@@ -2298,6 +2314,8 @@ window.__park = {
   paradePath(n = 64) { const out = []; for (let i = 0; i < n; i++) { const p = parade.curve.getPointAt(i / n); out.push([+p.x.toFixed(2), +p.z.toFixed(2)]); } return out; },
   // night beach-stage show (singer + dancers on the deck, NPC audience in front) — follows the light show
   get stageShow() { return stageShow.state(); },
+  // ride NPC companions (instanced, bound to each ride's seats): counts + world positions, plus __park.rides.<id>.riders
+  get rideNpcs() { return rideRiders.state(); },
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
