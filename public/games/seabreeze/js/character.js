@@ -160,12 +160,11 @@ export function createPlayer(scene, col) {
   P.setMotoRig = (g) => { P.motoRig = g || null; };
   P.motoRig = null;
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
-  // One-shot gestures layered on top of the normal pose (walk / idle / sit): 'pet' crouches and pats the dog,
-  // 'pickup' bends down to grab the disc off the ground, 'throw' winds up and whips the right arm forward to fling
-  // the frisbee. The pose blends in and out by itself.
+  // One-shot gestures layered on top of the normal pose (walk / idle / sit): 'pet' crouches and pats the dog.
+  // The pose blends in and out by itself.
   P.playGesture = (kind, dur = 0.8) => { P.gesture = { kind, t: 0, dur }; };
-  // Smoothly turn the character to face a world point (petting the dog / picking up the disc): the turn itself takes
-  // `turn` seconds, then the body keeps facing that heading for `hold` seconds (1.05 s ≈ the pet gesture length).
+  // Smoothly turn the character to face a world point (petting the dog): the turn itself takes `turn` seconds, then the
+  // body keeps facing that heading for `hold` seconds (1.05 s ≈ the pet gesture length).
   P.faceToward = (x, z, hold = 1.05, turn = 0.2) => {
     const dx = x - P.pos.x, dz = z - P.pos.z;
     if (Math.hypot(dx, dz) < 1e-3) return false;
@@ -542,7 +541,7 @@ const _ikE = new THREE.Euler(), _ikQ = new THREE.Quaternion(), _ikM = new THREE.
         bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
       }
     }
-    // --- one-shot gestures (pet the dog / throw the frisbee) ---
+    // --- one-shot gestures (pet the dog) ---
     const g = P.gesture;
     if (g) {
       g.t += dt;
@@ -564,33 +563,6 @@ const _ikE = new THREE.Euler(), _ikQ = new THREE.Quaternion(), _ikM = new THREE.
         foreRx = m(foreRx, -0.42);
         armLx = m(armLx, 0.18); armLz = m(armLz, 0.2); foreLx = m(foreLx, -0.3);
         headX = m(headX, 0.34);
-      } else if (g.kind === 'pickup') {
-        // bend down and reach the right hand to the ground to pick the disc up
-        const w = Math.sin(Math.PI * p);
-        const m = (a, b) => a + (b - a) * w;
-        legLx = m(legLx, -0.9); legRx = m(legRx, -0.78);
-        kneeLx = m(kneeLx, 1.08); kneeRx = m(kneeRx, 0.96);
-        legLz = m(legLz, 0.1); legRz = m(legRz, -0.1);
-        footLx = m(footLx, 0.06); footRx = m(footRx, 0.06);
-        bodyY = m(bodyY, -0.24);
-        bodyRx = m(bodyRx, 0.8);
-        torsoY = m(torsoY, -0.1);
-        armRx = m(armRx, -1.12); armRz = m(armRz, 0.18); foreRx = m(foreRx, -0.12);
-        armLx = m(armLx, 0.3); foreLx = m(foreLx, -0.25);
-        headX = m(headX, 0.45);
-      } else if (g.kind === 'throw') {
-        // wind-up (right arm back + torso twist) → forward whip → settle back to the resting pose
-        let arm, twist;
-        if (p < 0.32) { const w = p / 0.32; arm = 0.95 * w; twist = 0.26 * w; }
-        else if (p < 0.58) { const w = (p - 0.32) / 0.26; const e = w * w * (3 - 2 * w); arm = 0.95 + (-1.75 - 0.95) * e; twist = 0.26 + (-0.34 - 0.26) * e; }
-        else { const w = (p - 0.58) / 0.42; const e = w * w * (3 - 2 * w); arm = -1.75 * (1 - e); twist = -0.34 * (1 - e); }
-        const env = p < 0.92 ? 1 : Math.max(0, (1 - p) / 0.08);
-        armRx = armRx * (1 - env) + arm * env;
-        armRz = armRz * (1 - env) + (-0.1) * env;
-        foreRx = foreRx * (1 - env) + (-0.18) * env;
-        torsoY += twist * env;
-        bodyRx += 0.12 * env;
-        bodyRz += -0.08 * env * (p < 0.6 ? 1 : -0.6);
       }
     }
     // fishing (fb): standing on the shore / pier holding the rod — both arms reach forward, light elbow bend,

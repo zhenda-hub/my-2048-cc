@@ -81,9 +81,8 @@ They sit offshore and are reached by jet ski (landing puts you on the island sho
 A small dog follows you everywhere (cream coat, brown saddle patch, teal collar with a gold tag):
 
 - **Following**: it trots when you walk, sprints when you run (up to about 8.4 m/s), and sits and wags its tail when you stop. On rides, during the cruise and on a jet ski it waits where it is; if it falls too far behind or gets stuck, it reappears at your side.
-- **Petting**: walk close and press interact. Your character smoothly turns to face the dog (about 0.2 s), then crouches and pets its head for about one second. The dog sits, squints, wags faster and does happy little hops. You can pet it again after a second.
-- **Frisbee**: walk within 2 m of the frisbee on the ground and the prompt becomes "Pick up the frisbee" — press interact to bend down and pick it up in your right hand. With the frisbee in hand the prompt becomes "Throw the frisbee" — the disc is thrown **in the direction your character is facing**, on an arc, 5–8 m ahead onto walkable dry land (walk or turn first to choose the direction; if you face the sea or a building it automatically searches to the sides, and if there is really no room it tells you to try another direction and keeps the frisbee in your hand). The dog sprints at 8.6 m/s, snatches it up, runs back, drops it at your feet and sits waiting to be petted; after 4 seconds, or if you walk away, it goes back to following you.
-- Dog interactions are disabled while riding a ride, cruising or on a jet ski; a held frisbee is dropped at your feet and one in flight is allowed to land. The dog never blocks you and never pushes you.
+- **Petting**: the "Pet the dog" prompt only appears when you **walk up to the dog (within 1.9 m), face it and stop** — it never shows while you are walking or running with the dog trailing behind you (when you face it from close by, the dog stops and waits instead of circling behind you). Press interact: your character smoothly turns to face the dog (about 0.2 s), then crouches and pets its head for about one second. The dog sits, squints, wags faster and does happy little hops. You can pet it again after a second.
+- Dog interactions are disabled while riding a ride, cruising or on a jet ski. The dog never blocks you and never pushes you.
 
 ### 2.7 Three times of day, the night light show and the stars
 
@@ -150,7 +149,7 @@ At the spawn point (the entrance forecourt), one board stands on each side of th
 | Hold left mouse button and drag | Turn the camera (**no pointer lock** — just drag): drag up to look at the sky, drag down to look down; drag to look around while on a ride or jet ski |
 | Mouse wheel | Zoom the camera in / out (2.4–14 m, on foot) |
 | Click a facility in the scene | Open its info card (pinned until you press `×`) |
-| `E` | Interact: board / leave rides, take balloons, eat snacks, buy coffee / juice, mount / leave a jet ski, sit / lie / stand up, pet the dog, pick up / throw the frisbee, exit the cruise |
+| `E` | Interact: board / leave rides, take balloons, eat snacks, buy coffee / juice, mount / leave a jet ski, sit / lie / stand up, pet the dog, exit the cruise |
 | `R` | Return to the entrance plaza (also resets the jet skis and ends any ride, rest or cruise) |
 | `N` / `C` / `M` / `H` | Time of day / auto cruise / mute / help |
 | `V` / `P` | Night light show on / off / replay; parade start / stop |
