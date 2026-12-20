@@ -14,6 +14,21 @@ export const PARADE = {
   gapSeconds: 10,     // rest between laps  → auto start every ~90 s
   firstDelay: 8,      // first automatic start after the page boots
   spacing: 1.85,      // metres between consecutive walkers
+  bpm: 150,           // parade cadence, kept in sync with audio.js PARADE_STEP = 0.2 s (eighth note → 150 BPM)
+};
+
+// Leader's baton twirl (drum-major cone twirl). The baton is held by its lower end (the grip sits in the right hand),
+// points up and sweeps a narrow cone around a near-vertical axis tilted slightly forward/outward, one turn every
+// `beats` beats (2.5 beats/s → 0.8 s per turn). Uniform angular speed, phase-locked to the parade clock par.t so it
+// lands on the music beat; the right arm only pumps a tiny bit on the beat instead of swinging the walk cycle.
+const BATON = {
+  radius: 0.90,              // local distance grip → outer tip (rod 0.03..0.81 + 0.06 knob)
+  cone: 0.44,                // cone half-angle (rad) → tip circle radius 0.90·1.07·sin(0.44) ≈ 0.41 m
+  axis: [0.12, 1.0, 0.22],   // cone axis in body frame: near vertical, tilted slightly right (+x) / forward (+z)
+  armX: -1.15,               // raised right arm pitch (hand in front, chest height)
+  armZ: 0.30,                // arm held out to the right so the twirl clears the head / hat
+  pump: 0.05,                // beat-synced arm pump amplitude (rad)
+  beats: 2,                  // one twirl per 2 beats (150 BPM → 0.8 s, 7.85 rad/s)
 };
 
 // ---------------------------------------------------------------------------
@@ -194,9 +209,11 @@ export function createParade({ scene, onStart, onStop }) {
   juggle.setColorAt(0, _col.setHex(0xe2604c)); juggle.setColorAt(1, _col.setHex(0xf2b84b)); juggle.setColorAt(2, _col.setHex(0x2fd8d0));
   scene.add(juggle);
   // clown nose is baked as a tiny sphere? keep the head clean; the hat + juggling balls read as "clown"
+  // Baton: grip at the local origin (lower knob centre), rod + far knob extend up +Y to y = BATON.radius (0.90).
+  // The mesh is placed at batonN (hand) with a quaternion that points +Y along the twirl direction (see update()).
   const batonGeo = mergeParts([
-    pCyl(0.03, 0.03, 0.78, 0, 0, 0, 0xf4ead6, 0, 0, 0, 6),
-    pSph(0.06, 0, 0.42, 0, 0xf2b84b), pSph(0.06, 0, -0.42, 0, 0xf2b84b),
+    pCyl(0.03, 0.03, 0.78, 0, 0.42, 0, 0xf4ead6, 0, 0, 0, 6),
+    pSph(0.06, 0, BATON.radius - 0.06, 0, 0xf2b84b), pSph(0.06, 0, 0, 0, 0xf2b84b),
   ]);
   const baton = new THREE.Mesh(batonGeo, propMat); baton.castShadow = true; baton.frustumCulled = false; scene.add(baton);
 
@@ -286,6 +303,20 @@ export function createParade({ scene, onStart, onStop }) {
   batonN.position.set(0.05, -0.56, 0.1);   // right hand (arm box spans 0..-0.56 in armR's local Y; nudged forward/out so the twirl clears the head)
   const JUG_SLOT = 0.3, JUG_FLIGHT = 0.6, JUG_APEX = 0.5;   // 3-ball cascade: throw every 0.3 s, 0.6 s airborne, 0.3 s held
   const _hl = new THREE.Vector3(), _hr = new THREE.Vector3(), _vp = new THREE.Vector3(), _vq = new THREE.Vector3(), _vu = new THREE.Vector3();
+  // baton cone-twirl scratch: axis a, orthonormal basis (u, v) ⟂ a, direction d
+  const BATON_PERIOD = BATON.beats * 60 / PARADE.bpm;   // seconds per twirl (0.8 s at 150 BPM, 2 beats)
+  const BATON_BEAT_HZ = PARADE.bpm / 60;                // 2.5 beats/s
+  const _bAxis = new THREE.Vector3(...BATON.axis).normalize();
+  const _bU = new THREE.Vector3(1, 0, 0).addScaledVector(_bAxis, -_bAxis.x).normalize();
+  const _bV = new THREE.Vector3().crossVectors(_bU, _bAxis);
+  const _bD = new THREE.Vector3();
+  const _qRoot = new THREE.Quaternion(), _qTorso = new THREE.Quaternion(), _qArm = new THREE.Quaternion(), _qLoc = new THREE.Quaternion(), _qPar = new THREE.Quaternion(), _qDes = new THREE.Quaternion();
+  const _yAxis = new THREE.Vector3(0, 1, 0);
+  // direction of the baton (+Y from grip to tip) on the twirl cone at phase phi: a·cos(cone) + (u·cosφ + v·sinφ)·sin(cone)
+  function batonDir(phi, out) {
+    const ca = Math.cos(BATON.cone), sa = Math.sin(BATON.cone), cp = Math.cos(phi), sp = Math.sin(phi);
+    return out.set(0, 0, 0).addScaledVector(_bAxis, ca).addScaledVector(_bU, sa * cp).addScaledVector(_bV, sa * sp);
+  }
   function applyWorld(mesh, node) { node.matrixWorld.decompose(mesh.position, mesh.quaternion, mesh.scale); }
   const V3 = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
   let rig = null;
@@ -347,6 +378,9 @@ export function createParade({ scene, onStart, onStop }) {
 
     const lv = par.level;
     let flagIdx = 0, balloonIdx = 0, jugIdx = 0;
+    // baton twirl phase: uniform, phase-locked to the parade clock (par.t) so each turn lands on the 150 BPM beat
+    const batonPhi = (par.t / BATON_PERIOD) * Math.PI * 2;
+    const batonBeat = par.t * BATON_BEAT_HZ * Math.PI * 2;
     rig = { t: +par.t.toFixed(3), s: +par.s.toFixed(2), leader: null, clown: null };
 
     for (let i = 0; i < NW; i++) {
@@ -369,11 +403,10 @@ export function createParade({ scene, onStart, onStop }) {
       if (w.role === 'leader') {
         // high-step march: legs lift high, right arm swings the baton
         legL.rotation.x = Math.max(0, Math.sin(ph)) * 0.85; legR.rotation.x = Math.max(0, -Math.sin(ph)) * 0.85;
-        armRx = -1.15 + Math.sin(ph * 2) * 0.45; armRz = -0.2;
+        // right arm holds the baton up and out to the right with a small pump on the beat (no walk-cycle flailing);
+        // the twirl itself lives on batonN (see the quaternion block below)
+        armRx = BATON.armX + Math.sin(batonBeat) * BATON.pump; armRz = BATON.armZ;
         torsoRx = 0.03; bob = Math.abs(Math.cos(ph)) * 0.07;
-        // baton twirl: constant spin about the baton's Z axis (perpendicular to the raised arm) + slow wobble on X;
-        // it is a child of armR at the hand, so the arm swing carries it with no jump / fly-off.
-        batonN.rotation.set(0.3 + Math.sin(elapsed * 3.1) * 0.22, 0, elapsed * 6.5);
       } else if (w.role === 'flag') {
         armRx = -2.45; armRz = -0.18; armLx = sw * 0.25;
         torsoRx = 0.01;
@@ -400,6 +433,19 @@ export function createParade({ scene, onStart, onStop }) {
       armL.rotation.set(armLx, 0, armLz); armR.rotation.set(armRx, 0, armRz);
       torsoN.rotation.set(torsoRx, sw * 0.06, 0);
       headN.rotation.y = headY;
+      if (w.role === 'leader') {
+        // Baton orientation is authored in the walker's body frame (root yaw only) so the torso sway / arm pump
+        // carry the grip without wobbling the cone axis. batonN sits on armR at the hand, so convert:
+        //   batonN.q = (R_root · R_torso · R_armR)⁻¹ · R_root · R_local(d)
+        batonDir(batonPhi, _bD);
+        _qLoc.setFromUnitVectors(_yAxis, _bD);
+        _qRoot.setFromAxisAngle(_yAxis, yaw);
+        _qArm.setFromEuler(armR.rotation);
+        _qTorso.setFromEuler(torsoN.rotation);
+        _qPar.copy(_qRoot).multiply(_qTorso).multiply(_qArm).invert();
+        _qDes.copy(_qRoot).multiply(_qLoc);
+        batonN.quaternion.copy(_qPar).multiply(_qDes);
+      }
       root.updateMatrixWorld(true);
       im.legL.setMatrixAt(i, legL.matrixWorld); im.legR.setMatrixAt(i, legR.matrixWorld);
       im.armL.setMatrixAt(i, armL.matrixWorld); im.armR.setMatrixAt(i, armR.matrixWorld);
@@ -437,14 +483,18 @@ export function createParade({ scene, onStart, onStop }) {
           const hatTopW = hatBase.clone().addScaledVector(hatUp, 0.3 * sc);
           const hand = _v3.set(0, 0, 0).applyMatrix4(batonN.matrixWorld).clone();
           const bAxis = _vq.set(0, 1, 0).transformDirection(batonN.matrixWorld).clone().normalize();
-          const bA = hand.clone().addScaledVector(bAxis, 0.42 * sc), bB = hand.clone().addScaledVector(bAxis, -0.42 * sc);
+          const bTip = hand.clone().addScaledVector(bAxis, BATON.radius * sc);
+          const bMid = hand.clone().addScaledVector(bAxis, 0.42 * sc);
           rig.leader = {
             headCenter: V3(headC), headTop: V3(headTop), headUp: V3(headUp),
             hatBase: V3(hatBase), hatUp: V3(hatUp), hatTop: V3(hatTopW),
             hatOffset: +(hatBase.clone().sub(headTop).dot(headUp)).toFixed(4),
             hatGap: +hatBase.distanceTo(headTop).toFixed(4),
-            hand: V3(hand), batonAxis: V3(bAxis), batonEndA: V3(bA), batonEndB: V3(bB),
-            batonSpin: +(elapsed * 6.5).toFixed(3), batonPivotToHand: +hand.distanceTo(_v3.set(0.05, -0.56, 0.1).applyMatrix4(armR.matrixWorld)).toFixed(4),
+            hand: V3(hand), batonAxis: V3(bAxis), batonEndA: V3(bTip), batonEndB: V3(hand),
+            batonGrip: V3(hand), batonMid: V3(bMid), batonTip: V3(bTip),
+            batonSpin: +batonPhi.toFixed(3), batonTwirlSpeed: +(Math.PI * 2 / BATON_PERIOD).toFixed(3),
+            batonPivotToHand: +hand.distanceTo(_v3.set(0.05, -0.56, 0.1).applyMatrix4(armR.matrixWorld)).toFixed(4),
+            stepPhase: +ph.toFixed(3), heading: +yaw.toFixed(4),
           };
         }
       } else if (w.role === 'clown') {
