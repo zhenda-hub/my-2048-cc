@@ -84,7 +84,7 @@ test('点卡片进游戏，浏览器后退能回游戏库', async ({ page }) => 
 test('更新公告页：条目渲染、可直接打开、返回可用', async ({ page }) => {
   await page.goto('#/updates');
   await expect(page.locator('.updates-title')).toHaveText('更新公告');
-  await expect(page.locator('.log-item')).toHaveCount(14);
+  await expect(page.locator('.log-item')).toHaveCount(15);
   // 日期分组按倒序：第一组最新
   const dates = await page.locator('.log-date').allTextContents();
   expect([...dates]).toEqual([...dates].sort().reverse());
