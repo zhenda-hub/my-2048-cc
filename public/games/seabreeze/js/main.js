@@ -20,6 +20,7 @@ import { createReef } from './reef.js';
 import { createFishing } from './fishing.js';
 import { BUMP_NAME } from './jetski.js';
 import { createVehicles, VEHICLE_BUMP_NAME } from './vehicles.js';
+import { createHeadlights } from './headlights.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -102,6 +103,8 @@ const reef = createReef(ctx);   // underwater reef / fish / seaweed / jellyfish 
 const rides = buildRides(ctx);
 // front-court rental vehicles (3 bicycles + 2 motorcycles) — static parking zone merges into B, rides go into `rides`
 const vehicles = createVehicles(ctx, rides);
+// night headlights (motorcycles + jet skis, only while ridden): additive beam cones + ground / sea light pools + 1 pooled spotlight
+const headlights = createHeadlights({ scene, vehicles: vehicles.list, jetskis: rides.jetskiFleet || [], M });
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
@@ -1919,6 +1922,7 @@ function frame() {
   wasDivingBubbles = player.diving;
   // the active ride was already stepped above — don't double-step it here
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
+  headlights.update(dt, elapsed, night, player.pos, game.activeRide);
   crowd.update(dt, elapsed);
   parade.update(dt, elapsed, night, sw);
   stageShow.update(dt, elapsed);
@@ -2210,6 +2214,8 @@ window.__park = {
   teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); if (fishing.active) fishing.cancel('cancel'); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   // night light show + parade debug / verification API
+  get headlights() { return headlights.snapshot(); },
+  setHeadlights(on) { return headlights.setEnabled(on); },
   get show() {
     const smp = show.sample();
     return { active: show.want, level: +show.level.toFixed(3), t: +show.t.toFixed(2), beat: +show.beat.toFixed(3), period: show.period, manualHold: show.manualHold, bodyClass: document.body.classList.contains('show-on'), sample: smp };

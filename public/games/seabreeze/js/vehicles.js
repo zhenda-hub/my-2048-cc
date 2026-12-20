@@ -201,7 +201,7 @@ function buildMotoModel(M, atlas) {
   // headlight cowl + chrome bezel + glowing lens + small windscreen
   gb.sphere('_paint', 0.16, 0, 0.92, 0.62, { seg: 12, sx: 1.0, sy: 0.9, sz: 0.75 });
   gb.cyl('chrome', 0.105, 0.12, 0.1, 0, 0.92, 0.72, { rx: Math.PI / 2, seg: 14 });
-  gb.sphere('glassLamp', 0.085, 0, 0.92, 0.77, { seg: 10 });
+  gb.sphere('headlightLamp', 0.085, 0, 0.92, 0.77, { seg: 10 });
   gb.geo('screen', new THREE.CylinderGeometry(0.24, 0.24, 0.22, 10, 1, true, -0.72, 1.44), 0, 1.07, 0.5, -0.5, 0, 0);
   // mudguards (paint arcs)
   {
@@ -520,7 +520,7 @@ function createVehicle(ctx, def) {
   }
 
   const ride = {
-    id: def.id, kind: 'bike', subtype: def.type, isMoto, name: def.name, ridePose: def.type,
+    id: def.id, kind: 'bike', subtype: def.type, isMoto, name: def.name, ridePose: def.type, group,
     zone: def.zone || 'south', rentalId: def.zone === 'north' ? 'rental-north' : 'rental-south',
     done: false, seat: null, palette: { color: def.color }, home: { x: def.x, z: def.z, heading: def.heading },
     stat: isMoto ? '摩托车 · 最高约 52 km/h · 园区陆地自由骑行' : '自行车 · 最高约 26 km/h · 园区陆地自由骑行',
