@@ -8,25 +8,30 @@ export const MUSIC_RADII = {
   parade: [14, 46],      // parade: the moving group midpoint (follows the route, see parade.audioPos)
   boxCarousel: [10, 26], // music box: carousel centre
   boxFerris: [10, 34],   // music box: ferris wheel centre
+  stage: [16, 52],       // beach-stage live vocal (singer + dancers, anchored at the stage centre 73,-62)
 };
 function prox(d, r0, r1) { if (!(d > r0)) return 1; if (d >= r1) return 0; const t = (d - r0) / (r1 - r0); return (1 - t) * (1 - t); }
 const PROX_MIN = 0.02;   // below this a source is treated as inaudible and its sequencer stops scheduling notes
 
 export function createAudio() {
   let ctx = null, master = null, sfx = null, amb = null, music = null, uwFilter = null;
-  let showGain = null, paradeGain = null, boxGain = null, showLP = null, paradeLP = null, boxLP = null;
+  let showGain = null, paradeGain = null, boxGain = null, stageGain = null;
+  let showLP = null, paradeLP = null, boxLP = null, stageLP = null;
   let muted = false, unlocked = false, noiseBuf = null;
   let nextGull = 4, nextBox = 0, nextBeep = 0, step = 0;
   // last computed proximity gains (0..1) + distances, reused by the start fanfares and the debug getter
-  let lastShowP = 0, lastParadeP = 0, lastBoxP = 0, lastShowDist = 1e9, lastParadeDist = 1e9;
+  let lastShowP = 0, lastParadeP = 0, lastBoxP = 0, lastStageP = 0, lastShowDist = 1e9, lastParadeDist = 1e9, lastStageDist = 1e9;
   // light show / parade sequencers: step indices are derived from showT / paradeT (seconds since start) so the
   // music stays phase-locked to the visuals; a clock going backwards = restarted, reset the step counter.
-  let showStep = -1, lastShowT = 0, paradeStep = -1, lastParadeT = 0;
-  const SHOW_STEP = 0.25, PARADE_STEP = 0.2;   // 120 BPM eighths / 150 BPM eighths
+  let showStep = -1, lastShowT = 0, paradeStep = -1, lastParadeT = 0, stageStep = -1, lastStageT = 0;
+  const SHOW_STEP = 0.25, PARADE_STEP = 0.2, STAGE_STEP = 0.25;   // 120 BPM eighths / 150 BPM eighths / 120 BPM eighths
   const SHOW_MEL = [523.25, 0, 659.25, 783.99, 0, 880, 783.99, 659.25, 587.33, 0, 659.25, 783.99, 0, 1046.5, 880, 0, 783.99, 0, 659.25, 587.33, 523.25, 0, 587.33, 659.25, 783.99, 880, 1046.5, 0, 880, 783.99, 659.25, 0];
   const SHOW_BASS = [130.81, 0, 0, 0, 130.81, 0, 0, 0, 146.83, 0, 0, 0, 130.81, 0, 0, 0];
   const SHOW_CHORD = [[261.63, 329.63], [293.66, 349.23], [329.63, 392.0], [293.66, 392.0]];
   const PARADE_MEL = [392, 0, 523.25, 0, 587.33, 523.25, 392, 0, 440, 0, 523.25, 587.33, 659.25, 0, 587.33, 0];
+  // beach-stage live vocals (120 BPM, step 0.25 s): lead "la-la" line in C major + a lower harmony voice on the beats.
+  const STAGE_MEL = [523.25, 0, 659.25, 783.99, 880, 0, 783.99, 659.25, 587.33, 0, 659.25, 783.99, 880, 0, 1046.5, 880, 783.99, 0, 880, 783.99, 659.25, 0, 587.33, 659.25, 783.99, 880, 0, 783.99, 659.25, 587.33, 523.25, 0];
+  const STAGE_HARM = [329.63, 0, 0, 659.25, 0, 0, 523.25, 0, 392, 0, 0, 659.25, 0, 0, 659.25, 0, 523.25, 0, 698.46, 0, 523.25, 0, 392, 0, 0, 698.46, 0, 0, 523.25, 392, 392, 0];
   // Every jet ski of the fleet shares the engine loop: ids start with "jetski" (jetski / jetski2 / jetski3 …).
   const isJetski = (id) => typeof id === 'string' && id.indexOf('jetski') === 0;
   // Front-court rental vehicles: bicycles 'bike1..' (bell + chain whirr) and motorcycles 'moto1..' (soft low engine).
@@ -48,6 +53,28 @@ export function createAudio() {
   }
   function noiseSrc(loop = true) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = loop; return s; }
   function env(g, t, a, peak, d, end = 0.0001) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(Math.max(end, 0.0001), t + a + d); }
+  // sustained vowel-ish voice note: sawtooth + triangle through a bandpass "formant" + lowpass, with delayed vibrato
+  function voice(f0, when, dur, peak, dest) {
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    o1.type = 'sawtooth'; o2.type = 'triangle';
+    for (const o of [o1, o2]) { o.frequency.setValueAtTime(f0 * 0.955, when); o.frequency.exponentialRampToValueAtTime(f0, when + 0.055); }
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    lfo.frequency.value = 5.4;
+    lg.gain.setValueAtTime(0, when); lg.gain.linearRampToValueAtTime(11, when + Math.min(0.28, dur * 0.7));
+    lfo.connect(lg); lg.connect(o1.detune); lg.connect(o2.detune);
+    g2.gain.value = 0.7;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.1;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.Q.value = 0.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(peak, when + 0.055);
+    g.gain.setValueAtTime(peak, when + Math.max(0.07, dur * 0.78));
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    o1.connect(bp); o2.connect(g2); g2.connect(bp); bp.connect(lp); lp.connect(g); g.connect(dest);
+    o1.start(when); o2.start(when); lfo.start(when);
+    const end = when + dur + 0.06;
+    o1.stop(end); o2.stop(end); lfo.stop(end);
+  }
   function tone(type, f0, f1, t, dur, peak, dest, a = 0.008) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t);
     if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -67,7 +94,7 @@ export function createAudio() {
     // Only these carry music; sfx / amb / master are untouched.
     music = ctx.createGain(); music.gain.value = 1.0; music.connect(master);
     const mkSub = () => { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = 0.4; g.connect(lp); lp.connect(music); return [g, lp]; };
-    [showGain, showLP] = mkSub(); [paradeGain, paradeLP] = mkSub(); [boxGain, boxLP] = mkSub();
+    [showGain, showLP] = mkSub(); [paradeGain, paradeLP] = mkSub(); [boxGain, boxLP] = mkSub(); [stageGain, stageLP] = mkSub();
 
     // --- ambience: surf (slow swell) + wind (airy band) ---
     const surf = noiseSrc(), slp = ctx.createBiquadFilter(), sg = ctx.createGain(), slfo = ctx.createOscillator(), slg = ctx.createGain();
@@ -267,15 +294,18 @@ export function createAudio() {
     // last proximity computed in update() so the cue is silent when the player is far from the source)
     showStart(g = lastShowP) { const k = Math.max(0, Math.min(1, g)); if (!ok() || k <= PROX_MIN) return; const t = ctx.currentTime; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone('triangle', f, f, t + i * 0.12, 0.34, 0.1 * k, sfx, 0.012); tone('sine', f * 2, f * 2, t + i * 0.12, 0.22, 0.025 * k, sfx, 0.012); }); },
     paradeFanfare(g = lastParadeP) { const k = Math.max(0, Math.min(1, g)); if (!ok() || k <= PROX_MIN) return; const t = ctx.currentTime; [392, 523.25, 659.25, 783.99].forEach((f, i) => tone('triangle', f, f, t + i * 0.1, 0.22, 0.085 * k, sfx, 0.01)); tone('triangle', 1046.5, 1046.5, t + 0.4, 0.45, 0.1 * k, sfx, 0.012); tone('square', 392, 392, t + 0.4, 0.4, 0.018 * k, sfx, 0.02); },
-    get showSeq() { return { step: showStep, paradeStep }; },
+    get showSeq() { return { step: showStep, paradeStep, stageStep }; },
     // music proximity / gain state (debug / verification)
     get musicState() {
       return {
-        showP: +lastShowP.toFixed(3), paradeP: +lastParadeP.toFixed(3), boxP: +lastBoxP.toFixed(3),
+        showP: +lastShowP.toFixed(3), paradeP: +lastParadeP.toFixed(3), boxP: +lastBoxP.toFixed(3), stageP: +lastStageP.toFixed(3),
         showDist: lastShowDist === 1e9 ? null : +lastShowDist.toFixed(2), paradeDist: lastParadeDist === 1e9 ? null : +lastParadeDist.toFixed(2),
+        stageDist: lastStageDist === 1e9 ? null : +lastStageDist.toFixed(2),
         showGain: showGain ? +showGain.gain.value.toFixed(4) : 0, paradeGain: paradeGain ? +paradeGain.gain.value.toFixed(4) : 0, boxGain: boxGain ? +boxGain.gain.value.toFixed(4) : 0,
+        stageGain: stageGain ? +stageGain.gain.value.toFixed(4) : 0,
         showLP: showLP ? Math.round(showLP.frequency.value) : 20000, paradeLP: paradeLP ? Math.round(paradeLP.frequency.value) : 20000, boxLP: boxLP ? Math.round(boxLP.frequency.value) : 20000,
-        musicGain: music ? +music.gain.value.toFixed(3) : 0, showStep, paradeStep, boxStep: step,
+        stageLP: stageLP ? Math.round(stageLP.frequency.value) : 20000,
+        musicGain: music ? +music.gain.value.toFixed(3) : 0, showStep, paradeStep, stageStep, boxStep: step,
       };
     },
     get musicRadii() { return MUSIC_RADII; },
@@ -382,7 +412,7 @@ export function createAudio() {
       };
     },
     // called every frame; pos = {rideId, coasterSpeed, dropT, jetskiSpeed, ferrisDist, carouselDist, showDist, paradeDist,
-    //   showLevel, showT, showActive, paradeLevel, paradeT, paradeRunning}
+    //   stageDist, showLevel, showT, showActive, paradeLevel, paradeT, paradeRunning, stageLevel, stageT, stageActive}
     update(dt, pos) {
       if (!ctx || ctx.state !== 'running') return;
       const t = ctx.currentTime, on = !muted;
@@ -398,21 +428,24 @@ export function createAudio() {
       //   3. music box    - carousel / ferris wheel (carouselDist / ferrisDist; you are "on" the source while riding it)
       const showL = Math.max(0, Math.min(1, pos.showLevel || 0));
       const paradeL = Math.max(0, Math.min(1, pos.paradeLevel || 0));
+      const stageL = Math.max(0, Math.min(1, pos.stageLevel || 0));
       const R = MUSIC_RADII;
       const showP = prox(pos.showDist ?? 1e9, R.show[0], R.show[1]);
       const paradeP = prox(pos.paradeDist ?? 1e9, R.parade[0], R.parade[1]);
+      const stageP = prox(pos.stageDist ?? 1e9, R.stage[0], R.stage[1]);
       const carP = state.rideId === 'carousel' ? 1 : prox(pos.carouselDist ?? 1e9, R.boxCarousel[0], R.boxCarousel[1]);
       const ferP = state.rideId === 'ferris' ? 1 : prox(pos.ferrisDist ?? 1e9, R.boxFerris[0], R.boxFerris[1]);
       const boxP = Math.max(carP, ferP);
       const boxVol = Math.max(
         carP > 0 ? (state.rideId === 'carousel' ? 0.9 : 0.75) * carP : 0,
         ferP > 0 ? (state.rideId === 'ferris' ? 0.8 : 0.6) * ferP : 0);
-      lastShowP = showP; lastParadeP = paradeP; lastBoxP = boxP;
-      lastShowDist = pos.showDist ?? 1e9; lastParadeDist = pos.paradeDist ?? 1e9;
+      lastShowP = showP; lastParadeP = paradeP; lastBoxP = boxP; lastStageP = stageP;
+      lastShowDist = pos.showDist ?? 1e9; lastParadeDist = pos.paradeDist ?? 1e9; lastStageDist = pos.stageDist ?? 1e9;
       const setSub = (g, lp, val, p) => { g.gain.setTargetAtTime(on ? val : 0, t, 0.25); lp.frequency.setTargetAtTime(1500 + 18500 * p, t, 0.25); };
       setSub(showGain, showLP, 0.62 * showL * showP, showP);
       setSub(paradeGain, paradeLP, 0.58 * paradeL * paradeP, paradeP);
       setSub(boxGain, boxLP, boxVol, boxP);
+      setSub(stageGain, stageLP, 0.42 * stageL * stageP, stageP);
 
       // ---- light show loop (120 BPM, 8 s phrase): melody + bass + soft kick / hat, all on the music bus ----
       const showT = pos.showT || 0;
@@ -450,6 +483,29 @@ export function createAudio() {
           else { const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8; env(g, when, 0.004, 0.045 * paradeL, 0.08); n.connect(f); f.connect(g); g.connect(paradeGain); n.start(when); n.stop(when + 0.1); }
           if (s % 2 === 0) { const mn = PARADE_MEL[(s / 2) % PARADE_MEL.length]; if (mn) { tone('triangle', mn, mn, when, 0.22, 0.062 * paradeL, paradeGain, 0.008); tone('sawtooth', mn, mn, when, 0.18, 0.016 * paradeL, paradeGain, 0.012); } }
           if (s % 8 === 0) tone('triangle', 98, 98, when, 0.4, 0.07 * paradeL, paradeGain, 0.02);
+        }
+      }
+      // ---- beach stage live vocals (120 BPM): lead singer + harmony voice + soft audience hand-clap, on stageGain ----
+      const stageT = pos.stageT || 0;
+      if (stageT < lastStageT - 0.01) stageStep = -1;
+      lastStageT = stageT;
+      if (on && stageL > 0.02 && pos.stageActive && stageP > PROX_MIN) {
+        const k = Math.floor(stageT / STAGE_STEP);
+        if (k > stageStep + 12 || stageStep < 0) stageStep = k - 1;
+        while (stageStep < k) {
+          stageStep++;
+          const when = Math.max(t, t + stageStep * STAGE_STEP - stageT);
+          const s = stageStep;
+          const mn = STAGE_MEL[s % STAGE_MEL.length];
+          if (mn) voice(mn, when, 0.4, 0.095 * stageL, stageGain);
+          const hm = STAGE_HARM[s % STAGE_HARM.length];
+          if (hm) voice(hm, when + 0.01, 0.44, 0.048 * stageL, stageGain);
+          if (s % 2 === 0) {   // audience clap on the beat: soft band-passed noise
+            const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+            f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.9;
+            env(g, when, 0.004, 0.018 * stageL, 0.06);
+            n.connect(f); f.connect(g); g.connect(stageGain); n.start(when); n.stop(when + 0.09);
+          }
         }
       }
       // ---- music box (carousel + ferris wheel, proximity boxP on the boxGain sub-bus) ----

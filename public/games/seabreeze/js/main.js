@@ -13,6 +13,7 @@ import { createDog } from './dog.js';
 import { createFountain } from './fountain.js';
 import { createLightShow } from './show.js';
 import { createParade } from './parade.js';
+import { createStageShow } from './stage.js';
 import { createAudio } from './audio.js';
 import { createSwimFx } from './swimfx.js';
 import { createReef } from './reef.js';
@@ -126,6 +127,8 @@ const parade = createParade({
   },
   onStop: () => { refreshShowUi(); },
 });
+// night beach-stage performance: singer + dancers on the deck and an NPC audience in front (follows the light show)
+const stageShow = createStageShow({ scene, col, show });
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
@@ -1918,6 +1921,7 @@ function frame() {
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
   parade.update(dt, elapsed, night, sw);
+  stageShow.update(dt, elapsed);
   // A: crowd collision — the player is shoved out of any visitor's personal space, then re-resolved against the static colliders
   if (game.mode === 'walk' && !player.resting) {
     const npcs = crowd.npcs;
@@ -1950,7 +1954,7 @@ function frame() {
   }
   let paradeDist = 1e9;
   if (parade.running || parade.level > 0.01) { const ap = parade.audioPos(); paradeDist = Math.hypot(player.pos.x - ap.x, player.pos.z - ap.z); }
-  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, bikeSpeed: game.activeRide && game.activeRide.kind === 'bike' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showDist, paradeDist, showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, bikeSpeed: game.activeRide && game.activeRide.kind === 'bike' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showDist, paradeDist, stageDist: Math.hypot(player.pos.x - 73, player.pos.z + 62), showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running, stageLevel: stageShow.level, stageT: stageShow.t, stageActive: stageShow.want });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
@@ -2221,6 +2225,8 @@ window.__park = {
   paradeRoute: parade.routePoints,
   paradeRig() { return parade.rigSample(); },
   paradePath(n = 64) { const out = []; for (let i = 0; i < n; i++) { const p = parade.curve.getPointAt(i / n); out.push([+p.x.toFixed(2), +p.z.toFixed(2)]); } return out; },
+  // night beach-stage show (singer + dancers on the deck, NPC audience in front) — follows the light show
+  get stageShow() { return stageShow.state(); },
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },

@@ -1445,3 +1445,68 @@ return h0 * (1 - b) + hNS * b * corner;
   - 缩放：点 `+` 后 `mapOpen === true`、`zoom = mapZoomMax()`（3.01 / 2.89 / 4.68 / 2.44），侧边栏、`#map-close`、侧栏列表行可见且 ≥44px，点侧栏行开始导航（`nav.state.active`，`#nav-hud.on` 在大地图顶部、不压侧栏/关闭/缩放键）；点 `−` 回 1×；双指捏合张开 → 放大、捏合 → 回 1× 均通过；轻点小地图标记开始导航；CDP 触摸推摇杆角色移动 4.3m 后松手停止；`跑` 切换、`跳` 起跳、`互动` 键可命中。
   - 桌面 1440×900：`body.touch` 不出现；`.map-bar` 仍 flex 一行显示 `目的地 (124×40)`、`地图 (105×40)`、`+ −`（各 40×40）；`L` 开关弹窗（焦点第一行 `.mm-item`、Esc 关闭焦点回 `#mm-list-btn`）；点按钮开弹窗（30 行）、点行开始导航；`F` 开放大地图（焦点 `.map-dest`、`#map-close` 高 36.8px、缩放键在地图内左下）、再按 `F` 收起焦点回 `#map-open-btn`；点 `+` / `−` 两档切换正常。
   - `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。
+
+
+## 夜间海滨舞台演出 + 台下 NPC 观众（`js/stage.js` + `audio.js` + `main.js`）
+
+**用户反馈**：「海滨舞台在晚上，怎么没人唱歌跳舞？需要有人唱歌跳舞，而且底下有一群 NPC 观众。」
+
+### 1. 触发与周期
+
+- **跟随夜间灯光秀**（不另开时段）：`stage.js` 的 `want = show.want`，`level` 用与灯光秀相同的 `dt × 2.0` 平滑（`fadeIn`），`level` > 0.01 才渲染。
+  - 切到夜晚（`N` / `__park.setTime(1)`）→ 约 **2.0 s** 后灯光秀自动开演（`show.js`），舞台演员 + 观众在同一时间淡入（约 1.5–2 s 到满强度）；
+  - 右上「✦ 灯光秀」/ `V` 再按一次停止，或切回黄昏 / 正午：灯光秀淡出，演员与观众随之淡出（`level` < 0.012 吸到 0、整组 `visible = false`、0 draw call）；再开灯光秀会重新出现；
+  - 白天 / 正午无演出、无观众（与灯光秀一致）。
+- **相位**（`__park.stageShow.phase`）：`off`（无演出）→ `fadein`（淡入）→ `on`（`want && level > 0.98`）→ `fadeout`（淡出）。
+- **舞台**：沿用 `park.js` 的台面 `(73, -62)`、`ry 0.15`、台面顶 = `natH(73,-62) + 1.02`（实测 y **1.204**）；演员全部站在台面上、朝向观众（局部 +z，世界朝向 ≈ `ry = 0.15`）。舞台追光 / 频闪 / 灯带（`show.js`）照常工作。
+
+### 2. 演员（5 人：1 主唱 + 4 舞者）
+
+- 全部为与园区 NPC 同比例（1.9 m）的程序化低模（腿 / 臂 / 躯干 / 头 / 帽子 / 嘴 8 个 `InstancedMesh`，演员 + 观众共 21 个实例 → **8 draw call**；主唱的麦克风是 1 个合并顶点色网格 → **+1**，合计 **9 draw call**，隐藏时 0）。新增独立几何 1 套 + 嘴（小盒）+ 麦克风，其余与 `npc.js` / `parade.js` 同款骨架。
+- **主唱**（台前中央局部 `(0.1, 0.75)`，红衣米裤，`scale 1.04`）：右手持麦克风举到嘴边（麦克风按右手 → 嘴的方向摆放，随手臂 / 头一起动），左手随节拍挥动打手势，髋部左右摇摆（`torsoRz`、`legL/R` 交替点地）、点头，**嘴随唱句开合**（`mouth = 0.22 + 0.9·max(0, sin(8.6t))·(0.5+0.5·beat)`），朝向缓慢左右环视。
+- **4 名舞者**（台后一排，局部 x = −2.65 / −0.95 / 0.95 / 2.65，亮色演出服）：**2 s 一个动作循环**，每 2 s 换一个（各自相位错开 0.45）：
+  1. 双臂上举交替摆动 + 点膝弹跳；
+  2. 左右横跨步（台面局部 x ±0.35 m）+ 双臂平举摆臂；
+  3. 原地 360° 转身（相邻舞者反向）+ 双臂展开；
+  4. 每拍双手在胸前合掌（开合 `sin(2π·2t)`）+ 弹跳。
+  所有弹跳 / 摆幅乘 `beat` 与 `level`（淡入淡出时动作同步柔和）。
+- 表演者之间最小间距 ≥ 1.5 m，动作（横跨步 / 转身）不出版面（局部 |x| ≤ 3.1、|z| ≤ 2.3 m）。
+
+### 3. 台下 NPC 观众（15 人，3 排，面朝舞台）
+
+- 站位：舞台正前方沙地，舞台局部 **3 排** z = 4.7 / 6.7 / 8.8 m，x 各自错开（共 16 个候选点位；加载时按 `col` 静态碰撞体做 **0.34 m 净空** + 干地（`walkH ≥ 0`）检查，被遮阳伞 / 岩石挡住的点位沿外法线方向 0.3 m 步进找空位仍不行就跳过；实测最终 **15 人**）。
+- 实测净空：到 `stage` 碰撞盒最近 **1.39 m**（台沿外 1.4 m 起排）、最远 5.50 m；对全部静态碰撞体（半径 0.34 m）命中 **0**；两两最小间距 **2.10 m**；全部 `walkH > 0`（干地）；朝向对准主唱，前向点积均值 **0.998**（最小 0.993）。
+- 行为（每人固定一种，随拍子跳弹 `0.02–0.045·beat`）：
+  - `sway`（摇摆）：身体左右倾、头左右看、偶尔抬右手挥手；
+  - `clap`（鼓掌）：每拍双手合掌（开合 2 Hz）+ 轻点头；
+  - `cheer`（欢呼）：双手举高交替摆、每隔一阵小跳（`sin^6` 脉冲）、张嘴欢呼。
+  - 嘴也随欢呼 / 鼓掌开合；`level` 淡出时动作幅度一起收。
+- **不挡玩家 / 不参与碰撞**：观众不写入 `crowd.npcs`、也不加入 `col`，玩家可从人群中间直接穿过（和巡游队伍同样处理）；与巡游路线（绕喷泉 / 主街，离舞台 ≥ 45 m）不冲突；园区常规游客路线（`npc.js` 的东侧沙滩散步线）照常经过舞台前广场，与观众偶有重叠属正常穿行。
+
+### 4. 现场歌声（`audio.js`，`music` 总线，按距离衰减）
+
+- 新增 `music` 总线第 4 个子增益：`music → stageGain(0.42·stageL·stageProx) → stageLP(1500 + 18500·prox) → music → master → uwFilter → destination`（**不直连 destination**，静音 / 水下滤波照常生效）。
+- 半径：`MUSIC_RADII.stage = [16, 52]`（声源 = 舞台中心 `(73, −62)`，水平距离，`≤16 m` 满音量、`52 m` 归零；`stageProx ≤ 0.02` 时不排任何音符）。
+- 编曲（`STAGE_STEP = 0.25 s`，120 BPM，与灯光秀节拍对齐）：
+  - 主唱：`STAGE_MEL` 32 步 C 大调「啦-啦」人声（锯齿波 + 三角波 → bandpass 900 Hz Q1.1「元音」→ lowpass 2600 Hz，带 5.4 Hz 延迟起振的颤音，长音包络 0.4 s，峰值 0.095·stageL）；每步按 `stageT` 调度（与 `showT` 相同的跳积压逻辑）；
+  - 和声：`STAGE_HARM` 32 步低三 / 五度，峰值 0.048·stageL；
+  - 观众鼓掌：每拍（偶数步）一次软 bandpass 1.4 kHz 噪声，峰值 0.018·stageL。
+- `main.js` 每帧传 `stageDist`（玩家到 `(73,−62)`）、`stageLevel / stageT / stageActive`；`__park.audio.musicState` 新增 `stageP / stageDist / stageGain / stageLP / stageStep`，`__park.audio.showSeq` 新增 `stageStep`，`musicRadii.stage = [16, 52]`。
+- 实测（Playwright 无头 Chrome 1440×900，`createGain` 挂钩给 `master / music / showGain / stageGain` 接 `AnalyserNode(2048)`，20 ms 采样 3.5 s）：
+  - 舞台前 `(73, −56.5)`（距舞台 5.5 m）：`stageP 1`、`stageGain 0.42`、`stageLP 20000 Hz`、`stageStep 65 → 80`；`stage` 峰 **0.1172（−18.6 dBFS）**、`show` 峰 0.1480（−16.6 dBFS，同一条 `music` 总线上的灯光秀音乐）、`master` 峰 0.096（无削波）；
+  - 出生点 `(0, 123)`（距舞台 198.9 m）：`stageP 0`、`stageGain → 0.0001`（淡出尾）、`stageLP 1502 Hz`、`stageStep` 冻结、`stage` 峰 **0**。
+
+### 5. 调试接口（`window.__park`）
+
+- `__park.stageShow` → `{ active, visible, level, phase, t, performerCount, audienceCount, stage: { x, z, deckTopY }, performers: [{ role, x, y, z, heading, mouth }], audience: [{ x, y, z, heading, style }] }`（位置每帧更新；关闭时仍返回站位与 `visible=false`）。
+- `__park.audio.musicState` / `showSeq` 里新增的 `stage*` 字段（见上）。
+
+### 6. 验证（Playwright headless Chrome，1440×900 桌面 + 844×390 触屏；脚本 `.agents/stage-verify.mjs`（gitignored）；preview 5951；**全部通过、pageerror / console error 0**）
+
+- 白天：`stageShow.active=false / phase off / level 0 / visible=false`、`stage-mic.visible=false`；5 名演员 + 15 名观众。
+- 夜晚（`setTime(1)` 自动开演后）：`active=true、phase on、level 0.994`、`visible=true`、麦克风可见；5 名演员全部 `y = 1.204`（台面）且在台面轮廓内；时间推进（`t 2.57 → 4.16 → 6.58`），主唱嘴开合 `0.22 → 0.63`，舞者 4.2 s 内横移 **0.46 m**、转身 **2.31 rad**。
+- 观众审计见上（碰撞命中 0、离台 ≥ 1.39 m、间距 2.10 m、朝向点积 0.998、干地）。
+- `showStop()`：约 2 s 内 `level → 0`、`visible=false`、麦克风隐藏；切回黄昏同样 `active=false / level 0`。
+- 性能：同一视角演出中临时隐藏 `stage-cast-*` + `stage-mic`（灯光秀照常）`drawCalls 215 → 206`（正好 **+9**，8 个 `InstancedMesh` + 1 个麦克风；关灯 / 白天整组 `visible=false` 时 0）；`fps 134 → 134`（无头 GPU），`frameMs 7.4–7.5`；触屏 844×390 `drawCalls 227`、`fps 134`、无横向溢出。
+- 截图（保留在 `.agents/shots/`）：`stage-day-1440x900.png`、`stage-night-wide-1440x900.png`、`stage-night-audience-1440x900.png`、`stage-night-performers-1440x900.png`、`stage-stopped-night-1440x900.png`、`stage-night-wide-844x390.png`、`stage-night-audience-844x390.png`。
+- 回归：`npm run check:games`、`npm run build`、`npm run test:run` 全绿。
