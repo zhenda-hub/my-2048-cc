@@ -270,7 +270,7 @@ export function createAudio() {
         n.connect(nf); nf.connect(ng); ng.connect(sfx); n.start(tt); n.stop(tt + 0.12);
       }
     },
-    // happy chirp + tail-wag swish when petted / when the dog brings the disc back
+    // happy chirp + tail-wag swish when the dog is petted
     dogHappy() {
       if (!ok()) return; const t = ctx.currentTime;
       [660, 825, 990].forEach((f, i) => tone('sine', f, f * 1.04, t + i * 0.06, 0.11, 0.085, sfx, 0.012));
@@ -278,21 +278,6 @@ export function createAudio() {
       nf.type = 'bandpass'; nf.frequency.setValueAtTime(1500, t); nf.frequency.exponentialRampToValueAtTime(2600, t + 0.16); nf.Q.value = 1.2;
       env(ng, t + 0.04, 0.03, 0.035, 0.16);
       n.connect(nf); nf.connect(ng); ng.connect(sfx); n.start(t); n.stop(t + 0.3);
-    },
-    // frisbee leaving the hand: a quick airy whoosh (bandpass sweep, no harsh highs)
-    frisbeeThrow() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(520, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.22);
-      env(g, t, 0.03, 0.09, 0.22);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.34);
-      tone('sine', 300, 460, t, 0.14, 0.05, sfx, 0.02);
-    },
-    // the disc snapped up in the dog's mouth: a soft pop
-    frisbeeCatch() {
-      if (!ok()) return; const t = ctx.currentTime;
-      tone('sine', 520, 250, t, 0.07, 0.14, sfx, 0.004);
-      tone('triangle', 980, 780, t, 0.05, 0.05, sfx, 0.004);
     },
     // light show / parade one-shot cues (sfx bus, but attenuated by the same proximity as their music; g defaults to the
     // last proximity computed in update() so the cue is silent when the player is far from the source)

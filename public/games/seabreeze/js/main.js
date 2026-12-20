@@ -197,12 +197,6 @@ for (const j of rides.jetskiFleet || []) {
 }
 function returnJetskisHome() { for (const j of rides.jetskiFleet || []) if (j.returnHome) j.returnHome(); }
 const dog = createDog(scene, col, player);
-// pet-dog one-shots (all on the sfx bus): frisbee whoosh / happy bark at release, pop + chirp on catch, bark when it comes back
-dog.onEvent = (ev) => {
-  if (ev === 'throw') { audio.frisbeeThrow(); audio.dogBark(); }
-  else if (ev === 'catch') { audio.frisbeeCatch(); audio.dogHappy(); }
-  else if (ev === 'back') { audio.dogBark(); toast('dog-back', 2600); }
-};
 
 // ---------------------------------------------------------------- park checklist board (游玩攻略 / 游园清单) progress
 // The checklist is drawn on the guide board texture (ctx.guideBoard from park.js). Completing something in the park
@@ -657,8 +651,9 @@ const _v = new THREE.Vector3();
 // Jet skis: you can interact either at the dynamic beach anchor (it.x/z, which follows the boat's nearest dry sand)
 // OR whenever you are standing right next to the boat itself (measured to the hull), whichever is closer.
 const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
-// the pet dog is a dynamic interaction target (no fixed spot): offered when no facility / bench is in range
-const DOG_IT = { id: 'dog', kind: 'dog', r: 2.8, x: 0, y: 0, z: 0 };
+// the pet dog is a dynamic interaction target (no fixed spot): offered when no facility / bench is in range.
+// `dog.promptKey()` decides (close + facing + calm, see DOG_PLAY); `r` here is only informational.
+const DOG_IT = { id: 'dog', kind: 'dog', r: 1.9, x: 0, y: 0, z: 0 };
 function findNearestInteractable() {
   let best = null, bd = 1e9, bpri = -1;
   const swim = player.swimming;
@@ -773,38 +768,22 @@ function addDrinkToTable(type) {
 // Interactable ids are 'benchN' / 'loungeN'; the prompt pool only carries one template each ('bench' / 'lounge').
 function interactPromptKey(it) {
   if (!it) return '';
-  if (it.id === 'dog') return dog.promptKey();   // 'dog' (pat) / 'dog-pickup' (take the disc off the ground) / 'dog-throw' (throw it)
+  if (it.id === 'dog') return dog.promptKey();   // 'dog' (pat the dog)
   if (it.kind === 'vehicle') return it.id;       // one prompt template per vehicle (bike1..bike3 / moto1..moto2)
   if (it.id.startsWith('bench')) return 'bench';
   if (it.id.startsWith('lounge')) return 'lounge';
   return it.id;
 }
-// the pet dog: three separate interactions, each with its own prompt template —
-//   'dog'        pat: the player turns to face the dog, crouches and pats its head (dog sits, squints, wags, hops)
-//   'dog-pickup' pick the resting disc off the ground → carried in the player's right hand
-//   'dog-throw'  throw the held disc in the direction the player is facing (5–8 m onto walkable land)
+// the pet dog: single interaction — pat it. The player turns to face the dog, crouches and pats its head
+// (the dog sits, squints, wags and hops happily for petHappy seconds).
 function dogInteract() {
   if (game.mode !== 'walk' || player.resting) return;
-  const key = dog.promptKey();
-  if (key === 'dog-pickup') {
-    if (!dog.pickup()) return;
-    // the facing direction is left untouched so the following throw goes the way the player was headed
-    player.playGesture('pickup', 0.85);
-    audio.click();
-    toast('dog-pickup', 2200);
-  } else if (key === 'dog-throw') {
-    const res = dog.throwFrisbee();
-    if (res === null) { toast('dog-no-room', 2400); return; }
-    if (!res) return;
-    player.playGesture('throw', 0.6);
-    toast('dog-fetch', 2000);
-  } else if (key === 'dog') {
-    if (!dog.pet()) return;
-    player.faceToward(dog.pos.x, dog.pos.z, 1.05, 0.2);   // smooth turn (0.2 s) so the pat faces the dog
-    audio.dogHappy(); audio.dogBark();
-    player.playGesture('pet', 1.05);
-    toast('dog-pet', 2400);
-  }
+  if (dog.promptKey() !== 'dog') return;
+  if (!dog.pet()) return;
+  player.faceToward(dog.pos.x, dog.pos.z, 1.05, 0.2);   // smooth turn (0.2 s) so the pat faces the dog
+  audio.dogHappy(); audio.dogBark();
+  player.playGesture('pet', 1.05);
+  toast('dog-pet', 2400);
 }
 function startRest(it) {
   if (fishing.active) fishing.cancel('cancel');
@@ -2180,7 +2159,7 @@ function warmNightShaders() {
     return p;
   };
   // Night state (11 point + 2 spot lights) first, then the plain day state. The day pass is what gives the
-  // materials of objects that are hidden at boot (parade float, fishing rod, dog frisbee…) their 0-light program —
+  // materials of objects that are hidden at boot (parade float, fishing rod…) their 0-light program —
   // `compile()` walks the whole scene, visible or not, so those no longer compile the first time they show up.
   const done = () => { renderer.debug.checkShaderErrors = prevCheck; shaderWarm = 'ready'; };
   compileIn(true).then(() => compileIn(false), () => compileIn(false)).then(done, done);
