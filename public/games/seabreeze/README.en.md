@@ -109,7 +109,7 @@ A small dog follows you everywhere (cream coat, brown saddle patch, teal collar 
 
 ### 2.10 Minimap, enlarged guide map and walking navigation
 
-- **Two map sizes**: the corner minimap and the centred big map with a park guide sidebar on the right. Switch with the `+ / −` buttons, the mouse wheel on desktop, `F`, or a two-finger pinch on touch.
+- **Two map sizes**: the corner minimap and the centred big map with a park guide sidebar on the right. A single zoom toggle shows `+` beside the minimap and `−` inside the enlarged map; the mouse wheel on desktop, `F`, or a two-finger pinch on touch also switch.
 - **The sidebar when enlarged**: a facility card (Chinese name, English name, description, live distance, end navigation) and a destination list grouped into Rides / Landmarks / Services / Stalls (including the drinks kiosk, the beach lounge and the 3 jet skis). The map canvas itself draws only the base map, roads, landmark dots and the player arrow — no text and no visitor dots — so it stays clean.
 - **Starting navigation**: click a facility marker on the map, use the "Destinations" button / `L` on desktop, or pick an item in the sidebar list when enlarged. Routes are found with Dijkstra over the park's footpath graph; the map draws a gold polyline and pulses the destination, and the navigation bar shows an arrow (relative to the current camera heading) with the live distance. Walking into range ends it automatically. Pick the same item again, or press `×`, to cancel.
 - **Keyboard** (with the big map or list open): `F` toggles the big map and puts focus on the sidebar list; `L` toggles the destination popup; `↑ ↓ Home End` move the highlighted row; `Enter` starts or cancels navigation; `Esc` closes the popup → list focus → big map in that order (it never exits the game). While the map is open, character movement, jumping and interaction are paused; `N / C / M / H` still work.
@@ -132,7 +132,7 @@ At the spawn point (the entrance forecourt), one board stands on each side of th
 
 ### 2.13 Clean-screen photo mode and fullscreen
 
-- **Clean screen**: `U` or the "▣ Clean" button hides every interface element (brand, area / time capsules, buttons, prompts, toasts, minimap, joystick, key panel, back link, vignette) and leaves only the 3D scene for screenshots. You can still drag to turn the view and use the wheel to zoom the camera, but character actions and facility picking are paused; clicking the scene won't bring the HUD back. There are exactly two ways to restore it: the "Show UI" button at the bottom right, or `U` again.
+- **Clean screen**: `U` or the "▣ Clean" button hides every interface element (brand, area / time capsules, buttons, prompts, toasts, minimap, joystick, key panel, back link, vignette) and leaves only the 3D scene for screenshots. You can still drag to turn the view and use the wheel to zoom the camera, but character actions and facility picking are paused; clicking the scene won't bring the HUD back. There are exactly two ways to restore it: the "Show UI" toggle that stays in the top-right corner, or `U` again.
 - **Fullscreen**: the "⛶ Fullscreen" button at the top right enters and exits it (it becomes "⤢ Exit" while fullscreen; `Esc` or the phone's back gesture also exits). Closing the opening help with "Start playing" requests fullscreen once automatically (desktop and touch alike); on touch it also tries to lock landscape. iPhone Safari has no web fullscreen API — tapping fullscreen there shows a hint to use Share → Add to Home Screen instead, and doesn't pretend to enter fullscreen.
 
 ---
@@ -162,10 +162,10 @@ At the spawn point (the entrance forecourt), one board stands on each side of th
 
 - **Left joystick**: push a little to walk slowly, past halfway for full walking speed (3 m/s), all the way to run automatically (6.6 m/s); release to stop. On a jet ski: push up = throttle (analogue), pull down = brake / reverse, left / right = steer.
 - **Drag anywhere on the scene**: turn the camera; look around while on a ride. A short tap picks a facility to show its info card.
-- **Action buttons at the bottom right**: "Run" (tap once to turn on always-run: after that even a slight forward push on the joystick runs at full speed; tap again to cancel), "Jump" and "Interact" (pulses gold when something is interactable).
 - **Tablets in landscape** (touch with viewport ≥ 900×600): the joystick and the three action buttons are lifted by 4.8`--s`, about 12% of the viewport height off the bottom edge (≈96 px at 1024×768) so they are comfortable to reach while holding the tablet; phone landscape positions are unchanged.
+- **Action buttons at the bottom right**: "Jump" (left, bottom-aligned) and "Interact" (right, raised 1.3`--s` above Jump for easy tapping; pulses gold when something is interactable) — two same-size round buttons in an arc. There is no separate Run button: push the joystick all the way to run (6.6 m/s).
 - **Reminders at the top**: prompts, toasts, warnings and the facility name capsule stack in a centred column at the top, automatically avoiding the top bar and the minimap. **Prompts stay for about 3 seconds and then fade out** so they never block the view; while visible you can also tap the prompt itself.
-- **Top-right buttons**: Time / Cruise / Sound / Help / Clean / Fullscreen, with ✦ Light Show and ♪ Parade on a second row. Keyboard hints and fps are hidden on touch.
+- **Top-right buttons**: a tidy 6-column grid — top row Time / Cruise / Sound / Help / Fullscreen / Clean (Show UI), with ✦ Light Show and ♪ Parade on the second row flush right under the last two columns. The fps readout is no longer shown (debug `__park.stats.fps` stays); keyboard hints are hidden on touch. The enlarged map has no separate close button: use the zoom toggle, `F` or `Esc`.
 - An external keyboard works too (`WASD`, `Shift`, `Space`, `E`, `F`, `L`, `U`, `V`, `P`, and so on).
 - In portrait a hint asks you to rotate the device; you can tap "Continue in portrait" to play anyway (landscape is recommended).
 - Touch has no camera-distance zoom (the minimap has its two-level pinch toggle instead).
@@ -230,4 +230,4 @@ npm run build
 - The game itself has no light / dark theme toggle (following the project convention); the HUD keeps its fixed seaside-poster palette.
 - In portrait or very narrow landscape (e.g. 568×320) the top-right buttons and the area capsule get crowded; landscape is recommended on phones.
 - iPhone Safari has no web fullscreen API; the game only suggests Share → Add to Home Screen as an alternative.
-- In clean-screen mode on touch, all character actions are paused — you can only turn and zoom the camera — and you restore the UI with the "Show UI" button at the bottom right or an external keyboard's `U`.
+- In clean-screen mode on touch, all character actions are paused — you can only turn and zoom the camera — and you restore the UI with the "Show UI" toggle in the top-right corner or an external keyboard's `U`.
