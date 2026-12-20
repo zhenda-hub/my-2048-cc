@@ -11,7 +11,7 @@
 | `js/main.js` | 渲染器、输入（键盘 + 鼠标 + 触屏）、交互状态机、第三人称相机、HUD、`window.__park` 调试 API |
 | `js/character.js` | 程序化人物、移动/跳跃/坐姿、长椅坐姿与躺椅躺姿（`setResting / endResting`，`restBlend / lieBlend`）；`inp.mf/ms` 支持摇杆模拟量 |
 | `js/dog.js` | 程序化宠物犬：造型、跟随 / 待命 / 坐下 / 瞬移、腿 / 尾巴 / 耳朵动画；`__park.dog` 调试字段 |
-| `js/sea.js` | L1 海面元素：浮标 / 帆船 / 小渔船 / 巡航快艇 / 海鸥 / 岸边泡沫圈 / 码头救生圈与护舷 / **地图边界缆绳**（西侧 WORLD 边界木桩绳索 + 摩托艇 ARENA 海区红白浮筒围栏）；`waveY()` 与海面着色器同公式；`__park.sea` 调试字段（原 9 组「远岛 / 礁石」远景岛影已删除） |
+| `js/sea.js` | L1 海面元素：浮标 / 帆船 / 小渔船 / 巡航快艇 / 海鸥 / 码头救生圈与护舷 / **地图边界缆绳**（西侧 WORLD 边界木桩绳索 + 摩托艇 ARENA 海区红白浮筒围栏）；`waveY()` 与海面着色器同公式；`__park.sea` 调试字段（原 9 组「远岛 / 礁石」远景岛影、24 个岸边白色泡沫圈均已删除） |
 | `js/islands.js` | 四座可登小岛的主题化布置（`buildIslands(ctx)`，`sea.js` 在沙穹之后调用，全部合批进 `B` 静态几何）：草坪贴合 `islandH()`、凉亭 / 观鸟台 / 灯塔亭 / 花棚、真实休息点（`pushRestPoint`）、石板 / 木板小径、棕榈、花坛、路灯（夜亮）、双语岛名牌、救生圈、彩旗、礁石；`__park.islandFeatures` 暴露各岛设施坐标 |
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
@@ -686,11 +686,11 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 
 **改法（只改 2 个文件，`git diff HEAD` 仅 +18/−3 行）**：
 - `environment.js` ocean：vertex / fragment 逐行还原为 HEAD 原版（3 波 + 原法线导数、原水色/加法补色、原菲涅尔与天空反射、原两层高光、原岸边泡沫、原 `deepK = smoothstep(1,20,vDepth)`、原雾），不再有 `vCrest` / 涟漪法线 / spark / 白浪。只加透明：
-  - 材质 `transparent: true, depthWrite: false`，`ocean.renderOrder = 1`（海草/鱼/礁石/角色/海床是不透明物体先画，水面后混；水母透明 0、水面 1、岸边泡沫 2、快艇尾迹 3、游泳涟漪/水花/气泡 6）。
+  - 材质 `transparent: true, depthWrite: false`，`ocean.renderOrder = 1`（海草/鱼/礁石/角色/海床是不透明物体先画，水面后混；水母透明 0、水面 1、快艇尾迹 3、游泳涟漪/水花/气泡 6）。
   - 片元末尾（原 `gl_FragColor = vec4(col, 1.0)` 之前）加：`wDepth = vDepth * 0.085`（真实水深）；`alpha = mix(0.22, 0.72, smoothstep(0.15, 6.5, wDepth))`（浅滩 0.22 清澈 → 6.5 m 以上 0.72 仍微透）；`alpha = max(alpha, fres*0.96)`、`max(alpha, clamp(spec*0.04 + spec2*0.8, 0, 1)*0.85)`、`max(alpha, foam*0.92)`（掠射反射 / 太阳闪斑 / 白沫像真水一样近不透明）；水线羽化 `alpha *= smoothstep(0, 0.35, wDepth + 0.06)`；输出 `vec4(col, clamp(alpha, 0, 0.97))`。
   - 保留上一轮为 `WORLD` 扩展加的东侧海床沙带 `addSand(50, 340, −186, 186, 150, 134, 'terrain-beach')`（不回退）。
 - `sea.js`：只把 `waveY()` 恢复为原版 3 波公式（与顶点位移逐项一致，振幅和 0.57 m），其余（renderOrder / 泡沫 / 岛屿几何 / 道具）一字未动。
-- 依赖 `waveY()` 的全部自动跟随、无需改代码：摩托艇浮沉/艏艉俯仰/尾迹/追尾相机（`jetski.js` 5 处）、游泳浮水/下潜限位/落水判定（`character.js` 3 处）、钓鱼浮标/收线/跃鱼（`fishing.js` 3 处）、`main.js` `surfaceAt/depthUnderwater/出水气泡`（3 处）、鱼群/水母（`reef.js` 3 处）、涟漪/水花/气泡（`swimfx.js` 3 处）、浮标/帆船/小渔船/巡航快艇/岸边泡沫（`sea.js` 7 处）。
+- 依赖 `waveY()` 的全部自动跟随、无需改代码：摩托艇浮沉/艏艉俯仰/尾迹/追尾相机（`jetski.js` 5 处）、游泳浮水/下潜限位/落水判定（`character.js` 3 处）、钓鱼浮标/收线/跃鱼（`fishing.js` 3 处）、`main.js` `surfaceAt/depthUnderwater/出水气泡`（3 处）、鱼群/水母（`reef.js` 3 处）、涟漪/水花/气泡（`swimfx.js` 3 处）、浮标/帆船/小渔船/巡航快艇（`sea.js` 6 处）。
 - **微调评估（按计划实测后决定不做）**：试过把 alpha 提到 `0.28–0.82`，中心海面 RGB 只变 ±1–3（颜色主要由透出的海床与远景决定），但深水鱼群/水母可见度下降；按方案默认 **0.22–0.72** 实现并保留（不调 `clearance`：新波更缓，踩水头高出波面实测 0.196 m，仍 >0.1；夜晚压暗沿用原版 0.22）。
 
 **实测**（Playwright headless chrome 1440×900 + 844×390 触屏，`.agents/ocean/plan-a-check.mjs` 7/7、`.agents/ocean/shots.mjs origtrans`，`pageerror 0`、无 shader 编译错误）：
@@ -769,12 +769,13 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 | ~~远岛 / 礁石~~ | 0（已删） | 原 9 组地图外远景岛影（东外海 5 组 + 北/南外海 4 组，rock + hedge 拼的不规则礁石 + 绿顶）已按要求整套删除，海平线只剩天空、薄雾和正常海面 | 见下方「地图边界缆绳」节 |
 | 边界缆绳（2026-12） | 陆上 49 桩 / 96 段绳 / 3 块牌；海里 146 浮筒 + 4 个角标浮标 + 149 段浮绳 | 西侧 WORLD 边界木桩 + 双层下垂缆绳（连到南北水线），海里沿 ARENA 外框的红白浮筒 + 浮绳 + 四角带牌浮标 | 纯视觉、不加碰撞；绘制细节 / 调试字段见下方「地图边界缆绳」节 |
 | 海鸥 | 10 | 东 6 组 + 北/南 4 组 `(−28,−136)(26,154)(−88,152)(−92,−142)` 盘旋。造型重做：流线白身 + 圆头 + 扇形尾羽合并成一个白网格，黄色尖喙，两段式翅膀（灰色内翼 + 深色翼尖，每只 4 片翼网格，`rotation.y=π` 镜像左翼），每只 6 个 mesh、共享几何与材质；动画 = 绕圈 + 高度起伏 + 转弯压坡度（`rotation.z = −cos(a)·0.32`）+ 拍翅/滑翔包络（`env = ((0.5+0.5·sin(0.42t+…))²`，拍翅时内翼 `0.13+0.58·env·sin(7.6t)`、外翼滞后 0.75rad，滑翔时展平为 0.13/0.07 上反角） | 不进障碍表 |
-| 岸边泡沫圈 | 24（`InstancedMesh` × 1） | 栈桥木桩两侧 6 + 东水线 8 + 北岸水线 6 + 南岸水线 4，缩放/透明度脉动，夜晚变暗 | 1 个 draw call |
+| ~~岸边泡沫圈~~ | 0（已删） | 原 24 个脉动白色 `RingGeometry(0.55, 1.0)` 圆环（`InstancedMesh`，名字 `shore-foam`，`renderOrder 2`）：栈桥木桩两侧 6 + 东水线 8 + 北岸水线 6 + 南岸水线 4，摆在 `waveY+0.09`（很多落在干沙 / 水线沙滩上），像奇怪的白色圆圈。已连同 `FOAM_N / foamSpots / foam` 建网格与 update 脉动整段删除，`__park.sea.counts.foam` 保留键名、值改为 `0`（兼容旧调试脚本） | 海面着色器自带的岸边泡沫带（`environment.js` 片元 `foamBand`，贴着水线自然淡出）、游泳涟漪 / 水花 / 气泡、快艇尾迹、钓鱼浮标水花均**保留** |
 | 码头道具（静态合批） | 13 | 栈桥栏杆救生圈 4 组、摆渡浮桥护舷/轮胎/系缆柱 5 组、泊位旁系泊小浮标 2 个（`(108.2,40.4)(107.9,48.6)`） | 无碰撞体 |
 
 - `waveY(x,z,t)`（`sea.js` 导出）与 `environment.js` 海面顶点着色器同公式，`off = smoothstep(0, 26, −coastI)`；改波浪/海岸线时两处要一起改。
-- 调试：`__park.sea.counts`（`buoys 16 / sailboats 7 / skiff 3 / motorboats 4 / gulls 10 / farIslands 0 / reachableIslands 4 / foam 24`）、`__park.sea.islands`、`__park.sea.snapshot`（各类实时位置与 y）、`__park.sea.obstacleList(out)`、`__park.boundary`（`land / sea` 两组边界缆绳的数量与位置，见下节）。
+- 调试：`__park.sea.counts`（`buoys 16 / sailboats 7 / skiff 3 / motorboats 4 / gulls 10 / farIslands 0 / reachableIslands 4 / foam 0`）、`__park.sea.islands`、`__park.sea.snapshot`（各类实时位置与 y）、`__park.sea.obstacleList(out)`、`__park.boundary`（`land / sea` 两组边界缆绳的数量与位置，见下节）。
 - 实测（1440×900，Playwright，pageerror 0）：1.5s 内帆船位移 0.13–0.17m、快艇 3.0–7.0m、海鸥 3.5–5.8m；桌面 fps ≈144 / drawCalls ≈283（起步广场视角，三角 481k），触屏 844×390 fps ≈144；三面海岸截图见 `.agents/shots/L3-north-coast.png`、`L3-south-coast.png`、`L3-east-beach.png`。
+- **岸边白色圆圈已删除（2026-12，用户反馈「靠近海的沙滩上，有白色圆圈，有点奇怪」）**：就是上表原「岸边泡沫圈」24 个 `shore-foam` 实例（`RingGeometry(0.55, 1.0)`，奶白 `0xfff6e8`、透明度 0.46–0.62，摆在 `waveY+0.09`，栈桥木桩两侧与东/北/南水线，不少正好落在干沙/水线沙滩上）。`sea.js` 里 `FOAM_N / foamSpots / foam` 的 InstancedMesh 创建与 `update()` 里脉动循环已整段删除，没有残留几何/材质；`__park.sea.counts.foam === 0`（键名保留兼容旧脚本）。保留：海面着色器的近岸泡沫带（`environment.js` `foamBand`，贴着水线自然淡出，不是圆圈）、`swimfx.js` 游泳涟漪/水花/气泡、快艇尾迹、钓鱼浮标水花。对比截图 `.agents/shots/foam-before-*.png` ↔ `foam-after-*.png`（1440×900 + 844×390，俯视/平视/正午/黄昏/夜晚，东岸/北岸/南岸）。
 
 ## 海风摩托艇（L2，`js/jetski.js`，`rides.jetski`）
 
@@ -1066,7 +1067,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 ### 1. 删除地图外远景岛（`js/sea.js`）
 
 - 删掉 `createSea()` 里原来的「distant islands on the horizon」整段：9 组用 `DodecahedronGeometry` 不规则巨石 + `hedge` 绿色顶盖拼出来的远景岛（东外海 `(348,−86)(386,92)(318,−196)(366,206)(410,−6)` + 北/南外海 `(70,−330)(−110,300)(250,−305)(225,330)`）。它们原本合进 `B` 的 `rock / hedge` 桶，在可航行边界之外，只在雾里当海平线剪影。
-- 保留：四座可登小岛的礁石 / 棕榈（`islands.js`）、岸边与灯塔礁石（`park.js`）、海面浮标 / 帆船 / 小渔船 / 巡航快艇 / 海鸥 / 泡沫圈。远岛不参与任何碰撞 / 海鸥 / 帆船逻辑，删除后无需连带调整；小地图 / 导览图（`drawParkMap`）本来就没画远岛，不用改。
+- 保留：四座可登小岛的礁石 / 棕榈（`islands.js`）、岸边与灯塔礁石（`park.js`）、海面浮标 / 帆船 / 小渔船 / 巡航快艇 / 海鸥（岸边泡沫圈后在下一轮也已删除，见海面元素表）。远岛不参与任何碰撞 / 海鸥 / 帆船逻辑，删除后无需连带调整；小地图 / 导览图（`drawParkMap`）本来就没画远岛，不用改。
 - `__park.sea.counts.farIslands` 保留键名、值改为 `0`（兼容旧调试脚本）。海平线现在只剩天空 / 薄雾 / 海面（对比截图 `bb-before-east.png` ↔ `bb-after-east.png`、`bb-before-north.png` ↔ `bb-after-north.png`）。
 
 ### 2. 边界缆绳（`js/sea.js`，`__park.boundary`）

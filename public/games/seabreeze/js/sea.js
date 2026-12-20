@@ -1,6 +1,5 @@
 // L1 — sea & waterfront dressing: buoys, sailboats, moored skiff, cruising motorboats,
-// circling seagulls, dock props (life rings / fenders), pulsing shoreline foam rings and the visible boundary
-// fences (timber posts + rope along the west WORLD edge, coral / white buoy line + rope around the jet ski ARENA).
+// circling seagulls, dock props (life rings / fenders) and the visible boundary fences (timber posts + rope along the west WORLD edge, coral / white buoy line + rope around the jet ski ARENA).
 // Static props are merged into the park's GeoBuilder (zero extra draw calls); animated props are a handful of
 // small Groups / InstancedMeshes updated in update() from dt / elapsed. Nothing here touches the player colliders or walkH.
 import * as THREE from './vendor/three.module.js';
@@ -422,25 +421,10 @@ export function createSea(ctx) {
     }
   }
 
-  // ---------------------------------------------------------------- shoreline foam rings (InstancedMesh, pulsing)
-  const FOAM_N = 24;
-  const foamSpots = [
-    // around the pier piles (both sides), plus a few along the east waterline
-    [110, 23.9], [118, 16.1], [126, 23.9], [134, 16.1], [142, 23.95], [150, 16.1],
-    [100.2, 60], [100.6, 24.6], [101.0, 86], [99.6, -60], [101.4, -70], [98.6, 66], [99.0, 8], [101.6, -30],
-    // north and south waterlines (1 m out at sea from the coast function)
-    [-118, northShore(-118) - 1.2], [-88, northShore(-88) - 1.2], [-58, northShore(-58) - 1.2], [-28, northShore(-28) - 1.2], [2, northShore(2) - 1.2], [32, northShore(32) - 1.2],
-    [-110, southShore(-110) + 1.2], [-80, southShore(-80) + 1.2], [-50, southShore(-50) + 1.2], [-20, southShore(-20) + 1.2],
-  ];
-  let foam = null;
-  {
-    const geo = new THREE.RingGeometry(0.55, 1.0, 16); geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide });
-    foam = new THREE.InstancedMesh(geo, mat, FOAM_N);
-    foam.name = 'shore-foam'; foam.frustumCulled = false; foam.renderOrder = 2;
-    scene.add(foam);
-  }
-  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3();
+  // NOTE: the old "shoreline foam rings" (24 pulsing white RingGeometry instances placed along the east / north /
+  // south waterline and around the pier piles) were removed on request — they read as odd white circles sitting on
+  // the sand near the water. The ocean shader's own shoreline foam band (environment.js) stays.
+  const _m4 = new THREE.Matrix4(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3();
   const _m4l = new THREE.Matrix4(), _e3 = new THREE.Euler(), _qb = new THREE.Quaternion(), _pl = new THREE.Vector3();
 
   // ---------------------------------------------------------------- update (dt / elapsed / night)
@@ -528,19 +512,6 @@ export function createSea(ctx) {
       gl.rIn.rotation.z = inner; gl.rOut.rotation.z = outer;
       gl.lIn.rotation.z = -inner; gl.lOut.rotation.z = -outer;
     }
-    // pulsing foam rings
-    if (foam) {
-      for (let i = 0; i < FOAM_N; i++) {
-        const [x, z] = foamSpots[i];
-        const k = 0.85 + 0.3 * Math.sin(t * 1.1 + i * 1.9);
-        _p3.set(x, waveY(x, z, t) + 0.09, z);
-        _s3.set(k, 1, k);
-        _m4.compose(_p3, _q, _s3);
-        foam.setMatrixAt(i, _m4);
-      }
-      foam.instanceMatrix.needsUpdate = true;
-      foam.material.opacity = (0.46 + 0.16 * Math.sin(t * 0.9)) * (1 - 0.45 * night);
-    }
   }
 
   // Obstacles for the jet ski (circles in the sea): buoys, sailboats, moored skiff and the two cruising motorboats.
@@ -558,7 +529,7 @@ export function createSea(ctx) {
 
   return {
     update, obstacleList,
-    counts: { buoys: buoys.length, sailboats: sailboats.length, skiff: skiffs.length, motorboats: motorboats.length, gulls: gulls.length, farIslands: 0, reachableIslands: ISLANDS.length, foam: FOAM_N, dockProps: 4 + 5 + 2 + 2 },
+    counts: { buoys: buoys.length, sailboats: sailboats.length, skiff: skiffs.length, motorboats: motorboats.length, gulls: gulls.length, farIslands: 0, reachableIslands: ISLANDS.length, foam: 0, dockProps: 4 + 5 + 2 + 2 },
     boundary,
     features: islandFeatures,
     islands: ISLANDS,
