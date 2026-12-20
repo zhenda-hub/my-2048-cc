@@ -1,9 +1,11 @@
-// L2 — rideable jet ski ("海风摩托艇") moored at the Jinwan beach waterline (z ≈ 44).
-// Free-roam watercraft: W/S throttle & reverse, A/D steer (right = turn right), touch joystick analog.
+// L2 — rideable watercraft fleet ("海风摩托艇" jet skis + "海风帆船" sailboat + "海风快艇" speedboat + "海风小艇" dinghy).
+// Free-roam boats: W/S throttle & reverse, A/D steer (right = turn right), touch joystick analog.
 // Third-person chase camera, wave bobbing, lean, wake foam, soft collisions with visible objects only
-// (pier / pontoon / ferry / buoys / boats / island shores) and an outer sea border that reports itself as a border.
-// The navigable sea reaches the two offshore sand islands (world.js ISLANDS); E parks the jet ski at the nearest
-// shoreline (mainland beach or island beach) and drops the player on dry sand.
+// (pier / pontoon / ferry / buoys / boats / island shores / the other moored watercraft) and an outer sea border
+// that reports itself as a border. The navigable sea reaches the two offshore sand islands (world.js ISLANDS);
+// E parks the boat at the nearest shoreline (mainland beach or island beach) and drops the player on dry sand.
+// Every boat shares the same driving model (world-space velocity + heading, lateral grip, sub-stepped collisions);
+// BOAT_VARIANTS only changes the feel (top speed / acceleration / turn rate / camera / wake / audio / lamp).
 import * as THREE from './vendor/three.module.js';
 import { GeoBuilder, shoreX, northShore, southShore, coastI, westPush, walkH, ISLANDS, islandH, islandNorm, ARENA } from './world.js';
 import { waveY } from './sea.js';
@@ -18,99 +20,348 @@ function makeSeat(parent, x, y, z, ry = 0) {
   return s;
 }
 
+// Per-variant handling & look. `jetski` reproduces the original jet ski numbers exactly (no handling regression);
+// the other three are tuned against each other: sailboat = slow & steady, speedboat = fastest + quickest off the
+// mark, dinghy = light mid-speed runabout. All speeds are metres / second.
+export const BOAT_VARIANTS = {
+  jetski: {
+    maxF: 14.0, maxR: -4.2, accF: 6.4, accFRev: 9.0, accB: 4.2, accBRev: 7.0,
+    dragLin: 0.42, dragConst: 0.55, thrustDrag: 0.06,
+    yawBase: 0.25, yawSp: 0.95, yawSpK: 6.0, yawRate: 1.15,
+    grip: 5.0, gripSteer: 1.2, drift: 0.38, driftC: 0.4,
+    roll: 0.42, rollIdle: 0.03, swayRate: 1.3,
+    thrustPitch: 0.045, spPitch: 0.035, waveSpan: 1.3, wavePitchK: 0.55,
+    radius: 1.05,
+    camDist: 6.3, camDistSp: 1.3, camH: 2.55, camHSp: 0.35, lookAhead: 2.2, lookY: 1.2,
+    wakeMul: 1, wakeSize: 1, wakeStep: 1, spray: 1,
+    fovAdd: 6, camSmooth: 7, parkOff: 3.8, homeOff: 3.9,
+  },
+  sailboat: {
+    maxF: 7.0, maxR: -2.0, accF: 2.6, accFRev: 3.4, accB: 1.6, accBRev: 2.6,
+    dragLin: 0.45, dragConst: 0.35, thrustDrag: 0.045,
+    yawBase: 0.16, yawSp: 0.62, yawSpK: 4.5, yawRate: 0.8,
+    grip: 5.5, gripSteer: 0.5, drift: 0.14, driftC: 0.25,
+    roll: 0.2, rollIdle: 0.045, swayRate: 0.9,
+    thrustPitch: 0.012, spPitch: 0.02, waveSpan: 2.6, wavePitchK: 0.62,
+    radius: 1.65,
+    camDist: 9.6, camDistSp: 1.6, camH: 4.0, camHSp: 0.5, lookAhead: 2.8, lookY: 2.3,
+    wakeMul: 0.45, wakeSize: 0.8, wakeStep: 1.05, spray: 0,
+    fovAdd: 3, camSmooth: 4.5, parkOff: 4.6, homeOff: 4.6,
+  },
+  speedboat: {
+    maxF: 19.0, maxR: -4.6, accF: 11.0, accFRev: 13.0, accB: 3.8, accBRev: 9.0,
+    dragLin: 0.36, dragConst: 0.45, thrustDrag: 0.07,
+    yawBase: 0.24, yawSp: 0.88, yawSpK: 8.0, yawRate: 1.0,
+    grip: 4.6, gripSteer: 1.4, drift: 0.46, driftC: 0.5,
+    roll: 0.36, rollIdle: 0.022, swayRate: 1.5,
+    thrustPitch: 0.05, spPitch: 0.05, waveSpan: 1.6, wavePitchK: 0.5,
+    radius: 1.45,
+    camDist: 7.6, camDistSp: 2.3, camH: 2.7, camHSp: 0.5, lookAhead: 2.8, lookY: 1.25,
+    wakeMul: 1.5, wakeSize: 1.25, wakeStep: 1.6, spray: 1.35,
+    fovAdd: 9, camSmooth: 7.5, parkOff: 4.2, homeOff: 4.4,
+  },
+  dinghy: {
+    maxF: 9.0, maxR: -2.6, accF: 4.4, accFRev: 5.6, accB: 2.6, accBRev: 5.0,
+    dragLin: 0.45, dragConst: 0.5, thrustDrag: 0.06,
+    yawBase: 0.3, yawSp: 0.9, yawSpK: 5.0, yawRate: 1.1,
+    grip: 5.2, gripSteer: 1.1, drift: 0.3, driftC: 0.35,
+    roll: 0.3, rollIdle: 0.035, swayRate: 1.25,
+    thrustPitch: 0.03, spPitch: 0.03, waveSpan: 1.1, wavePitchK: 0.55,
+    radius: 0.95,
+    camDist: 5.6, camDistSp: 1.1, camH: 2.35, camHSp: 0.3, lookAhead: 2.0, lookY: 1.05,
+    wakeMul: 0.7, wakeSize: 0.75, wakeStep: 0.9, spray: 0.6,
+    fovAdd: 4, camSmooth: 7, parkOff: 3.8, homeOff: 3.9,
+  },
+};
+
+// One boat model per variant. All share the GeoBuilder merged-mesh pipeline and the same materials as the park.
+// Seat marker convention (matches the jet ski): the rider's pelvis sits at the seat point; the hands come to rest at
+// seat + (±0.34, −0.11, +0.68) — every helm (handlebar / wheel) is built so its grips fall on those two points.
+function buildVariantModel(gb, variant, PAL, seatY, seatZ, gripY, gripZ, rigs) {
+  const wheel = (spokeKey, rimKey) => {
+    const cy = gripY + 0.12;
+    gb.torus(rimKey, 0.36, 0.035, 0, cy, gripZ, { rs: 6, ts: 20 });
+    for (const a of [0, Math.PI * 2 / 3, Math.PI * 4 / 3]) gb.rod(spokeKey, 0, cy, gripZ, Math.cos(a) * 0.36, cy + Math.sin(a) * 0.36, gripZ, 0.022, 5);
+    gb.sphere(rimKey, 0.06, 0, cy, gripZ, { seg: 8 });
+  };
+  if (variant === 'sailboat') {
+    // ---- 帆船: white topsides + navy hull + coral boot stripe, wooden deck, cabin, tall mast, cream mainsail + coral jib
+    gb.sphere('_a', 1, 0, 0.02, 0, { seg: 14, sx: 1.02, sy: 0.6, sz: 3.0 });            // lower hull (navy), 2.04 × 1.2 × 6.0
+    gb.sphere('_b', 1, 0, 0.3, 0, { seg: 16, sx: 1.0, sy: 0.44, sz: 2.95 });             // white topsides
+    gb.sphere('_f', 1, 0, 0.08, 0, { seg: 14, sx: 1.035, sy: 0.17, sz: 3.02 });          // coral boot-stripe belt
+    gb.box('planks', 1.46, 0.08, 4.4, 0, 0.64, -0.15);                                    // wooden deck (top 0.68)
+    // cabin (white trunk + coral base trim + dark glazing)
+    gb.box('_b', 1.0, 0.44, 1.9, 0, 0.92, 0.55);
+    gb.box('_b', 1.12, 0.07, 2.0, 0, 1.16, 0.55);
+    gb.box('_f', 1.04, 0.06, 1.94, 0, 0.73, 0.55);
+    gb.box('glass', 0.02, 0.16, 0.55, 0.505, 0.96, 0.66); gb.box('glass', 0.02, 0.16, 0.55, -0.505, 0.96, 0.66);
+    gb.box('glass', 0.64, 0.16, 0.03, 0, 0.96, 1.505);
+    // cockpit coamings + transom + helm bench
+    gb.box('_b', 0.1, 0.24, 2.3, 0.68, 0.8, -1.55); gb.box('_b', 0.1, 0.24, 2.3, -0.68, 0.8, -1.55);
+    gb.box('_b', 1.46, 0.26, 0.12, 0, 0.8, -2.72);
+    gb.box('planks', 0.72, 0.12, 0.52, 0, seatY - 0.51, seatZ);                            // helm bench (top = seatY − 0.45)
+    gb.box('planks', 0.34, 0.06, 1.3, 0.52, 0.71, -1.7); gb.box('planks', 0.34, 0.06, 1.3, -0.52, 0.71, -1.7);
+    // helm wheel (brass rim, white spokes) on a white pedestal
+    gb.box('_b', 0.24, 0.5, 0.2, 0, 0.92, gripZ - 0.02);
+    wheel('steelWhite', 'brass');
+    gb.rod('steelWhite', 0, gripY - 0.02, gripZ - 0.02, 0, gripY + 0.12, gripZ, 0.05, 6);
+    // mast + standing rigging. Both sails rest STRAIGHT along the boat's centreline (x = 0 plane, boom / sails parallel
+    // to the keel, left-right symmetric) — a parked / straight-running sailboat must not look askew. They are only
+    // swung out by the steering + hull-lean + idle wind sway animation in placeBoat(). No spreaders: the old pair of
+    // bare cross-bars on the mast (nothing attached to their ends) read as a floating horizontal pole, so they were removed.
+    gb.cyl('steelWhite', 0.05, 0.09, 5.6, 0, 3.6, 0.55, { seg: 10 });
+    gb.sphere('brass', 0.09, 0, 6.44, 0.55, { seg: 8 });
+    // standing rigging: forestay down to the bow pulpit front, backstay to the transom top (both ends land on a part)
+    gb.rod('steelWhite', 0, 6.35, 0.55, 0, 0.92, 2.90, 0.022, 5);
+    gb.rod('steelWhite', 0, 6.35, 0.55, 0, 0.86, -2.72, 0.022, 5);
+    // ---- dynamic sail rigs (own meshes, pivoting on the mast; driven every frame in placeBoat)
+    //   mainRig: boom + cream mainsail + coral foot band, pivot at the gooseneck (0, 1.72, 0.55)
+    //   jibRig : coral jib + its halyard/sheet, pivot at the mast foot (0, 0.90, 0.85)
+    {
+      const mkRig = (name, px, py, pz, build) => {
+        const r = new THREE.Group(); r.name = name; r.position.set(px, py, pz);
+        const rb = new GeoBuilder(gb.M, gb.atlas);
+        build(rb);
+        rb.finalize(r);
+        return r;
+      };
+      rigs.main = mkRig('sail-rig-main', 0, 1.72, 0.55, (rb) => {
+        rb.rod('steelWhite', 0, 0.04, 0, 0, 0.0, -3.0, 0.055, 8);                          // boom: horizontal, straight aft along the keel
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 4.5, 0, 0, 0, -2.95], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 1, 0, 1], 2));
+        g.computeVertexNormals();
+        rb.geo('canvasCream', g, 0, 0.06, -0.07, 0, 0, 0);                                // mainsail: luff on the mast, foot on the boom (x = 0)
+        const g2 = new THREE.BufferGeometry();
+        g2.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0.62, 0, 0, 0, -2.95], 3));
+        g2.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 1, 0, 1], 2));
+        g2.computeVertexNormals();
+        rb.geo('fabricCoral', g2, 0.012, 0.06, -0.07, 0, 0, 0);                           // coral band along the foot (both faces)
+        rb.geo('fabricCoral', g2, -0.012, 0.06, -0.07, 0, 0, 0);
+      });
+      rigs.jib = mkRig('sail-rig-jib', 0, 0.90, 0.85, (rb) => {
+        // coral foresail: clew at the mast foot, head on the forestay, tack at the bow pulpit — all in the x = 0 plane
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 4.2, 0.24, 0, 0.02, 2.05], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 1, 0, 1], 2));
+        g.computeVertexNormals();
+        rb.geo('fabricCoral', g, 0, 0, 0, 0, 0, 0);
+        rb.rod('steelWhite', 0, 0.02, 2.05, 0, -0.34, 2.05, 0.012, 4);                    // jib tack down to the bow / pulpit centre post
+      });
+    }
+    // bow pulpit: an arch on three stanchions whose feet sink into the deck / bow (no floating bar), the centre post
+    // carries the bow lamp; bow tow eye on the stem; rudder under the transom
+    gb.tube('chrome', [[-0.36, 0.86, 1.75], [-0.28, 0.88, 2.35], [0, 0.86, 2.90], [0.28, 0.88, 2.35], [0.36, 0.86, 1.75]], 0.022, { radial: 5, step: 0.5 });
+    for (const sgn of [-1, 1]) {
+      gb.rod('chrome', sgn * 0.36, 0.86, 1.75, sgn * 0.36, 0.58, 1.75, 0.02, 5);          // feet 0.10 m inside the deck (top 0.68)
+      gb.rod('chrome', sgn * 0.28, 0.88, 2.35, sgn * 0.28, 0.42, 2.35, 0.02, 5);          // feet 0.12 m inside the bow (surface 0.54)
+    }
+    gb.rod('chrome', 0, 0.30, 2.90, 0, 0.92, 2.90, 0.024, 5);                               // centre post: 0.11 m into the bow (surface 0.41) → lamp
+    gb.cyl('chrome', 0.075, 0.09, 0.09, 0, 0.90, 2.92, { rx: Math.PI / 2, seg: 12 });
+    gb.sphere('headlightLamp', 0.055, 0, 0.90, 2.97, { seg: 10 });
+    gb.torus('chrome', 0.06, 0.018, 0, 0.12, 2.93, { rs: 5, ts: 10 });                      // bow tow eye on the stem
+    gb.box('steelDark', 0.06, 0.75, 0.36, 0, -0.1, -2.95);
+    // masthead pennant (attached to the mast at z 0.55)
+    gb.box('fabricCoral', 0.02, 0.26, 0.5, 0.0, 6.3, 0.30);
+  } else if (variant === 'speedboat') {
+    // ---- 快艇: navy/coral streamlined hull, raked wraparound windscreen, helm wheel, bench seats, outboard engine
+    gb.sphere('_b', 1, 0, 0.02, 0.05, { seg: 16, sx: 0.98, sy: 0.55, sz: 3.05 });          // hull, 1.96 × 1.1 × 6.1
+    gb.sphere('steelDark', 1, 0, -0.14, 0.05, { seg: 14, sx: 0.93, sy: 0.4, sz: 2.98 });  // dark keel band
+    gb.sphere('_b', 0.5, 0, 0.1, 2.72, { seg: 12, sx: 0.84, sy: 0.62, sz: 1.35 });        // pointed nose → z ≈ 3.4
+    gb.sphere('_b', 1, 0, 0.44, 1.65, { seg: 12, sx: 0.78, sy: 0.22, sz: 1.5 });          // foredeck hump
+    gb.sphere('_f', 1, 0, 0.1, 0.05, { seg: 14, sx: 1.01, sy: 0.13, sz: 3.08 });          // coral waterline stripe
+    gb.box('_a', 1.38, 0.08, 3.8, 0, 0.56, -0.55);                                         // accent deck band
+    gb.box('_s', 1.3, 0.14, 3.4, 0, 0.5, -0.55);                                           // navy gunwale base: fills under the band to the hull
+    // side flashes
+    gb.box('_a', 0.03, 0.11, 3.1, 0.97, 0.3, 0.1); gb.box('_a', 0.03, 0.11, 3.1, -0.97, 0.3, 0.1);
+    gb.box('_f', 0.03, 0.09, 2.5, 0.98, 0.16, 0.2); gb.box('_f', 0.03, 0.09, 2.5, -0.98, 0.16, 0.2);
+    // raked curved windscreen (cylinder slice) + chrome rim + struts
+    {
+      const R = 0.62, HALF = 0.78, HH = 0.42, CX = 0, CY = 0.86, CZ = 0.62, TILT = -0.55;
+      const cs = Math.cos(TILT), sn = Math.sin(TILT);
+      const arcPt = (ang, yy, rr = R) => {
+        const x = rr * Math.sin(ang), z0 = rr * Math.cos(ang);
+        return [CX + x, CY + yy * cs - z0 * sn, CZ + yy * sn + z0 * cs];
+      };
+      gb.geo('screen', new THREE.CylinderGeometry(R, R, HH, 12, 1, true, -HALF, HALF * 2), CX, CY, CZ, TILT, 0, 0);
+      const top = [], bot = [];
+      for (let k = 0; k <= 10; k++) { const a = -HALF + (HALF * 2) * k / 10; top.push(arcPt(a, HH / 2)); bot.push(arcPt(a, -HH / 2 + 0.01)); }
+      gb.tube('chrome', top, 0.018, { radial: 5, step: 0.4 });
+      gb.tube('chrome', bot, 0.016, { radial: 5, step: 0.4 });
+      gb.tube('chrome', [top[0], [CX - 0.62, 0.56, CZ + 0.5]], 0.016, { radial: 5 });
+      gb.tube('chrome', [top[top.length - 1], [CX + 0.62, 0.56, CZ + 0.5]], 0.016, { radial: 5 });
+    }
+    // dashboard + helm wheel (brass rim, dark spokes)
+    gb.box('_s', 1.16, 0.3, 0.34, 0, 0.86, gripZ + 0.2);
+    gb.box('_a', 0.5, 0.07, 0.02, 0, 0.95, gripZ + 0.04);
+    wheel('steelDark', 'brass');
+    gb.rod('steelDark', 0, gripY - 0.06, gripZ + 0.04, 0, gripY + 0.12, gripZ, 0.045, 6);
+    // bench seats (cream with a navy piping stripe) + low rear sun pad — the bench cushion sits on the deck band
+    gb.box('canvasCream', 1.3, 0.18, 0.56, 0, seatY - 0.54, seatZ);
+    gb.box('canvasCream', 1.3, 0.34, 0.11, 0, seatY - 0.33, seatZ - 0.34, 0, -0.16);
+    gb.box('_s', 1.32, 0.05, 0.58, 0, seatY - 0.48, seatZ);
+    gb.box('canvasCream', 1.26, 0.12, 0.5, 0, 0.62, -2.15);
+    gb.box('_a', 1.28, 0.05, 0.52, 0, 0.66, -2.15);
+    // transom board (bridges hull top → outboard) + outboard engine: cowl + accent stripe + lower unit + prop
+    gb.box('_b', 1.06, 0.34, 0.16, 0, 0.42, -2.72);
+    gb.box('steelDark', 0.5, 0.62, 0.5, 0, 0.44, -3.06);
+    gb.box('_a', 0.54, 0.14, 0.54, 0, 0.7, -3.06);
+    gb.box('steelDark', 0.16, 0.62, 0.26, 0, -0.06, -3.12);
+    gb.cyl('brass', 0.14, 0.14, 0.05, 0, -0.3, -3.25, { rx: Math.PI / 2, seg: 10 });
+    // bow pulpit: an arch on stanchions sunk into the foredeck / bow (no floating bar); the centre post carries the
+    // chrome headlight housing (lens = headlightLamp); marker domes half-sunk in the foredeck; stern pole on the transom
+    gb.tube('chrome', [[-0.34, 0.66, 1.45], [-0.32, 0.72, 2.0], [-0.20, 0.66, 2.55], [0, 0.64, 2.98], [0.20, 0.66, 2.55], [0.32, 0.72, 2.0], [0.34, 0.66, 1.45]], 0.022, { radial: 5, step: 0.5 });
+    for (const sgn of [-1, 1]) {
+      gb.rod('chrome', sgn * 0.34, 0.66, 1.45, sgn * 0.34, 0.40, 1.45, 0.02, 5);          // feet inside the foredeck hump (surface 0.49)
+      gb.rod('chrome', sgn * 0.32, 0.72, 2.0, sgn * 0.32, 0.38, 2.0, 0.02, 5);            // feet inside the hump (surface 0.48)
+      gb.rod('chrome', sgn * 0.20, 0.66, 2.55, sgn * 0.20, 0.28, 2.55, 0.02, 5);          // feet inside the nose (surface 0.36)
+    }
+    gb.rod('chrome', 0, 0.30, 2.98, 0, 0.80, 2.98, 0.026, 5);                              // centre post: 0.09 m into the nose (surface 0.39) → lamp
+    gb.cyl('chrome', 0.085, 0.1, 0.1, 0, 0.78, 3.0, { rx: Math.PI / 2, seg: 14 });
+    gb.sphere('headlightLamp', 0.07, 0, 0.78, 3.06, { seg: 10 });
+    gb.sphere('_a', 0.045, 0.30, 0.50, 1.95, { seg: 8 }); gb.sphere('_a', 0.045, -0.30, 0.50, 1.95, { seg: 8 });
+    gb.rod('steelWhite', 0.32, 0.5, -2.74, 0.32, 1.36, -2.78, 0.025, 5);                  // base inside the transom board
+    gb.box('fabricYellow', 0.02, 0.24, 0.42, 0.32, 1.24, -2.97);
+  } else {
+    // ---- 小艇: coral-bottomed white dinghy with mint gunwale, wooden thwarts + floor, oars and a small outboard
+    gb.sphere('_f', 1, 0, -0.1, 0, { seg: 14, sx: 0.78, sy: 0.38, sz: 2.0 });              // coral lower hull, 1.56 × 0.76 × 4.0
+    gb.sphere('_b', 1, 0, 0.22, 0, { seg: 16, sx: 0.8, sy: 0.4, sz: 2.06 });              // white upper hull (top 0.62)
+    gb.box('planks', 1.08, 0.06, 2.5, 0, 0.42, -0.05);                                    // wooden floor boards
+    // mint gunwale rails along both sheer lines + bow cap
+    for (const sgn of [-1, 1]) {
+      gb.tube('_a', [[sgn * 0.4, 0.57, 1.78], [sgn * 0.64, 0.6, 1.05], [sgn * 0.79, 0.6, 0.1], [sgn * 0.74, 0.6, -0.9], [sgn * 0.5, 0.6, -1.75]], 0.05, { radial: 5, step: 0.6 });
+    }
+    gb.torus('_a', 0.36, 0.05, 0, 0.57, 1.82, { rx: Math.PI / 2, rs: 5, ts: 12, arc: Math.PI });
+    gb.box('_a', 1.04, 0.12, 0.1, 0, 0.58, -1.82);                                        // transom cap
+    // thwarts: helm bench (rider) + bow bench
+    gb.box('planks', 1.28, 0.08, 0.36, 0, seatY - 0.49, seatZ);
+    gb.box('planks', 1.16, 0.08, 0.32, 0, 0.5, 0.82);
+    // low console + wheel (planks rim, brass spokes)
+    gb.box('_b', 0.5, 0.3, 0.22, 0, 0.5, gripZ + 0.02);
+    wheel('brass', 'planks');
+    gb.rod('brass', 0, gripY - 0.04, gripZ + 0.02, 0, gripY + 0.12, gripZ, 0.04, 6);
+    // oars stowed along the gunwales
+    for (const sgn of [-1, 1]) {
+      gb.rod('planks', sgn * 0.58, 0.66, 1.2, sgn * 0.58, 0.66, -1.3, 0.028, 5);
+      gb.box('planks', 0.15, 0.03, 0.55, sgn * 0.58, 0.66, 1.4);
+    }
+    // small outboard: cowl + accent lid + shaft + prop
+    gb.box('steelDark', 0.32, 0.42, 0.34, 0, 0.4, -2.02);
+    gb.box('_a', 0.35, 0.1, 0.37, 0, 0.58, -2.02);
+    gb.box('steelDark', 0.1, 0.52, 0.16, 0, -0.08, -2.06);
+    gb.cyl('brass', 0.1, 0.1, 0.04, 0, -0.28, -2.16, { rx: Math.PI / 2, seg: 8 });
+    // bow ring + small bow lamp (headlightLamp lens)
+    gb.torus('chrome', 0.06, 0.018, 0, 0.45, 2.02, { rs: 5, ts: 10 });
+    gb.cyl('chrome', 0.055, 0.07, 0.07, 0, 0.52, 1.68, { rx: Math.PI / 2, seg: 10 });
+    gb.sphere('headlightLamp', 0.045, 0, 0.52, 1.72, { seg: 8 });
+  }
+}
+
 export function createJetski(ctx, opts = {}) {
   const { M, atlas, scene, col, B } = ctx;
   const sea = ctx.sea || null;
   const ferry = opts.ferry || null;
   const anchor = opts.anchor || null;   // interactable entry in ctx.interactables, moved to wherever the player steps off
-  // One fleet member: id / name / livery / berth / anchor home. Defaults = the original east-beach berth (珊瑚号).
+  // One fleet member: id / name / livery / berth / anchor home / variant. Defaults = the original east-beach berth (珊瑚号).
   const D = opts.def || {};
+  const VARIANT = BOAT_VARIANTS[D.variant] ? D.variant : 'jetski';
+  const W = BOAT_VARIANTS[VARIANT];
   const RIDE_ID = D.id || 'jetski';
   const RIDE_NAME = D.name || '海风摩托艇';
   const PAL = D.palette || { body: 'steelCoral', accent: 'steelYellow', flash: 'steelTeal', signBg: '#1f3556', flag: 'fabricCoral', ring: 'steelCoral' };
   const ANCHOR_HOME = D.anchor || { x: 106, z: 44, y: 0, r: 6.2 };
   const ANCHOR_R = 6.4;   // generous beach boarding radius (main.js also allows standing right next to the hull)
+  const fleet = opts.fleet || null;   // every watercraft in the park (this boat collides with the others where they float)
 
   // Home berth: just off its beach waterline, bow pointing out to sea. (Default: east beach z = 44, +x seaward.)
   const HOME_Z = D.z !== undefined ? D.z : 44;
-  const HOME_X = D.x !== undefined ? D.x : shoreX(HOME_Z) + 3.9;
+  const HOME_X = D.x !== undefined ? D.x : shoreX(HOME_Z) + W.homeOff;
   const HOME_H = D.h !== undefined ? D.h : Math.PI / 2;
   // Navigable sea: east + north + south seas around the peninsula (west is mainland), enlarged with the four islands
   // (east to x≈208 off 椰风岛, north to z≈-180 off 听潮岛, south to z≈188 off 珊瑚岛) and a 16–20 m margin to the border.
   // Outer box (world.js ARENA) + a coast buffer: any point closer than `shoreGap` metres to land is pushed back out to sea.
   const WARN_DIST = 14;   // start warning this many metres before the sea border / shoreline clamp
-  const MAX_F = 14.0, MAX_R = -4.2, RADIUS = 1.05;
-  // Handlebar grips (boat-local): the rider's hands are posed onto these points in character.js.
-  const GRIP_L = [-0.34, 0.97, 0.33], GRIP_R = [0.34, 0.97, 0.33];
+  const MAX_F = W.maxF, MAX_R = W.maxR, RADIUS = W.radius;
+  // Handlebar grips / helm rim points (boat-local): the rider's hands are posed onto these points in character.js.
+  const SEAT_Y = D.seat ? D.seat[0] : 1.08, SEAT_Z = D.seat ? D.seat[1] : -0.35;
+  const GRIP_L = [-0.34, SEAT_Y - 0.11, SEAT_Z + 0.68], GRIP_R = [0.34, SEAT_Y - 0.11, SEAT_Z + 0.68];
 
   // ---------------------------------------------------------------- model
-  const boat = new THREE.Group(); boat.name = 'jetski-' + RIDE_ID;
+  const boat = new THREE.Group(); boat.name = 'watercraft-' + RIDE_ID; boat.userData.variant = VARIANT;
   boat.rotation.order = 'YXZ';
   scene.add(boat);
+  // animated sail rigs (sailboat only): { main, jib } THREE.Groups pivoting on the mast, driven in placeBoat()
+  const rigs = { main: null, jib: null };
   {
     const gb = new GeoBuilder({ ...M, _b: M[PAL.body], _a: M[PAL.accent], _s: M.steelNavy, _m: M[PAL.flash], _t: M.neonCyan }, atlas);
-    // dark lower hull + vivid coral upper body (bow toward +z)
-    gb.sphere('steelDark', 0.62, 0, -0.06, 0.1, { seg: 12, sx: 0.78, sy: 0.38, sz: 2.08 });
-    gb.sphere('_b', 0.62, 0, 0.12, 0.1, { seg: 14, sx: 0.86, sy: 0.42, sz: 2.12 });
-    gb.sphere('_b', 0.34, 0, 0.2, 1.18, { seg: 10, sx: 0.9, sy: 0.55, sz: 1.15 });      // nose cone
-    // yellow accent stripes + rear boarding step
-    gb.box('_a', 0.96, 0.05, 1.55, 0, 0.33, 0.05);
-    gb.box('_a', 0.03, 0.13, 1.25, 0.5, 0.12, 0.12); gb.box('_a', 0.03, 0.13, 1.25, -0.5, 0.12, 0.12);
-    gb.box('steelWhite', 0.62, 0.07, 0.42, 0, 0.3, -1.1);
-    // seat (navy) + backrest (rider sits centred at z ≈ -0.35)
-    gb.box('_s', 0.46, 0.2, 1.02, 0, 0.5, -0.4);
-    gb.box('_s', 0.46, 0.3, 0.2, 0, 0.66, -0.93, 0, -0.18);
-    gb.box('_s', 0.5, 0.08, 0.3, 0, 0.4, -0.92);
-    // cream racing stripe along the hood + teal side flash (coral / cream / teal / mustard livery)
-    gb.box('canvasCream', 0.3, 0.03, 1.0, 0, 0.345, 0.42);
-    gb.box('_m', 0.02, 0.05, 0.9, 0.505, 0.2, 0.62); gb.box('_m', 0.02, 0.05, 0.9, -0.505, 0.2, 0.62);
-    // handlebar (close to the rider): column + cross bar + coral grips
-    gb.rod('steelDark', 0, 0.42, 0.3, 0, 0.95, 0.33, 0.06, 8);
-    gb.box('_a', 0.14, 0.3, 0.1, 0, 0.58, 0.27, 0, 0.25);                               // yellow stem shroud
-    gb.box('steelDark', 0.72, 0.06, 0.06, 0, 0.97, 0.33);
-    gb.cyl('_b', 0.05, 0.05, 0.16, GRIP_R[0], GRIP_R[1], GRIP_R[2], { seg: 8, rz: Math.PI / 2 });
-    gb.cyl('_b', 0.05, 0.05, 0.16, GRIP_L[0], GRIP_L[1], GRIP_L[2], { seg: 8, rz: Math.PI / 2 });
-    // instrument pod behind the bars (glowing cyan screen)
-    gb.box('steelDark', 0.2, 0.1, 0.16, 0, 0.7, 0.42, 0, -0.35);
-    gb.box('_t', 0.15, 0.015, 0.1, 0, 0.753, 0.42, 0, -0.35);
-    // real windscreen: a narrow curved sheet (a slice of a vertical cylinder, 10 segments, 0.38 m tall), raked back ~26°,
-    // instead of a sphere/ellipsoid ball. Chrome frame follows the top edge + two side struts down to the hood.
-    {
-      const R = 0.4, HALF = 0.62, HH = 0.38, CX = 0, CY = 0.74, CZ = 0.44, TILT = -0.46;
-      const cs = Math.cos(TILT), sn = Math.sin(TILT);
-      const arcPt = (ang, yy, rr = R) => {
-        const x = rr * Math.sin(ang), y0 = yy, z0 = rr * Math.cos(ang);
-        return [CX + x, CY + y0 * cs - z0 * sn, CZ + y0 * sn + z0 * cs];
-      };
-      // curved glass sheet: open-ended cylinder slice facing +z, only the front arc (thetaStart/-Length)
-      const sheet = new THREE.CylinderGeometry(R, R, HH, 10, 1, true, -HALF, HALF * 2);
-      gb.geo('screen', sheet, CX, CY, CZ, TILT, 0, 0);
-      // chrome top rim (tube through points along the arc) + bottom rim + 2 side struts
-      const top = [], bot = [], strutL = [], strutR = [];
-      for (let k = 0; k <= 8; k++) {
-        const a = -HALF + (HALF * 2) * k / 8;
-        top.push(arcPt(a, HH / 2)); bot.push(arcPt(a, -HH / 2 + 0.01));
+    if (VARIANT === 'jetski') {
+      // dark lower hull + vivid coral upper body (bow toward +z)
+      gb.sphere('steelDark', 0.62, 0, -0.06, 0.1, { seg: 12, sx: 0.78, sy: 0.38, sz: 2.08 });
+      gb.sphere('_b', 0.62, 0, 0.12, 0.1, { seg: 14, sx: 0.86, sy: 0.42, sz: 2.12 });
+      gb.sphere('_b', 0.34, 0, 0.2, 1.18, { seg: 10, sx: 0.9, sy: 0.55, sz: 1.15 });      // nose cone
+      // yellow accent stripes + rear boarding step
+      gb.box('_a', 0.96, 0.05, 1.55, 0, 0.33, 0.05);
+      gb.box('_a', 0.03, 0.13, 1.25, 0.5, 0.12, 0.12); gb.box('_a', 0.03, 0.13, 1.25, -0.5, 0.12, 0.12);
+      gb.box('steelWhite', 0.62, 0.07, 0.42, 0, 0.3, -1.1);
+      // seat (navy) + backrest (rider sits centred at z ≈ -0.35)
+      gb.box('_s', 0.46, 0.2, 1.02, 0, 0.5, -0.4);
+      gb.box('_s', 0.46, 0.3, 0.2, 0, 0.66, -0.93, 0, -0.18);
+      gb.box('_s', 0.5, 0.08, 0.3, 0, 0.4, -0.92);
+      // cream racing stripe along the hood + teal side flash (coral / cream / teal / mustard livery)
+      gb.box('canvasCream', 0.3, 0.03, 1.0, 0, 0.345, 0.42);
+      gb.box('_m', 0.02, 0.05, 0.9, 0.505, 0.2, 0.62); gb.box('_m', 0.02, 0.05, 0.9, -0.505, 0.2, 0.62);
+      // handlebar (close to the rider): column + cross bar + coral grips
+      gb.rod('steelDark', 0, 0.42, 0.3, 0, 0.95, 0.33, 0.06, 8);
+      gb.box('_a', 0.14, 0.3, 0.1, 0, 0.58, 0.27, 0, 0.25);                               // yellow stem shroud
+      gb.box('steelDark', 0.72, 0.06, 0.06, 0, 0.97, 0.33);
+      gb.cyl('_b', 0.05, 0.05, 0.16, GRIP_R[0], GRIP_R[1], GRIP_R[2], { seg: 8, rz: Math.PI / 2 });
+      gb.cyl('_b', 0.05, 0.05, 0.16, GRIP_L[0], GRIP_L[1], GRIP_L[2], { seg: 8, rz: Math.PI / 2 });
+      // instrument pod behind the bars (glowing cyan screen)
+      gb.box('steelDark', 0.2, 0.1, 0.16, 0, 0.7, 0.42, 0, -0.35);
+      gb.box('_t', 0.15, 0.015, 0.1, 0, 0.753, 0.42, 0, -0.35);
+      // real windscreen: a narrow curved sheet (a slice of a vertical cylinder, 10 segments, 0.38 m tall), raked back ~26°,
+      // instead of a sphere/ellipsoid ball. Chrome frame follows the top edge + two side struts down to the hood.
+      {
+        const R = 0.4, HALF = 0.62, HH = 0.38, CX = 0, CY = 0.74, CZ = 0.44, TILT = -0.46;
+        const cs = Math.cos(TILT), sn = Math.sin(TILT);
+        const arcPt = (ang, yy, rr = R) => {
+          const x = rr * Math.sin(ang), y0 = yy, z0 = rr * Math.cos(ang);
+          return [CX + x, CY + y0 * cs - z0 * sn, CZ + y0 * sn + z0 * cs];
+        };
+        // curved glass sheet: open-ended cylinder slice facing +z, only the front arc (thetaStart/-Length)
+        const sheet = new THREE.CylinderGeometry(R, R, HH, 10, 1, true, -HALF, HALF * 2);
+        gb.geo('screen', sheet, CX, CY, CZ, TILT, 0, 0);
+        // chrome top rim (tube through points along the arc) + bottom rim + 2 side struts
+        const top = [], bot = [], strutL = [], strutR = [];
+        for (let k = 0; k <= 8; k++) {
+          const a = -HALF + (HALF * 2) * k / 8;
+          top.push(arcPt(a, HH / 2)); bot.push(arcPt(a, -HH / 2 + 0.01));
+        }
+        for (let k = 0; k <= 6; k++) {
+          const q = 1 - k / 6;
+          strutL.push(arcPt(-HALF, HH / 2 - 0.02 - (HH * 0.55) * q));
+          strutR.push(arcPt(HALF, HH / 2 - 0.02 - (HH * 0.55) * q));
+        }
+        gb.tube('chrome', top, 0.016, { radial: 5, step: 0.4 });
+        gb.tube('chrome', bot, 0.014, { radial: 5, step: 0.4 });
+        gb.tube('chrome', [strutL[0], [CX - 0.2 * Math.sin(HALF), 0.42, 0.5], [CX - 0.19 * Math.sin(HALF), 0.38, 0.56]], 0.014, { radial: 5 });
+        gb.tube('chrome', [strutR[0], [CX + 0.2 * Math.sin(HALF), 0.42, 0.5], [CX + 0.19 * Math.sin(HALF), 0.38, 0.56]], 0.014, { radial: 5 });
       }
-      for (let k = 0; k <= 6; k++) {
-        const q = 1 - k / 6;
-        strutL.push(arcPt(-HALF, HH / 2 - 0.02 - (HH * 0.55) * q));
-        strutR.push(arcPt(HALF, HH / 2 - 0.02 - (HH * 0.55) * q));
-      }
-      gb.tube('chrome', top, 0.016, { radial: 5, step: 0.4 });
-      gb.tube('chrome', bot, 0.014, { radial: 5, step: 0.4 });
-      gb.tube('chrome', [strutL[0], [CX - 0.2 * Math.sin(HALF), 0.42, 0.5], [CX - 0.19 * Math.sin(HALF), 0.38, 0.56]], 0.014, { radial: 5 });
-      gb.tube('chrome', [strutR[0], [CX + 0.2 * Math.sin(HALF), 0.42, 0.5], [CX + 0.19 * Math.sin(HALF), 0.38, 0.56]], 0.014, { radial: 5 });
+      // chrome-bezelled warm headlight + two small mustard marker lamps on the nose
+      gb.cyl('chrome', 0.115, 0.135, 0.1, 0, 0.42, 1.36, { rx: Math.PI / 2, seg: 14 });
+      gb.sphere('headlightLamp', 0.085, 0, 0.42, 1.41, { seg: 10 });
+      gb.sphere('_a', 0.045, 0.3, 0.3, 1.12, { seg: 8 }); gb.sphere('_a', 0.045, -0.3, 0.3, 1.12, { seg: 8 });
+      // bow tow eye (chrome) + jet nozzle at the stern
+      gb.torus('chrome', 0.06, 0.018, 0, 0.36, 1.62, { rs: 5, ts: 10 });
+      gb.cyl('steelDark', 0.1, 0.14, 0.3, 0, 0.04, -1.24, { rx: Math.PI / 2, seg: 10 });
+    } else {
+      buildVariantModel(gb, VARIANT, PAL, SEAT_Y, SEAT_Z, SEAT_Y - 0.11, SEAT_Z + 0.68, rigs);
     }
-    // chrome-bezelled warm headlight + two small mustard marker lamps on the nose
-    gb.cyl('chrome', 0.115, 0.135, 0.1, 0, 0.42, 1.36, { rx: Math.PI / 2, seg: 14 });
-    gb.sphere('headlightLamp', 0.085, 0, 0.42, 1.41, { seg: 10 });
-    gb.sphere('_a', 0.045, 0.3, 0.3, 1.12, { seg: 8 }); gb.sphere('_a', 0.045, -0.3, 0.3, 1.12, { seg: 8 });
-    // bow tow eye (chrome) + jet nozzle at the stern
-    gb.torus('chrome', 0.06, 0.018, 0, 0.36, 1.62, { rs: 5, ts: 10 });
-    gb.cyl('steelDark', 0.1, 0.14, 0.3, 0, 0.04, -1.24, { rx: Math.PI / 2, seg: 10 });
     gb.finalize(boat);
   }
-  const seat = makeSeat(boat, 0, 1.08, -0.35, 0);
+  if (rigs.main) boat.add(rigs.main);
+  if (rigs.jib) boat.add(rigs.jib);
+  const seat = makeSeat(boat, 0, SEAT_Y, SEAT_Z, 0);
   const headMat = M.headlightLamp;
 
   // ---------------------------------------------------------------- wake foam + spray (one instanced pool → 1 draw call)
@@ -149,7 +400,7 @@ export function createJetski(ctx, opts = {}) {
     ].join('\n'),
   });
   const wake = new THREE.InstancedMesh(wakeGeo, wakeMat, WAKE_N);
-  wake.name = 'jetski-wake'; wake.frustumCulled = false; wake.renderOrder = 3;
+  wake.name = 'watercraft-wake-' + RIDE_ID; wake.frustumCulled = false; wake.renderOrder = 3;
   scene.add(wake);
   const wakeParts = Array.from({ length: WAKE_N }, () => ({ life: 1, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, gy: -99, s0: 0.4, s1: 1.2, a0: 0.8, grav: 0, alpha: 0 }));
   let wakeNext = 0, wakeAccV = 0, wakeAccC = 0, wakeAccS = 0, wakeAccT = 0;
@@ -161,7 +412,7 @@ export function createJetski(ctx, opts = {}) {
   }
 
   // ---------------------------------------------------------------- berth landmark (static, merged into park B): sign + flag + sand ring + marker buoys
-  // Makes each jet ski easy to spot from afar: a "海风摩托艇 / JET SKI" board (drawSignText auto-fit), a tall coloured
+  // Makes each boat easy to spot from afar: a "海风摩托艇 / JET SKI" (or 帆船 / 快艇 / 小艇) board (drawSignText auto-fit), a tall coloured
   // pennant, a coloured ring painted on the sand around the boarding spot and two small coloured marker buoys off the bow.
   if (B) {
     const ax = ANCHOR_HOME.x, az = ANCHOR_HOME.z;
@@ -181,20 +432,22 @@ export function createJetski(ctx, opts = {}) {
       for (const px of [-1.05, 1.05]) { B.boxB('steelWhite', 0.1, 1.75, 0.1, px, 0, 0); B.boxB('concrete', 0.28, 0.18, 0.28, px, 0, 0); }
       B.box('stuccoNavy', 2.35, 0.66, 0.09, 0, 1.72, 0);
       B.box('stuccoNavy', 2.35, 0.66, 0.09, 0, 1.72, -0.005);
-      B.sign('海风摩托艇', { bg: PAL.signBg || '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'JET SKI · ' + RIDE_NAME.replace('海风摩托艇 · ', '') + ' · 骑上出发' }, 2.2, 0.6, 0, 1.72, 0.055, 0);
+      const signTitle = D.signTitle || '海风摩托艇';
+      const signSub = D.signSub || ('JET SKI · ' + RIDE_NAME.replace('海风摩托艇 · ', '') + ' · 骑上出发');
+      B.sign(signTitle, { bg: PAL.signBg || '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: signSub }, 2.2, 0.6, 0, 1.72, 0.055, 0);
       B.popFrame();
-      col.addCircle(sx + Math.cos(ry) * 1.05, sz - Math.sin(ry) * 1.05, 0.2, 'jetski-sign');
-      col.addCircle(sx - Math.cos(ry) * 1.05, sz + Math.sin(ry) * 1.05, 0.2, 'jetski-sign');
+      col.addCircle(sx + Math.cos(ry) * 1.05, sz - Math.sin(ry) * 1.05, 0.2, 'watercraft-sign');
+      col.addCircle(sx - Math.cos(ry) * 1.05, sz + Math.sin(ry) * 1.05, 0.2, 'watercraft-sign');
     }
     // tall coloured pennant on a pole on the other side
     {
-      const fx = ax - along[0] * 3.2 + inland[0] * 1.0, fz = az - along[1] * 3.2 + inland[1] * 1.0;
-      const fy = walkH(fx, fz);
-      B.cylB('steelWhite', 0.05, 0.07, 3.6, fx, fy, fz, { seg: 8 });
-      B.sphere('brass', 0.1, fx, fy + 3.68, fz, { seg: 8 });
-      B.geo(PAL.flag || 'fabricCoral', new THREE.PlaneGeometry(1.35, 0.72).toNonIndexed(), fx + 0.7 * along[0] + 0.02, fy + 3.15, fz + 0.7 * along[1], 0, ryOf(along));
-      B.cylB('concrete', 0.16, 0.22, 0.14, fx, fy, fz, { seg: 8 });
-      col.addCircle(fx, fz, 0.16, 'jetski-flag');
+      const fx2 = ax - along[0] * 3.2 + inland[0] * 1.0, fz2 = az - along[1] * 3.2 + inland[1] * 1.0;
+      const fy = walkH(fx2, fz2);
+      B.cylB('steelWhite', 0.05, 0.07, 3.6, fx2, fy, fz2, { seg: 8 });
+      B.sphere('brass', 0.1, fx2, fy + 3.68, fz2, { seg: 8 });
+      B.geo(PAL.flag || 'fabricCoral', new THREE.PlaneGeometry(1.35, 0.72).toNonIndexed(), fx2 + 0.7 * along[0] + 0.02, fy + 3.15, fz2 + 0.7 * along[1], 0, ryOf(along));
+      B.cylB('concrete', 0.16, 0.22, 0.14, fx2, fy, fz2, { seg: 8 });
+      col.addCircle(fx2, fz2, 0.16, 'watercraft-flag');
     }
     // two coloured marker buoys floating just off the bow (lateral along the shore) + tiny pennants
     for (const sgn of [-1, 1]) {
@@ -233,16 +486,25 @@ export function createJetski(ctx, opts = {}) {
     const fx = Math.sin(st.h), fz = Math.cos(st.h);
     const wy = waveY(st.x, st.z, t);
     st.y = wy + 0.06;
-    const bowY = waveY(st.x + fx * 1.3, st.z + fz * 1.3, t), sternY = waveY(st.x - fx * 1.3, st.z - fz * 1.3, t);
-    const wavePitch = clamp((sternY - bowY) * 0.55, -0.16, 0.16);
+    const bowY = waveY(st.x + fx * W.waveSpan, st.z + fz * W.waveSpan, t), sternY = waveY(st.x - fx * W.waveSpan, st.z - fz * W.waveSpan, t);
+    const wavePitch = clamp((sternY - bowY) * W.wavePitchK, -0.2, 0.2);
     const spK = clamp(Math.abs(st.vf) / MAX_F, 0, 1);
     // right turn (steer > 0) leans the hull to its right: +rotation.z tilts the top toward the model's right (-x local)
-    const rollT = st.steer * spK * 0.42 + Math.sin(t * 1.3) * 0.03;
-    const pitchT = wavePitch + (st.riding ? -st.thrust * 0.045 - spK * 0.035 : 0);
+    const rollT = st.steer * spK * W.roll + Math.sin(t * W.swayRate) * W.rollIdle;
+    const pitchT = wavePitch + (st.riding ? -st.thrust * W.thrustPitch - spK * W.spPitch : 0);
     const k = dt > 0 ? 1 - Math.exp(-dt * 6.5) : 1;
     st.roll += (rollT - st.roll) * k; st.pitch += (pitchT - st.pitch) * k;
     boat.position.set(st.x, st.y, st.z);
     boat.rotation.set(st.pitch, st.h, st.roll);
+    // sailboat rigs (visual only — never touches the physics): both sails swing with the helm input + the hull
+    // lean and breathe with the wind. Base pose = 0 (straight along the keel); with no helm input and (almost) no
+    // speed only a tiny natural sway (±2.7° main / ±2.5° jib) is left, so a parked boat looks straight.
+    if (rigs.main) {
+      rigs.main.rotation.y = 0.28 * st.steer * spK + 0.6 * st.roll + 0.02 * Math.sin(t * 1.4);
+      rigs.jib.rotation.y = -0.22 * st.steer * spK + 0.5 * st.roll + 0.022 * Math.sin(t * 1.1 + 1);
+      const bulge = 1 + 0.10 * spK + 0.035 * Math.sin(t * 2.3) * (0.3 + 0.7 * spK);   // sail belly (fades out at rest)
+      rigs.main.scale.x = bulge; rigs.jib.scale.x = bulge;
+    }
   }
 
   // Soft circle collision with a VISIBLE object: push the boat out and kill the inward velocity (small bounce + bump event).
@@ -367,32 +629,32 @@ export function createJetski(ctx, opts = {}) {
     let vl = vel.x * rx + vel.z * rz;
     // throttle / brake / reverse
     if (thrust > 0.04) {
-      vf += (vf < 0 ? 9.0 : 6.4) * thrust * dt;          // braking out of reverse is stronger
+      vf += (vf < 0 ? W.accFRev : W.accF) * thrust * dt;          // braking out of reverse is stronger
     } else if (thrust < -0.04) {
-      vf += (vf > 0 ? 7.0 : 4.2) * thrust * dt;
+      vf += (vf > 0 ? W.accBRev : W.accB) * thrust * dt;
     }
     vf = clamp(vf, MAX_R, MAX_F);
     if (Math.abs(thrust) < 0.04) {
-      vf -= 0.42 * vf * dt + Math.sign(vf) * Math.min(Math.abs(vf), 0.55 * dt);   // glide / water drag
+      vf -= W.dragLin * vf * dt + Math.sign(vf) * Math.min(Math.abs(vf), W.dragConst * dt);   // glide / water drag
     } else {
-      vf -= vf * 0.06 * dt;
+      vf -= vf * W.thrustDrag * dt;
     }
     // keep the world-space velocity, then turn the hull: the velocity lags behind the new heading (= carving inertia)
     let vx = fx * vf + rx * vl, vz = fz * vf + rz * vl;
-    const spK = clamp(Math.abs(vf) / 6.0, 0, 1);
+    const spK = clamp(Math.abs(vf) / W.yawSpK, 0, 1);
     const dir = vf < -0.3 ? -1 : 1;        // backing up: the bow swings the opposite way (like reversing a car)
-    const yawRate = steer * (0.25 + 0.95 * spK) * 1.15 * dir;
+    const yawRate = steer * (W.yawBase + W.yawSp * spK) * W.yawRate * dir;
     st.h -= yawRate * dt;                  // steer right (D / joystick right) → h decreases → bow turns right
     const fx2 = Math.sin(st.h), fz2 = Math.cos(st.h), rx2 = -Math.cos(st.h), rz2 = Math.sin(st.h);
     const vf2 = vx * fx2 + vz * fz2;
     let vl2 = vx * rx2 + vz * rz2;
-    vl2 *= Math.exp(-dt * 5.0 - Math.abs(steer) * 1.2 * dt);              // lateral grip (looser while steering → slight slide)
-    const driftCap = Math.abs(vf2) * 0.38 + 0.4;
+    vl2 *= Math.exp(-dt * W.grip - Math.abs(steer) * W.gripSteer * dt);   // lateral grip (looser while steering → slight slide)
+    const driftCap = Math.abs(vf2) * W.drift + W.driftC;
     vl2 = clamp(vl2, -driftCap, driftCap);
     vx = fx2 * vf2 + rx2 * vl2; vz = fz2 * vf2 + rz2 * vl2;
     vel.x = vx; vel.z = vz;
 
-    // integrate in substeps so a fast jet ski cannot tunnel through the pier / island shore
+    // integrate in substeps so a fast boat cannot tunnel through the pier / island shore
     const sub = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / 0.35));
     for (let i = 0; i < sub; i++) {
       st.x += vel.x * dt / sub; st.z += vel.z * dt / sub;
@@ -403,6 +665,8 @@ export function createJetski(ctx, opts = {}) {
         for (let k = 0; k < list.length; k++) { const o = list[k]; hitCircle(o.x, o.z, o.r, o.kind); }
       }
       if (ferry && ferry.boatPos) { const bp = ferry.boatPos(); hitCircle(bp.x, bp.z, 3.6, 'ferry'); }
+      // the other moored / moving watercraft of the fleet (skip self)
+      if (fleet) for (let k = 0; k < fleet.length; k++) { const o = fleet[k]; if (o.id === RIDE_ID) continue; hitCircle(o.x, o.z, o.RADIUS, o.bumpTag); }
       hitIslands('island');
       clampArena();
     }
@@ -422,33 +686,34 @@ export function createJetski(ctx, opts = {}) {
 
     // wake: V-shaped foam arms + churned centre behind the stern, spray when accelerating, side arc when turning.
     // Everything scales with speed; nothing spawns when stopped / parked, so the trail fades out by itself.
+    // Per-variant multipliers tune the trail strength (speedboat big & long, sailboat a faint wake, dinghy light).
     const wSp = Math.abs(st.vf), wSpK = clamp(wSp / MAX_F, 0, 1);
     const lx = Math.cos(st.h), lz = -Math.sin(st.h);        // hull LEFT in world (boat-local +x)
     const sx0 = st.x - f3x * 1.25, sz0 = st.z - f3z * 1.25;  // stern centre
     const sy0 = waveY(sx0, sz0, t) + 0.07;
-    // 1) V arms: overlapping foam discs every 0.42 m travelled, pushed outward → two continuous diverging bands
-    wakeAccV += wSp * dt * (0.9 + 0.45 * wSpK);
-    while (wakeAccV > 0.42) {
-      wakeAccV -= 0.42;
+    // 1) V arms: overlapping foam discs every ~0.42 m travelled, pushed outward → two continuous diverging bands
+    wakeAccV += wSp * dt * (0.9 + 0.45 * wSpK) * W.wakeMul;
+    while (wakeAccV > 0.42 * W.wakeStep) {
+      wakeAccV -= 0.42 * W.wakeStep;
       const out = (0.5 + 0.65 * wSpK) * (0.85 + Math.random() * 0.3);
       for (const side of [-1, 1]) {
         spawnWake(sx0 + lx * side * 0.34, sy0, sz0 + lz * side * 0.34,
           lx * side * out - f3x * 0.15, 0, lz * side * out - f3z * 0.15,
-          0.52, 1.75 + 0.5 * wSpK, 1.55 + 0.55 * wSpK, 0.62);
+          0.52 * W.wakeSize, (1.75 + 0.5 * wSpK) * W.wakeSize, (1.55 + 0.55 * wSpK) * (0.85 + 0.15 * W.wakeSize), 0.62);
       }
     }
     // 2) centre churn: smaller, shorter-lived foam right behind the jet nozzle (fills the middle of the V)
-    wakeAccC += wSp * dt;
-    while (wakeAccC > 0.3) {
-      wakeAccC -= 0.3;
+    wakeAccC += wSp * dt * (0.75 + 0.25 * W.wakeMul);
+    while (wakeAccC > 0.3 * W.wakeStep) {
+      wakeAccC -= 0.3 * W.wakeStep;
       const j = (Math.random() - 0.5) * 0.5;
       spawnWake(sx0 + lx * j, sy0 + 0.005, sz0 + lz * j,
         lx * j * 0.9 + (Math.random() - 0.5) * 0.3, 0, lz * j * 0.9 + (Math.random() - 0.5) * 0.3,
-        0.6, 1.45 + 0.25 * wSpK, 0.78 + 0.3 * wSpK, 0.55);
+        0.6 * W.wakeSize, (1.45 + 0.25 * wSpK) * W.wakeSize, 0.78 + 0.3 * wSpK, 0.55);
     }
     // 3) acceleration spray (rooster tail): droplets thrown up and back from the stern, visible above the hull
-    if (thrust > 0.1 && wSp > 2.2) {
-      wakeAccS += dt * (2 + 16 * wSpK) * thrust;
+    if (W.spray > 0 && thrust > 0.1 && wSp > 2.2) {
+      wakeAccS += dt * (2 + 16 * wSpK) * thrust * W.spray;
       while (wakeAccS > 1) {
         wakeAccS -= 1;
         const side = Math.random() < 0.5 ? -1 : 1;
@@ -463,7 +728,7 @@ export function createJetski(ctx, opts = {}) {
     // 4) turn arc: when steering, a fan of spray is thrown out on the OUTSIDE of the turn (turning right → the hull's
     // left side), drifting sideways while the boat moves on → an arc that curves away from the wake
     if (Math.abs(steer) > 0.12 && wSp > 2) {
-      wakeAccT += dt * Math.abs(steer) * (6 + 26 * wSpK);
+      wakeAccT += dt * Math.abs(steer) * (6 + 26 * wSpK) * W.wakeMul;
       while (wakeAccT > 1) {
         wakeAccT -= 1;
         const side = steer > 0 ? 1 : -1;     // local +x (left) is the outside of a right turn
@@ -548,7 +813,7 @@ export function createJetski(ctx, opts = {}) {
         if (sz0) for (let di = 1.4; di <= 6.6; di += 0.4) _trySpot(x, southShore(x) - di, 'south', fx, fz);   // inland of the south coast is −z
       }
     }
-    // 3) island beaches: dry sand (islandH ≥ 0.22), collider-free, nearest to the jet ski
+    // 3) island beaches: dry sand (islandH ≥ 0.22), collider-free, nearest to the boat
     for (let i = 0; i < ISLANDS.length; i++) {
       const isl = ISLANDS[i];
       if (Math.hypot(isl.x - fx, isl.z - fz) > isl.rx + 45) continue;
@@ -562,16 +827,22 @@ export function createJetski(ctx, opts = {}) {
         }
       }
     }
-    // 4) fallback when the jet ski is in the middle of the open sea: the nearest of the island beaches / east beach already found
+    // 4) fallback when the boat is in the middle of the open sea: the nearest of the island beaches / east beach already found
     if (_best.d > 1e8) return { x: 100, z: 40, land: 'east' };
     return { x: _best.x, z: _best.z, land: _best.land };
   }
 
   // ---------------------------------------------------------------- ride object
+  const BUMP_TAG = VARIANT === 'jetski' ? 'jet' : VARIANT === 'sailboat' ? 'sail' : VARIANT === 'speedboat' ? 'speed' : 'dinghy';
+  const BUS_NAME = VARIANT === 'sailboat' ? '帆船' : VARIANT === 'speedboat' ? '快艇' : VARIANT === 'dinghy' ? '小艇' : '摩托艇';
   const ride = {
-    id: RIDE_ID, kind: 'jetski', name: RIDE_NAME, shortName: '海风摩托艇', done: false, seat: null, group: boat,
+    id: RIDE_ID, kind: 'jetski', variant: VARIANT, name: RIDE_NAME,
+    shortName: D.shortName || '海风摩托艇', done: false, seat: null, group: boat,
     palette: PAL, anchorHome: ANCHOR_HOME,
-    stat: '水上摩托 · 最高约 50km/h · 东 / 北 / 南三面海与四座小岛自由驾驶',
+    RADIUS, bumpTag: BUMP_TAG, maxF: MAX_F, fovAdd: W.fovAdd, camSmooth: W.camSmooth,
+    toastKey: D.toastKey || (VARIANT === 'jetski' ? 'jetski' : VARIANT),
+    lightType: D.lightType || VARIANT, ridePose: 'jetski',
+    stat: D.stat || '水上摩托 · 最高约 50km/h · 东 / 北 / 南三面海与四座小岛自由驾驶',
     home: { x: HOME_X, z: HOME_Z, heading: HOME_H },
     arena: ARENA,
     islands: ISLANDS,
@@ -583,17 +854,19 @@ export function createJetski(ctx, opts = {}) {
     get riding() { return st.riding; },
     get state() {
       return {
+        id: RIDE_ID, variant: VARIANT, name: RIDE_NAME, maxF: MAX_F, radius: RADIUS,
         riding: st.riding, x: +st.x.toFixed(3), y: +st.y.toFixed(3), z: +st.z.toFixed(3), heading: +st.h.toFixed(3),
         vf: +st.vf.toFixed(2), vl: +st.vl.toFixed(2), steer: +st.steer.toFixed(2), thrust: +st.thrust.toFixed(2),
         roll: +st.roll.toFixed(3), pitch: +st.pitch.toFixed(3), bumps: st.bumps, lastBump: st.lastBump,
         edges: st.edges, edge: st.edge, oob: st.oob, visitedIsland, lastBumpName: BUMP_NAME[st.lastBump] || '',
         edgeMargin: +st.edgeMargin.toFixed(2), edgeSide: st.edgeSide, warn: st.warn, warnKind: st.warnKind,
+        sail: rigs.main ? { main: +rigs.main.rotation.y.toFixed(3), jib: +rigs.jib.rotation.y.toFixed(3), bulge: +rigs.main.scale.x.toFixed(3) } : null,
         wakeActive: wakeParts.reduce((n, w) => n + (w.life < w.max ? 1 : 0), 0), wakePool: WAKE_N,
         home: { x: +HOME_X.toFixed(2), z: HOME_Z, heading: HOME_H }, arena: ARENA,
         anchor: anchor ? { x: +anchor.x.toFixed(2), z: +anchor.z.toFixed(2) } : null,
       };
     },
-    // R / teleport: put the jet ski back on its home berth and the interactable anchor back on the beach
+    // R / teleport: put the boat back on its home berth and the interactable anchor back on the beach
     returnHome() {
       st.riding = false; this.seat = null; visitedIsland = -1;
       stopAt(HOME_X, HOME_Z, HOME_H); st.lastBump = ''; st.edge = '';
@@ -602,15 +875,15 @@ export function createJetski(ctx, opts = {}) {
     },
     onBump(cb) { bumpCB = cb; },
     onEdge(cb) { edgeCB = cb; },
-    // debug / verification hook: drop the jet ski at (x,z) facing heading h with zero velocity
+    // debug / verification hook: drop the boat at (x,z) facing heading h with zero velocity
     debugSet(x, z, h = st.h) { stopAt(x, z, h); placeBoat(0, 1); },
-    // world positions of the two handlebar grips (to verify the rider's hands)
+    // world positions of the two handlebar grips / helm rim points (to verify the rider's hands)
     gripPositions() {
       boat.updateMatrixWorld(true);
       return [new THREE.Vector3(...GRIP_L), new THREE.Vector3(...GRIP_R)].map((v) => boat.localToWorld(v));
     },
     board() {
-      // board wherever the jet ski is parked (home berth or the last shoreline); velocity is already zero
+      // board wherever the boat is parked (home berth or the last shoreline); velocity is already zero
       st.riding = true; this.done = false; wakeAccV = wakeAccC = wakeAccS = wakeAccT = 0;
       placeBoat(0, 1);
       playerSync();
@@ -618,12 +891,13 @@ export function createJetski(ctx, opts = {}) {
     },
     canExit() { return st.riding; },
     // E anywhere: step off at the nearest dry, collider-free sand (east / north / south shore or an island beach)
-    // and park the jet ski just offshore of that spot; the interactable anchor moves there so E again re-boards.
+    // and park the boat just offshore of that spot; the interactable anchor moves there so E again re-boards.
     exit() {
       st.riding = false; this.seat = null;
       const spot = findStandSpot(st.x, st.z);
       const islIdx = spot.land.startsWith('island:') ? +spot.land.slice(7) : -1;
       visitedIsland = islIdx;
+      const off = W.parkOff;
       let px, pz, ph;
       if (islIdx >= 0) {
         const isl = ISLANDS[islIdx];
@@ -631,12 +905,12 @@ export function createJetski(ctx, opts = {}) {
         px = isl.x + (ux / ul) * 1.07 * isl.rx; pz = isl.z + (uz / ul) * 1.07 * isl.rz;
         ph = Math.atan2(px - spot.x, pz - spot.z);     // bow points out to sea
       } else if (spot.land === 'north') {
-        px = spot.x; pz = northShore(spot.x) - 3.8; ph = Math.PI;        // bow to −z (out to the north sea)
+        px = spot.x; pz = northShore(spot.x) - off; ph = Math.PI;        // bow to −z (out to the north sea)
       } else if (spot.land === 'south') {
-        px = spot.x; pz = southShore(spot.x) + 3.8; ph = 0;              // bow to +z (out to the south sea)
+        px = spot.x; pz = southShore(spot.x) + off; ph = 0;              // bow to +z (out to the south sea)
       } else {
         pz = clamp(spot.z, -112, 128);
-        px = shoreX(pz) + 3.8;
+        px = shoreX(pz) + off;
         ph = HOME_H;                                                    // bow to +x (out to the east sea)
       }
       stopAt(px, pz, ph);
@@ -668,16 +942,16 @@ export function createJetski(ctx, opts = {}) {
     camera(pos, look) {
       const fx = Math.sin(st.h), fz = Math.cos(st.h);
       const spK = clamp(Math.abs(st.vf) / MAX_F, 0, 1);
-      const dist = 6.3 + spK * 1.3;
+      const dist = W.camDist + spK * W.camDistSp;
       const px = st.x - fx * dist, pz = st.z - fz * dist;
-      let py = Math.max(st.y + 2.55 + spK * 0.35, waveY(px, pz, st.t || 0) + 1.25);
+      let py = Math.max(st.y + W.camH + spK * W.camHSp, waveY(px, pz, st.t || 0) + 1.25);
       // never dip into the pier deck / piles when chasing close to it: lift the camera over the deck
       if (px > 100 && px < 162.5 && pz > 15.2 && pz < 25.4) py = Math.max(py, 2.85);
       // keep the camera above the island sand when chasing along an island shore
       const ih = islandH(px, pz);
       if (ih > -0.35) py = Math.max(py, ih + 1.4);
       pos.set(px, py, pz);
-      look.set(st.x + fx * 2.2, st.y + 1.2, st.z + fz * 2.2);
+      look.set(st.x + fx * W.lookAhead, st.y + W.lookY, st.z + fz * W.lookAhead);
     },
   };
 
@@ -689,10 +963,13 @@ export function createJetski(ctx, opts = {}) {
 
   placeBoat(0, 1); updateWake(0);
   ride._headMat = headMat;
+  ride._busName = BUS_NAME;
   return ride;
 }
 
-// Toast name for every real object the jet ski can bump into (main.js builds the toast from this).
+// Toast name for every real object the watercraft can bump into (main.js builds the toast from this).
+// `jet / sail / speed / dinghy` are the other rideable boats of the fleet; `sailboat / skiff / motorboat` are the
+// decorative sea.js boats.
 export const BUMP_NAME = {
   pier: '栈桥',
   dock: '浮桥',
@@ -702,4 +979,8 @@ export const BUMP_NAME = {
   skiff: '小渔船',
   motorboat: '快艇',
   island: '小岛岸边',
+  jet: '摩托艇',
+  sail: '帆船',
+  speed: '快艇',
+  dinghy: '小艇',
 };

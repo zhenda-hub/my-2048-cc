@@ -1091,43 +1091,85 @@ export function buildRides(ctx) {
   }
 
   // =====================================================================
-  // 7b. JET SKI FLEET  "海风摩托艇" — three free-roam watercraft at three different shores (east / north / south)
+  // 7b. WATERCRAFT FLEET  "海风摩托艇" (3 jet skis) + "海风帆船 / 海风快艇 / 海风小艇" (one beside each jet ski)
+  // Free-roam boats at the east / north / south shores. Every member shares the jet ski driving system (jetski.js);
+  // the three new boats each berth right next to one jet ski so the player picks between the two at that shore.
   // =====================================================================
   {
     const JET_DEFS = [
       {
-        id: 'jetski', name: '海风摩托艇 · 珊瑚号', en: 'Sea Breeze Jet Ski · Coral', icon: 'jetski',
+        id: 'jetski', name: '海风摩托艇 · 珊瑚号', en: 'Sea Breeze Jet Ski · Coral', icon: 'jetski', variant: 'jetski',
         x: shoreX(44) + 3.9, z: 44, h: Math.PI / 2, anchor: { x: 106, z: 44 },
         palette: { body: 'steelCoral', accent: 'steelYellow', flash: 'steelTeal', signBg: '#1f3556', flag: 'fabricCoral', ring: 'steelCoral' },
         along: [0, 1], inland: [-1, 0],
         desc: '停在金湾沙滩水线旁的珊瑚红水上摩托：骑上去自己开——W 油门、S 刹车/倒车、A 左转、D 右转，拖动鼠标环视，三面海与四座小岛都能去；按 E 在最近的沙滩或岛岸下艇，再按 E 原地回到艇上。',
       },
       {
-        id: 'jetski2', name: '海风摩托艇 · 青浪号', en: 'Sea Breeze Jet Ski · Teal', icon: 'jetski',
+        id: 'jetski2', name: '海风摩托艇 · 青浪号', en: 'Sea Breeze Jet Ski · Teal', icon: 'jetski', variant: 'jetski',
         x: 30, z: northShore(30) - 3.8, h: Math.PI, anchor: { x: 30, z: northShore(30) + 4.2 },
         palette: { body: 'steelTeal', accent: 'canvasCream', flash: 'steelCoral', signBg: '#1f8a86', flag: 'fabricTeal', ring: 'steelTeal' },
         along: [1, 0], inland: [0, 1],
         desc: '停在北岸沙滩水线旁的青绿水上摩托（北岸步道尽头往北即到）：操作同上，出门就是北海，正对听潮岛。',
       },
       {
-        id: 'jetski3', name: '海风摩托艇 · 金浪号', en: 'Sea Breeze Jet Ski · Gold', icon: 'jetski',
+        id: 'jetski3', name: '海风摩托艇 · 金浪号', en: 'Sea Breeze Jet Ski · Gold', icon: 'jetski', variant: 'jetski',
         x: -30, z: southShore(-30) + 3.8, h: 0, anchor: { x: -30, z: southShore(-30) - 4.2 },
         palette: { body: 'steelYellow', accent: 'steelCoral', flash: 'steelNavy', signBg: '#b8482f', flag: 'fabricYellow', ring: 'steelYellow' },
         along: [1, 0], inland: [0, -1],
         desc: '停在南岸沙滩水线旁的芥末黄水上摩托（入口广场往南走到南岸沙滩即到）：操作同上，出门就是南海，正对珊瑚岛。',
       },
     ];
-    const fleet = [];
-    for (const def of JET_DEFS) {
+    // The three new rideable boats — one beside each jet ski berth (same shore, ~13 m along the beach):
+    //   east  · 金湾沙滩  (next to 珊瑚号) → 海风帆船 · 白帆号   slow & steady, cream mainsail + coral jib
+    //   north · 北岸沙滩  (next to 青浪号) → 海风快艇 · 飞鱼号   fastest, bright headlight at night
+    //   south · 南岸沙滩  (next to 金浪号) → 海风小艇 · 贝壳号   light wooden runabout
+    const BOAT_DEFS = [
+      {
+        id: 'sailboat', variant: 'sailboat', name: '海风帆船 · 白帆号', en: 'Sea Breeze Sailboat · White Sail', icon: 'sailboat',
+        x: shoreX(57) + 4.6, z: 57, h: Math.PI / 2, anchor: { x: shoreX(57) - 1.4, z: 57 },
+        seat: [1.22, -1.75], prompt: '乘坐帆船', toastKey: 'sailboat',
+        palette: { body: 'steelWhite', accent: 'steelNavy', flash: 'steelCoral', signBg: '#1f3556', flag: 'fabricCoral', ring: 'steelNavy' },
+        signTitle: '海风帆船', signSub: 'SAILBOAT · 白帆号 · 升帆出发',
+        along: [0, 1], inland: [-1, 0],
+        stat: '帆船 · 最高约 25km/h · 稳而慢，白帆 + 珊瑚色前帆',
+        desc: '停在金湾沙滩水线旁的帆船（珊瑚号摩托艇旁）：升帆出海，三艘船里最慢但最稳——W 前进、S 减速/倒车、A/D 转舵，松手慢慢滑停；按 E 在最近的沙滩或岛岸下船，再按 E 回到船上；夜里船头的小灯会亮起。',
+      },
+      {
+        id: 'speedboat', variant: 'speedboat', name: '海风快艇 · 飞鱼号', en: 'Sea Breeze Speedboat · Flying Fish', icon: 'speedboat',
+        x: 43, z: northShore(43) - 4.4, h: Math.PI, anchor: { x: 43, z: northShore(43) + 4.2 },
+        seat: [1.23, -0.78], prompt: '乘坐快艇', toastKey: 'speedboat',
+        palette: { body: 'steelNavy', accent: 'steelYellow', flash: 'steelCoral', signBg: '#1f3556', flag: 'fabricYellow', ring: 'steelYellow' },
+        signTitle: '海风快艇', signSub: 'SPEEDBOAT · 飞鱼号 · 踩下油门',
+        along: [1, 0], inland: [0, 1],
+        stat: '快艇 · 最高约 68km/h · 起步最快，夜里艇头灯最亮',
+        desc: '停在北岸沙滩水线旁的快艇（青浪号摩托艇旁）：三艘船里最快、起步最猛——W 油门、S 刹车/倒车、A/D 转向，拖出长长的白色尾浪；夜里骑上后艇头大灯才会亮起，照亮前方约 15 m 海面；按 E 在最近的沙滩或岛岸下船，再按 E 回到船上。',
+      },
+      {
+        id: 'dinghy', variant: 'dinghy', name: '海风小艇 · 贝壳号', en: 'Sea Breeze Dinghy · Seashell', icon: 'dinghy',
+        x: -43, z: southShore(-43) + 3.9, h: 0, anchor: { x: -43, z: southShore(-43) - 4.2 },
+        seat: [1.0, -0.55], prompt: '乘坐小艇', toastKey: 'dinghy',
+        palette: { body: 'steelWhite', accent: 'steelMint', flash: 'steelCoral', signBg: '#1f8a86', flag: 'fabricTeal', ring: 'steelMint' },
+        signTitle: '海风小艇', signSub: 'DINGHY · 贝壳号 · 慢慢出海',
+        along: [1, 0], inland: [0, -1],
+        stat: '小艇 · 最高约 32km/h · 木质小船，轻巧好开',
+        desc: '停在南岸沙滩水线旁的木壳小艇（金浪号摩托艇旁）：轻巧好开、速度适中——W/S 前进与倒车、A/D 转向，适合贴着岸边慢慢逛；按 E 在最近的沙滩或岛岸下船，再按 E 回到船上；夜里船头小灯会亮起。',
+      },
+    ];
+    const ALL_DEFS = [...JET_DEFS, ...BOAT_DEFS];
+    const fleet = [];      // the 3 jet skis (rides.jetskiFleet, unchanged)
+    const waterFleet = []; // all 6 rideable watercraft (rides.waterFleet)
+    for (const def of ALL_DEFS) {
       const a = def.anchor;
-      const jetAnchor = { id: def.id, name: def.name, prompt: '骑上摩托艇', x: a.x, z: a.z, r: 6.4, y: Math.max(0, walkH(a.x, a.z)), iy: 2.0, pri: 1 };
-      const jetski = createJetski(ctx, { ferry: rides.ferry, anchor: jetAnchor, def });
-      rides[def.id] = jetski;
-      fleet.push(jetski);
-      inter.push(jetAnchor);
+      const itAnchor = { id: def.id, name: def.name, prompt: def.prompt || '骑上摩托艇', x: a.x, z: a.z, r: 6.4, y: Math.max(0, walkH(a.x, a.z)), iy: 2.0, pri: 1 };
+      const craft = createJetski(ctx, { ferry: rides.ferry, anchor: itAnchor, def, fleet: waterFleet });
+      rides[def.id] = craft;
+      waterFleet.push(craft);
+      if (def.variant === 'jetski') fleet.push(craft);
+      inter.push(itAnchor);
       fac.push({ id: def.id, name: def.name, en: def.en, desc: def.desc, x: a.x, z: a.z, icon: def.icon, kind: 'ride', r: 10 });
     }
     rides.jetskiFleet = fleet;
+    rides.waterFleet = waterFleet;
   }
 
   // =====================================================================
@@ -1308,6 +1350,6 @@ export function buildRides(ctx) {
   }
 
   // Always-updated rides (main.js skips the active ride here — it is stepped once by the riding branch instead).
-  rides.list = [rides.ferris, rides.coaster, rides.drop, rides.carousel, rides.pendulum, rides.bumper, rides.ferry, ...rides.jetskiFleet, rides.lighthouseBeam];
+  rides.list = [rides.ferris, rides.coaster, rides.drop, rides.carousel, rides.pendulum, rides.bumper, rides.ferry, ...(rides.waterFleet || rides.jetskiFleet), rides.lighthouseBeam];
   return rides;
 }

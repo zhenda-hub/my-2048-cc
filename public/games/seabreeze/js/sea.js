@@ -282,8 +282,9 @@ export function createSea(ctx) {
         gb.sphere('_h', 0.85, 0, -0.04, 2.3, { seg: 10, sx: 1.0, sy: 0.55, sz: 1.5 });
         gb.box('_t', 1.76, 0.14, 4.7, 0, -0.3, 0);
         gb.box('_h', 1.2, 0.5, 1.5, 0, 0.5, -1.0);
-        gb.rod('steelDark', 0, 0.45, 0.4, 0, 5.2, 0.4, 0.06, 6);        // mast
+        gb.rod('steelDark', 0, 0.2, 0.4, 0, 5.2, 0.4, 0.06, 6);         // mast (base sunk into the deck, top 0.27)
         gb.rod('steelDark', 0, 1.1, 0.4, 0, 1.1, -1.9, 0.045, 5);       // boom
+        gb.rod('steelDark', 0, 4.0, 0.4, 0, 0.36, 2.94, 0.02, 5);       // forestay: masthead → bow
       });
       const grp = new THREE.Group();
       grp.add(meshFrom(hull, '_h', M[hullKey], 'sail-hull'));
@@ -295,14 +296,17 @@ export function createSea(ctx) {
       sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 1, 0, 1], 2));
       sailGeo.computeVertexNormals();
       const sail = new THREE.Mesh(sailGeo, M[sailKey]);
-      sail.position.set(0.08, 1.15, 0.36); sail.castShadow = true; sail.name = 'sail-main';
+      sail.position.set(0.055, 1.15, 0.36); sail.castShadow = true; sail.name = 'sail-main';
       grp.add(sail);
+      // jib: a proper foresail — clew at the mast foot, head on the mast head / forestay, tack at the bow
+      // (the old geometry was a vertical right triangle whose luff sat at z 2.05, 1.65 m ahead of the mast →
+      //  the white jib floated detached in front of the boat; now all three corners touch mast / stay / bow)
       const jibGeo = new THREE.BufferGeometry();
-      jibGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 2.8, 0, 0, 0, 1.7], 3));
+      jibGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 3.4, 0, 0, -0.02, 2.5], 3));
       jibGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 1, 0, 1], 2));
       jibGeo.computeVertexNormals();
       const jib = new THREE.Mesh(jibGeo, M.canvasCream);
-      jib.position.set(-0.06, 0.95, 2.05); jib.castShadow = true; jib.name = 'sail-jib';
+      jib.position.set(0, 0.42, 0.44); jib.castShadow = true; jib.name = 'sail-jib';
       grp.add(jib);
       grp.position.set(cx, 0, cz); grp.rotation.order = 'YXZ'; grp.rotation.y = heading;
       scene.add(grp);
