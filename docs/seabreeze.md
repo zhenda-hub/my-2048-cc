@@ -1619,3 +1619,39 @@ return h0 * (1 - b) + hNS * b * corner;
 - 状态断言（`.agents/bench/visual.mjs`）：夜晚 `lightsOn=9`、可见灯光 `11 点 + 2 聚光`、`stars.visible=true`、灯塔光束 `night>0.9 / visible`、喷泉灯 `~[68, 29]`、约 2 s 后 `show.active=true / level=1 / spotVisible [true,true]`；正午灯光收敛为 0、星空 / 灯塔隐藏、喷泉灯 0；`pageerror 0`。
 - 启动（`readyAt`）不变：桌面 ~5.6–6.5 s / 移动 ~2.4 s（预热 ~1.2 s 异步发生在加载完成之后，不阻塞首帧）；白天常驻灯光仍是 0，白天 fps 134 不变。
 - `npm run check:games` / `npm run test:run` / `npm run build` / `npm run test:e2e` 全绿。
+
+## 旋转木马触屏互动：靠近必能上木马（全周互动环 + 设施优先 + 缩短防抖）
+
+**症状**（用户）：手机端靠近海风旋转木马，点「互动」经常不能玩、很难触发。
+
+**根因（Playwright `hasTouch` + CDP 触摸实测定位）**：
+
+1. **互动锚点只有一个南侧点**：`rides.js` 的 carousel 可互动项是 `{ x: -48, z: 58.4, r: 3.2 }`（木马中心 `(-48, 47)` 正南 11.4 m、半径 3.2 m），而木马平台碰撞是 `col.addCircle(-48, 47, 10.4)`，玩家半径 0.36 → 能站到的最远内圈是 `r ≈ 10.76`。两者相交只在南侧 **±16° 的弧段**（约 6 m 周长 / 68 m 周长），其余方向贴着平台站也没有「骑上旋转木马」；改前实测 8 个方向里只有正南 1/8 能触发，其余 7 个方向提示被跟着你的宠物犬抢走（`nearest: 'dog'`、「摸摸狗狗」）→ 点「互动」变成摸狗，看起来就是「点了没反应」。三个手机视口（844×390 / 667×375 / 732×412）非南侧 7 个方向 **0/21 成功**。
+2. **空点也会上冷却**：`tryInteract()` 先 `game.eCooldown = now + 350` 再判断有没有目标——走近途中在提示出现前点一下「互动」（当时无目标），350 ms 内提示出现后再点就被吞掉；下车后立刻再点提示条重上也落在 350 ms 里。
+3. **验证过没问题的部分（不用改）**：提示条与「互动」键的命中（`elementFromPoint` 在三视口都落在 `#prompt` / `#btn-interact` 上，`body.touch #prompt.show` 是 `pointer-events: auto`）；提示条 3 s 自动消失后点「互动」键照常能上（`game.nearest` 仍是 carousel）；第三指同时按摇杆 + 点「互动」（真实双指 CDP 触摸）也能上；木马四周 `r = 10.8` 整圈都可站立（`col.resolve` 扫描 24 个角度全部无阻挡 → 不需要改碰撞）。
+
+**改法**：
+
+- `rides.js` carousel 互动项加 `ring: { x: CX, z: CZ, r: 14.0 }` 与 `pri: 1`（`x/z/r` 仍保留为南侧登乘点，`mapnav.js` 的 `carousel_pt` 导航终点不变）。**整圈都能触发**：玩家到木马中心 `< 14.0 m` 且高度差 `< 1.6` 即可，四周任意方向走近都有「骑上旋转木马」；外圈 14.0 比平台碰撞边 10.4 多 3.6 m，正常步行 1 s 左右就到平台边，3 s 提示条不会在走到之前过期。
+- `main.js findNearestInteractable()`：支持 `it.ring`（按到圆心的距离判定，`d = min(锚点距离, 圆心距离)`）与 `it.pri`（可选优先级，**数值大的优先**；同优先级仍取最近）。木马 `pri: 1` > 长椅/躺椅/摊位/车辆默认 0 → 与宠物犬（本来只在没有别的目标时才出现）或长椅同时够得着时，设施赢。其它互动项没有 `ring` / `pri`，行为与改前完全一致。
+- `main.js tryInteract()`：防抖 350 ms → **200 ms（`INTERACT_COOLDOWN_MS`）**，并且**只有真的执行了互动才设冷却**——空点（附近没有目标 / 没抛竿）不再上锁，不会吞掉紧接着的那次真实点击；下车后 200 ms 以上再点即可重上。
+- 提示条 3 s 自动消失、提示文案池、`#prompt` / `#btn-interact` 的 DOM 与 CSS 都没动。
+
+**验证**（Playwright headless Chrome，`hasTouch: true, isMobile: true` + 真实 CDP 触摸（`page.touchscreen.tap`、`Input.dispatchTouchEvent` 推摇杆 / 双指），测试构建产物 `vite preview`）：
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 8 方向贴平台边（r = 11.1）：「骑上旋转木马」+ 点「互动」上木马 | 1/8（仅正南） | **8/8**（844×390 / 667×375 / 732×412 各 8/8，合计 24/24） |
+| 非南侧 7 方向（电机/西/北等） | 0/21（三视口），提示是「摸摸狗狗」或无提示 | **21/21** |
+| 摇杆走到南侧 → 提示条可见时点提示条 | 可（1/1 每视口） | 3/3 视口成功（`elementFromPoint` 命中 `#prompt`） |
+| 提示条 3 s 消失后点「互动」键 | 可 | 3/3 视口成功 |
+| 下车后立刻点提示条重上（230 ms 间隔，原 350 ms 冷却内） | 会被吞（停在 riding） | 3/3 视口成功（`riding → walk → riding`） |
+| 东侧摇杆走近 + 双指（按住摇杆同时点「互动」） | 无提示 / 摸狗 | 3/3 视口成功上木马 |
+| 连续上下车 5 轮（每视口） | — | 5/5 × 3 视口 |
+| 桌面 1440×900：键盘 W 走近 → `E` 上 / 下，4 方向 `E` 上 | 仅南侧锚点可触发（几何） | 4/4 |
+| 回归：`bench16` 坐下/起身、气球小铺、海风小吃、宠物犬摸头、摆渡船锚点、摩托艇锚点、`fishing.spot()`、木马旁装饰长椅/垃圾桶处 carousel 优先、与狗同时够得着时 carousel 优先 | — | 全通过，`pageerror 0` |
+
+- 每视口尝试数：脚本化 5 项 + 8 方向 + 5 轮上下车 + 东侧双指 = 19 次（三视口共 57 次），改后全部成功；三视口 + 桌面均 `pageerror 0`。
+- `npm run check:games` / `npm run build` / `npm run test:run` 全绿。
+- 截图（`.agents/shots/`）：`carousel-touch-844x390-prompt-south.png`、`carousel-touch-844x390-riding.png`、`carousel-touch-667x375-prompt-south.png`、`carousel-touch-667x375-riding.png`、`carousel-touch-732x412-riding.png`、`carousel-touch-844x390-south-final.png`、`carousel-touch-desktop-1440x900-prompt.png`、`carousel-touch-desktop-1440x900.png`（另有排查用 `carousel-touch-probe1.png` / `probe2.png`）。
+- 调试：`__park.interactables.find(i => i.id === 'carousel')` 可看到 `ring` / `pri`；`__park.state.nearest` / `prompt` / `mode` 仍照常。

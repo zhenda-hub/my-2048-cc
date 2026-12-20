@@ -233,7 +233,7 @@ const game = {
   prompt: '', promptKey: '', nearest: null,
   zone: '', fpsAvg: 60, frameMs: 16,
   infoFac: null,          // 当前展开介绍卡的设施（null = 收起）
-  eCooldown: 0,
+  eCooldown: 0,           // 互动防抖截止时间（200 ms，见 tryInteract；空点不设冷却）
   freeCam: null,
   started: performance.now(),
 };
@@ -660,7 +660,7 @@ const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
 // the pet dog is a dynamic interaction target (no fixed spot): offered when no facility / bench is in range
 const DOG_IT = { id: 'dog', kind: 'dog', r: 2.8, x: 0, y: 0, z: 0 };
 function findNearestInteractable() {
-  let best = null, bd = 1e9;
+  let best = null, bd = 1e9, bpri = -1;
   const swim = player.swimming;
   // swimming floats near the waterline (pos.y ≈ −0.5 … 0.1) — compare waterfront facilities against sea level 0
   const py = swim ? 0 : player.pos.y;
@@ -670,6 +670,13 @@ function findNearestInteractable() {
     if (swim && !(it.id.indexOf('jetski') === 0 || it.id === 'ferry')) continue;
     let d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
     let ok = d < it.r && Math.abs(py - (it.y || 0)) < 1.6;
+    // ring interaction (the carousel): the player can stand all the way around a big round ride, so trigger on the
+    // distance to the ride centre instead of one anchor point (the old single south anchor + 3.2 m radius only
+    // covered a ±16° arc of the circumference → approaching from any other side gave no ride prompt at all).
+    if (it.ring) {
+      const dr = Math.hypot(player.pos.x - it.ring.x, player.pos.z - it.ring.z);
+      if (dr < it.ring.r && Math.abs(py - (it.y || 0)) < 1.6) { ok = true; d = Math.min(d, dr); }
+    }
     if (swim && it.id === 'ferry') ok = d < 6.0 && Math.abs(py - (it.y || 0)) < 2.4;   // reach the ferry boat from the water
     if (it.id && it.id.indexOf('jetski') === 0) {
       const r = rides[it.id];
@@ -681,7 +688,12 @@ function findNearestInteractable() {
         if (ok) d = Math.min(Math.hypot(player.pos.x - it.x, player.pos.z - it.z), Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
       }
     }
-    if (ok && d < bd) { bd = d; best = it; }
+    // `pri` (optional) = interaction priority: a facility with pri beats lower-priority targets (benches / loungers)
+    // when both are in reach — standing by the carousel next to a park bench offers the ride, not "sit down".
+    if (ok) {
+      const pri = it.pri || 0;
+      if (pri > bpri || (pri === bpri && d < bd)) { bd = d; bpri = pri; best = it; }
+    }
   }
   // facilities / benches win over the dog when both are in reach; otherwise offer the dog if it is close enough
   if (!best && game.mode === 'walk' && !player.resting && dog.promptKey()) best = DOG_IT;
@@ -897,24 +909,29 @@ function onFishingEvent(type, data) {
   else if (type === 'miss') { audio.fishEmpty(); toast('fish-miss', 2100); updateFishChip(); }
   else if (type === 'cancel') { toast('fish-cancel', 1400); updateFishChip(); }
 }
+// Touch / click debounce for the interact button + prompt. 350 ms swallowed the tap right after an empty tap
+// (tapping 互动 while walking up, before the prompt appeared → the next, real tap within 350 ms did nothing) and
+// the re-board tap right after getting off. Now it's 200 ms and only armed by taps that actually did something;
+// an empty tap (no target in reach) leaves the cooldown alone.
+const INTERACT_COOLDOWN_MS = 200;
 function tryInteract() {
   const now = performance.now();
   if (now < game.eCooldown) return;
-  game.eCooldown = now + 350;
-  if (player.resting) { standUp(); return; }
-  if (game.mode === 'cruise') { setCruise(false); audio.click(); return; }
+  if (player.resting) { game.eCooldown = now + INTERACT_COOLDOWN_MS; standUp(); return; }
+  if (game.mode === 'cruise') { game.eCooldown = now + INTERACT_COOLDOWN_MS; setCruise(false); audio.click(); return; }
   if (game.mode === 'riding') {
     const r = game.activeRide;
-    if (r.canExit()) exitRide(); else toast('ride-busy');
+    if (r.canExit()) { game.eCooldown = now + INTERACT_COOLDOWN_MS; exitRide(); } else toast('ride-busy');
     return;
   }
-  if (fishing.active) { if (fishing.phase !== 'reeling') fishing.reel(); return; }
+  if (fishing.active) { game.eCooldown = now + INTERACT_COOLDOWN_MS; if (fishing.phase !== 'reeling') fishing.reel(); return; }
   const it = (game.fishSpot && game.nearest === DOG_IT) ? null : game.nearest;
   if (!it) {
-    if (game.fishSpot && fishing.cast(game.fishSpot.x, game.fishSpot.z, game.fishSpot.depth)) return;
+    if (game.fishSpot && fishing.cast(game.fishSpot.x, game.fishSpot.z, game.fishSpot.depth)) { game.eCooldown = now + INTERACT_COOLDOWN_MS; return; }
     if (player.swimming) trySwimAshore();   // near the shore: E climbs out of the water
     return;
   }
+  game.eCooldown = now + INTERACT_COOLDOWN_MS;
   switch (it.id) {
     case 'dog':
       dogInteract();

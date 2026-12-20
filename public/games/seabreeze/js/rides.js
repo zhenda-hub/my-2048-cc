@@ -698,7 +698,12 @@ export function buildRides(ctx) {
       },
     };
     rides.carousel = ride;
-    inter.push({ id: 'carousel', name: ride.name, prompt: '骑上旋转木马', x: CX, z: CZ + 11.4, r: 3.2, y: 0, iy: 2.0 });
+    // Boarding works from ANY side: the platform is a 10.4 m collider and the player can stand at r≈10.8 all the
+    // way round, so the trigger is a ring around the ride centre (r 14.0). The old single south anchor (−48, 58.4)
+    // with r 3.2 only reached a ±16° arc — walking up from the east / west / north gave no 旋转木马 prompt at all.
+    // `x/z/r` stay the south boarding spot for navigation (carousel_pt) and `pri: 1` makes the ride win over the
+    // nearby park bench / the pet dog when both are in reach.
+    inter.push({ id: 'carousel', name: ride.name, prompt: '骑上旋转木马', x: CX, z: CZ + 11.4, r: 3.2, y: 0, iy: 2.0, pri: 1, ring: { x: CX, z: CZ, r: 14.0 } });
     fac.push({ id: 'carousel', name: ride.name, en: 'Carousel', desc: '直径 18m 的经典旋转木马，12 匹彩绘木马在珊瑚色条纹顶棚下起伏。', x: CX, z: CZ, icon: 'carousel', kind: 'ride', r: 13 });
   }
 
