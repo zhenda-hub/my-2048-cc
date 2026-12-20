@@ -13,6 +13,7 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // Same wave function as the ocean vertex shader in environment.js (keep them in sync or floating props drift).
+// Original 3-wave formula (total amplitude ≈ 0.57 m) — restored with the original ocean shader.
 // `off` follows the signed inland distance coastI(x,z): 0 at the waterline (east, north or south) → 1 at 26 m out at sea.
 export function waveY(x, z, t) {
   const off = clamp(-coastI(x, z) / 26, 0, 1);

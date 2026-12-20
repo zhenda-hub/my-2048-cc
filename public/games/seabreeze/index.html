@@ -12,6 +12,7 @@
   <a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
   <canvas id="scene"></canvas>
   <div id="vignette"></div>
+  <div id="dive-overlay" aria-hidden="true"></div>
 
   <div id="hud">
     <header class="brand">
@@ -55,6 +56,7 @@
         <span class="time-i">夜色 · 灯光全开</span>
         <span class="time-i">正午 · 阳光高照</span>
       </span>
+      <span class="chip chip-fish" id="fish-chip"><span aria-hidden="true">🎣</span><span>渔获</span><b class="fb-num" id="fish-count">0</b><span>· 图鉴</span><b class="fb-num" id="fish-kinds">0</b><span>/</span><span id="fish-kinds-max">10</span></span>
     </div>
 
     <div class="topright">
@@ -95,6 +97,7 @@
       <p id="info-desc"></p>
     </div>
 
+    <div id="oxygen" aria-hidden="true"><span class="ox-lbl">氧气</span><i><b id="oxygen-bar"></b></i></div>
     <div id="prompt"><kbd>E</kbd><span id="prompt-text">
       <span class="pr-i" data-pr="balloon">领一束海风气球</span>
       <span class="pr-i" data-pr="snack">来一份铁板鱿鱼</span>
@@ -124,6 +127,10 @@
       <span class="pr-i" data-pr="dog">摸摸狗狗</span>
       <span class="pr-i" data-pr="dog-pickup">捡起飞盘</span>
       <span class="pr-i" data-pr="dog-throw">扔飞盘</span>
+      <span class="pr-i" data-pr="swim-ashore">上岸 · 回到浅水沙滩</span>
+      <span class="pr-i" data-pr="fish-cast">抛竿钓鱼</span>
+      <span class="pr-i" data-pr="fish-reel">收线</span>
+      <span class="pr-i" data-pr="fish-bite">有鱼咬钩！快收线</span>
     </span></div>
     <div id="toast" role="status" aria-live="polite">
       <span class="toast-i" data-k="sprint-on">已开启奔跑：摇杆向前推一点就全速跑，再点一次取消</span>
@@ -169,6 +176,15 @@
       <span class="toast-i" data-k="show-start">夜间灯光秀开始了！喷泉、摩天轮轮缘灯、舞台光束与主街串灯随音乐律动</span>
       <span class="toast-i" data-k="show-stop">灯光秀已停止 · 按 V 或点「灯光秀」可重新开始</span>
       <span class="toast-i" data-k="parade-start">巡游开始啦！队伍正从入口广场沿主街走向喷泉环</span>
+      <span class="toast-i" data-k="dive-on">下潜！注意氧气，再按 Space / 潜·浮 键上浮</span>
+      <span class="toast-i" data-k="dive-off">浮出水面换气</span>
+      <span class="toast-i" data-k="dive-low">氧气不足，正在自动上浮</span>
+      <span class="toast-i" data-k="fish-cast">抛竿！等浮标下沉就按互动收线</span>
+      <span class="toast-i" data-k="fish-bite">有鱼咬钩了！快按互动收线</span>
+      <span class="toast-i" data-k="fish-miss">收线慢了，鱼跑了</span>
+      <span class="toast-i" data-k="fish-empty">空竿！再抛一次试试</span>
+      <span class="toast-i" data-k="fish-cancel">已收线</span>
+      <span class="toast-i" data-k="fish-catch">钓到「<span class="toast-name"></span>」！<span class="toast-w"></span> kg · <span class="toast-l"></span> cm</span>
     </div>
     <div id="lockhint">按住鼠标左键拖动转视角 · 滚轮缩放</div>
 
@@ -217,8 +233,8 @@
     </aside>
 
     <aside class="keys" aria-label="操作键位">
-      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span></div>
-      <div><kbd>Shift</kbd><span>奔跑</span><kbd>Space</kbd><span>跳跃</span></div>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动 / 游泳</span></div>
+      <div><kbd>Shift</kbd><span>奔跑 / 快游</span><kbd>Space</kbd><span>跳跃 / 潜浮</span></div>
       <div><kbd>鼠标</kbd><span>转视角</span><kbd>滚轮</kbd><span>缩放</span></div>
       <div><kbd>E</kbd><span>互动 / 上下设施</span><kbd>R</kbd><span>回入口</span></div>
       <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span><kbd>U</kbd><span>清屏</span><kbd>V</kbd><span>灯光秀</span><kbd>P</kbd><span>巡游</span></div>
@@ -228,7 +244,7 @@
     <div id="joy" class="touch-ui" aria-label="移动摇杆"><div id="joy-knob" aria-hidden="true"></div></div>
     <div class="touch-actions touch-ui" aria-label="动作按钮">
       <button id="btn-run" type="button" class="tbtn tbtn-run" aria-label="奔跑" aria-pressed="false">跑</button>
-      <button id="btn-jump" type="button" class="tbtn tbtn-jump" aria-label="跳跃">跳</button>
+      <button id="btn-jump" type="button" class="tbtn tbtn-jump" aria-label="跳跃 / 下潜 / 上浮"><span class="jump-lbl">跳</span><span class="dive-lbl">潜</span><span class="surface-lbl">浮</span></button>
       <button id="btn-interact" type="button" class="tbtn tbtn-interact" aria-label="互动">互动</button>
     </div>
   </div>
@@ -270,6 +286,9 @@
           <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁点「互动」骑上摩托艇：左下摇杆向上推加速、向下拉减速 / 倒车、左右推转向，松手滑行减速；可开到三面海上的椰风岛（椰林凉亭）、海鸥岛（观鸟台）、听潮岛（灯塔亭）、珊瑚岛（花棚躺椅），上岸后可以走到亭子里坐下、在躺椅上休息，再点「互动」在最近的沙滩或岛岸下艇，站在岸边再点「互动」回到艇上；快开到海域边界或岸边浅滩时，屏幕上方会提前出现警示并显示剩余距离（地图上的虚线是海区边界）；海区边界的海面上是一圈红白浮筒和浮绳围栏，四角有带警示牌的浮标；园区最西侧也有一排木桩缆绳和「园区边界 · 请止步」警示牌，看到缆绳就是尽头</p>
           <div><kbd>灯光秀</kbd></div><p>把时段切到夜晚，约 2 秒后夜间灯光秀自动开始：喷泉随节拍变色、摩天轮轮缘灯追逐、海滨舞台光束与频闪、主街串灯和灯塔光束联动，并响起节日音乐，约 72 秒一轮循环。右上第二行「✦ 灯光秀」按钮或外接键盘 V 可随时开关 / 重看（白天按会先切到夜晚）；切回黄昏或正午时平滑结束并恢复原样</p>
           <div><kbd>巡游</kbd></div><p>巡游队伍（领队、旗手、气球、鼓手、小丑、舞者与花车）约每 90 秒从入口广场出发：沿主街南下 → 绕中央花园喷泉环 → 沿主街返回，全程约 80 秒；右上第二行「♪ 巡游」按钮或外接键盘 P 可立即开始 / 停止。队伍不阻挡角色，可从中间穿行</p>
+          <div><kbd>游泳</kbd></div><p>推摇杆往海里走，水没到腰就会自动开始游泳：摇杆划水前进，开启「跑」或把摇杆推到底加速游；游回浅水 / 岸边会自动站起上岸，靠近岸边时屏幕上方提示条（约 3 秒）出现「上岸」可点「互动」直接上岸；靠近摩托艇 / 摆渡船时仍可点「互动」上艇 / 上船；游泳时不能跳、不会奔跑动画，深水里不显示陆地设施提示、也不能坐下 / 躺下</p>
+          <div><kbd>潜水</kbd></div><p>游泳时点右下「潜」键下潜到水下约 3 米，按钮变成「浮」，再点一下上浮（也可用外接键盘 Space）；水下能看见珊瑚、海草、鱼群和水母，屏幕会有水下滤镜、气泡与闷声，顶部氧气条会慢慢减少，氧气耗尽会自动上浮，不会溺水；上艇 / 上岸 / 回入口 / 巡航都会自动结束潜水</p>
+          <div><kbd>钓鱼</kbd></div><p>站在沙滩水边、栈桥码头或小岛岸边，面朝水面（约 14 米内有水）时屏幕上方出现「抛竿钓鱼」提示，点「互动」抛竿：浮标落水后等它下沉，提示「有鱼咬钩！快收线」时再点「互动」收线，就能钓上小鱼 / 大鱼 / 稀有鱼或海星、水母、扇贝（名字、重量、尺寸随机）；没咬钩就收线是空竿；走开 / 跳 / 上艇会自动收线；钓到的数量与图鉴种类显示在顶部「🎣 渔获」胶囊里</p>
           <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
           <div><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Esc</kbd></div><p>地图打开时：↑↓ / Home / End 移动列表高亮，Enter 前往 / 取消导航，Esc 依次关闭列表、大地图（不退出游戏）</p>
         </div>
@@ -288,6 +307,9 @@
         <div><kbd>设施介绍</kbd></div><p>第一次走到设施附近会在屏幕上方显示「ⓘ 设施名」名称提示（几秒后自动收起）；直接单击场景里的设施可打开完整介绍卡片，× 关闭或 8 秒后自动收起</p>
         <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁可骑海风摩托艇：W 油门、S 刹车/倒车、A 左转、D 右转，松手滑行减速，拖动鼠标环视；三面环海都可以开：东海的椰风岛（椰林凉亭）/ 海鸥岛（观鸟台）、北海的听潮岛（灯塔亭）、南海的珊瑚岛（花棚躺椅），按 E 在最近的沙滩或岛岸下艇，再按 E 原地回到艇上；上岸后可以走进亭子坐下、在躺椅上躺下休息；接近海域边界或岸边浅滩时屏幕上方会提前预警并显示剩余距离，地图外框的虚线就是海区边界；海区边界的海面上拉着一圈红白浮筒和浮绳，四角有带警示牌的浮标，看到浮筒围栏就说明到头了</p>
         <div><kbd>园区边界</kbd></div><p>园区最西侧立着一排木桩、拉着两层缆绳，一直连到南北两侧水线，中间和两端立着「园区边界 · 请止步 / PARK BOUNDARY」警示牌；看到木桩缆绳就是地图尽头，角色会在缆绳前停下，不能再往西走</p>
+        <div><kbd>游泳</kbd></div><p>走到海里齐腰深会自动开始游泳：WASD 划水前进、按住 Shift 加速游（2.0 → 3.6 m/s），游回浅水 / 岸边自动站起上岸，靠近摩托艇 / 摆渡船仍可互动；靠近岸边按 E 可直接上岸；停在水里不动会自动踩水；深水里不显示陆地设施提示、不能坐下 / 躺下；长椅 / 躺椅需上岸后再用</p>
+        <div><kbd>潜水</kbd></div><p>游泳时按 Space 下潜到水下约 3 米（再按一次 Space 上浮），水下 WASD 游动、Shift 加速；水下有蓝绿滤镜、气泡和闷声，能看到珊瑚、摇摆的海草、会躲避你的鱼群和发光的夜光水母；顶部氧气条约 20 秒耗尽后自动上浮，不会溺水；上艇 / 上岸 / 传送 / 回入口 / 巡航都会自动退出潜水</p>
+        <div><kbd>钓鱼</kbd></div><p>站在沙滩水边、栈桥 / 码头或小岛岸边，面朝水面（约 14 米内有水）时底部提示「抛竿钓鱼」，按 E 抛竿 → 浮标落水等待 → 浮标下沉、提示「有鱼咬钩！快收线」时再按 E 收线 → 钓上渔获（小鱼 / 大鱼 / 稀有鱼，也可能是海星、水母、扇贝，名称 / 重量 / 尺寸随机，会有鱼跃出水面）；没咬钩时按 E 是空竿；移动 / 跳 / 上艇 / 传送会自动收线；顶部「🎣 渔获」胶囊显示已钓数量与图鉴种类（共 10 种）</p>
         <div><kbd>小地图</kbd></div><p>地图下方按钮栏：目的地（L）/ 地图（F，放大到带侧边栏的大地图）/ + −，或在小地图上滚轮；鼠标悬停标记会高亮并显示名称；点设施标记、目的地按钮或侧边栏列表开始导航：地图画出步行路线，导航条箭头按相对镜头朝向指路并显示实时距离，到达自动结束</p>
         <div><kbd>F</kbd></div><p>放大园区导览大地图，焦点直接落到侧边栏目的地列表（优先当前选中项，否则第一行）；再按 F 收起并把焦点还给「地图」按钮。打开地图时会清空按住的移动键</p>
         <div><kbd>L</kbd></div><p>开关小地图下方「目的地」弹窗（同按钮）；大地图打开时把焦点移到侧边栏列表第一行</p>

@@ -1,9 +1,9 @@
 // Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
 import * as THREE from './vendor/three.module.js';
 import { buildMaterials, rng, signTextAudit } from './textures.js';
-import { GeoBuilder, Colliders, walkH, WORLD, coastI, ISLANDS, islandNorm, isOnPier } from './world.js';
+import { GeoBuilder, Colliders, walkH, waterDepth, WORLD, coastI, ISLANDS, islandNorm, isOnPier } from './world.js';
 import { createEnvironment } from './environment.js';
-import { createSea } from './sea.js';
+import { createSea, waveY } from './sea.js';
 import { buildPark, drawParkMap } from './park.js';
 import { mapXY as navMapXY, mapToClient, clientToBacking, clientToMapWorld, buildRoute, buildNavTargets, MAP_BOUNDS } from './mapnav.js';
 import { buildRides } from './rides.js';
@@ -14,6 +14,9 @@ import { createFountain } from './fountain.js';
 import { createLightShow } from './show.js';
 import { createParade } from './parade.js';
 import { createAudio } from './audio.js';
+import { createSwimFx } from './swimfx.js';
+import { createReef } from './reef.js';
+import { createFishing } from './fishing.js';
 import { BUMP_NAME } from './jetski.js';
 
 const $ = (id) => document.getElementById(id);
@@ -93,6 +96,7 @@ const ctx = { B, M, T, atlas, col, fx, facilities: [], interactables: [], scene 
 buildPark(ctx);
 const sea = createSea(ctx);   // L1 sea dressing (static parts merge into B; animated parts update in frame())
 ctx.sea = sea;
+const reef = createReef(ctx);   // underwater reef / fish / seaweed / jellyfish (static parts merge into B)
 const rides = buildRides(ctx);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
@@ -152,6 +156,7 @@ const audio = createAudio();
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
+const swimFx = createSwimFx(scene);   // surface ripple rings + splash droplets while swimming (fixed pool)
 // jet ski fleet: wire player sync + feedback for every boat (real objects name what was hit; borders get their own notice)
 for (const j of rides.jetskiFleet || []) {
   j.setPlayer(player);
@@ -182,6 +187,8 @@ function guideCheck(key) {
   if (ctx.guideBoard) ctx.guideBoard.setProgress(guideDone);
   return true;
 }
+// fishing: rod + line + bobber visuals + cast/wait/bite/reel state machine (events → toasts, audio, HUD)
+const fishing = createFishing({ scene, player, onEvent: onFishingEvent });
 
 // ---------------------------------------------------------------- game state
 const game = {
@@ -210,7 +217,11 @@ let toastCur = null;
 function toast(key, ms = 2800, vars) {
   const el = toastPool.get(key); if (!el) return;
   if (toastCur && toastCur !== el) toastCur.classList.remove('on');
-  if (vars && vars.name !== undefined) { const n = el.querySelector('.toast-name'); if (n && n.textContent !== vars.name) n.textContent = vars.name; }
+  if (vars) {
+    if (vars.name !== undefined) { const n = el.querySelector('.toast-name'); if (n && n.textContent !== String(vars.name)) n.textContent = vars.name; }
+    if (vars.kg !== undefined) { const n = el.querySelector('.toast-w'); if (n && n.textContent !== String(vars.kg)) n.textContent = vars.kg; }
+    if (vars.cm !== undefined) { const n = el.querySelector('.toast-l'); if (n && n.textContent !== String(vars.cm)) n.textContent = vars.cm; }
+  }
   el.classList.add('on'); toastCur = el;
   game.toastKey = key; game.toastUntil = performance.now() + ms;
   topLayoutDirty = true;
@@ -228,7 +239,17 @@ let jumpQueued = false;
 let sprintToggle = false;   // touch: 「跑」按钮点按切换
 const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
 
-function queueJump() { jumpQueued = true; if (game.mode === 'walk' && !player.resting) audio.jump(); }
+function queueJump() {
+  // while swimming, Space / the touch「跳」button toggles diving / surfacing instead of jumping
+  if (game.mode === 'walk' && !player.resting && player.swimming) { toggleDive(); return; }
+  jumpQueued = true; if (game.mode === 'walk' && !player.resting) audio.jump();
+}
+function toggleDive() {
+  if (game.mode !== 'walk' || player.resting || !player.swimming) return;
+  const on = player.toggleDive();
+  audio.dive(on);
+  toast(on ? 'dive-on' : 'dive-off', on ? 2000 : 1500);
+}
 // keys that drive the character: ignored while a map panel (zoomed big map or 1× destination popup) is open
 const MAP_BLOCKED_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyR']);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
@@ -415,6 +436,7 @@ const helpEl = $('help'), helpCloseBtn = $('help-close'), helpBtn = $('btn-help'
 function isHelpOpen() { return helpEl.classList.contains('show'); }
 function openHelp() {
   if (isHelpOpen()) return;
+  if (fishing.active) fishing.cancel('cancel');
   helpEl.classList.add('show');
   helpBtn.setAttribute('aria-expanded', 'true');
   keys.clear(); jumpQueued = false;
@@ -533,6 +555,7 @@ function setHudHidden(on) {
   btnHideHud.setAttribute('aria-pressed', String(on));
   if (on) {
     // 进入清屏：清掉按住的移动键 / 排队跳跃 / 摇杆，避免角色在清屏态继续走或跳
+    if (fishing.active) fishing.cancel('cancel');
     keys.clear(); jumpQueued = false;
     joy.id = null; joy.nx = 0; joy.ny = 0; joy.mag = 0; joyKnob.style.transform = ''; joyEl.classList.remove('active');
     audio.click();
@@ -587,7 +610,7 @@ function setTime(idx) {
 }
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
-function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
+function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); if (fishing.active) fishing.cancel('cancel'); returnJetskisHome(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
@@ -599,15 +622,22 @@ const JETSKI_ANCHOR_R = 6.4, JETSKI_BOAT_R = 6.4;
 const DOG_IT = { id: 'dog', kind: 'dog', r: 2.8, x: 0, y: 0, z: 0 };
 function findNearestInteractable() {
   let best = null, bd = 1e9;
+  const swim = player.swimming;
+  // swimming floats near the waterline (pos.y ≈ −0.5 … 0.1) — compare waterfront facilities against sea level 0
+  const py = swim ? 0 : player.pos.y;
   for (const it of ctx.interactables) {
+    // while out swimming only the water-side interactions stay active (jet skis / ferry); land stalls, rides and
+    // benches / loungers never prompt from the water
+    if (swim && !(it.id.indexOf('jetski') === 0 || it.id === 'ferry')) continue;
     let d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
-    let ok = d < it.r && Math.abs(player.pos.y - (it.y || 0)) < 1.6;
+    let ok = d < it.r && Math.abs(py - (it.y || 0)) < 1.6;
+    if (swim && it.id === 'ferry') ok = d < 6.0 && Math.abs(py - (it.y || 0)) < 2.4;   // reach the ferry boat from the water
     if (it.id && it.id.indexOf('jetski') === 0) {
       const r = rides[it.id];
       if (r) {
         d = Math.min(d, Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
-        const nearAnchor = Math.hypot(player.pos.x - it.x, player.pos.z - it.z) < JETSKI_ANCHOR_R && Math.abs(player.pos.y - (it.y || 0)) < 1.6;
-        const nearBoat = Math.hypot(player.pos.x - r.x, player.pos.z - r.z) < JETSKI_BOAT_R && Math.abs(player.pos.y - Math.max(0, r.y)) < 2.2;
+        const nearAnchor = Math.hypot(player.pos.x - it.x, player.pos.z - it.z) < JETSKI_ANCHOR_R && Math.abs(py - (it.y || 0)) < 1.6;
+        const nearBoat = Math.hypot(player.pos.x - r.x, player.pos.z - r.z) < JETSKI_BOAT_R && Math.abs(py - Math.max(0, r.y)) < 2.2;
         ok = nearAnchor || nearBoat;
         if (ok) d = Math.min(Math.hypot(player.pos.x - it.x, player.pos.z - it.z), Math.hypot(player.pos.x - r.x, player.pos.z - r.z));
       }
@@ -622,6 +652,7 @@ function boardRide(ride) {
   if (player.resting) player.endResting();
   if (ride.kind === 'jetski') guideCheck('jetski');
   else if (GUIDE_RIDE_IDS.includes(ride.id)) { guideRides.add(ride.id); if (guideRides.size >= GUIDE_RIDE_IDS.length) guideCheck('rides'); }
+  if (fishing.active) fishing.cancel('cancel');
   game.mode = 'riding'; game.activeRide = ride;
   rideLook.yaw = 0; rideLook.pitch = 0;
   audio.unlock(); audio.rideStart(ride.id);
@@ -721,6 +752,7 @@ function dogInteract() {
   }
 }
 function startRest(it) {
+  if (fishing.active) fishing.cancel('cancel');
   const kind = it.kind === 'lie' ? 'lie' : 'sit';
   player.setResting({ id: it.id, kind, x: it.seat.x, y: it.seat.y, z: it.seat.z, heading: it.seat.heading, exit: it.exit });
   if (kind === 'lie') guideCheck('lounge');
@@ -742,6 +774,86 @@ function standUp() {
   toast('rest-up', 1400);
   return true;
 }
+// ---- swimming: climb ashore -------------------------------------------------
+// Nearest standable spot within reach: scan 20 rays (up to 10 m) for the first point whose terrain is shallow
+// (depth < 0.4 m → walkH > −0.4) and free of colliders. Returns { x, z } or null when out in open deep water.
+const _shore = { x: 0, z: 0 };
+function findShoreSpot(maxR = 10) {
+  const px = player.pos.x, pz = player.pos.z;
+  let best = null, bd = 1e9;
+  for (let k = 0; k < 20; k++) {
+    const a = (k / 20) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
+    for (let r = 0.7; r <= maxR; r += 0.7) {
+      const x = px + cx * r, z = pz + cz * r;
+      if (x < WORLD.minX + 0.5 || x > WORLD.maxX - 0.5 || z < WORLD.minZ + 0.5 || z > WORLD.maxZ - 0.5) break;
+      const y = walkH(x, z);
+      if (y < -0.4) continue;                         // still deep water (seabed below the shallow limit) → further along
+      _shore.x = x; _shore.z = z;
+      col.resolve(_shore, player.radius, y, player.stepUp);
+      if (Math.hypot(_shore.x - x, _shore.z - z) > 0.05) break;   // a collider blocks this ray
+      if (r < bd) { bd = r; best = { x, z }; }
+      break;                                          // first standable point on this ray = the shore
+    }
+  }
+  return best;
+}
+function trySwimAshore() {
+  const s = game.shoreSpot || findShoreSpot();
+  if (!s) return false;
+  player.teleport(s.x, s.z, player.heading);   // clears swimming, stands the character on the sand / shallows
+  audio.swimExit();
+  swimFx.splash(s.x, s.z, 0.7);
+  return true;
+}
+// ---- fishing: where can the rod be cast from here? ------------------------------------------------
+// On foot (shore / pier / island beach), facing within ±≈80°: scan rays for the first water point with
+// waterDepth > 0.7 m within 14 m; reject rays whose mid-point runs into a raised surface (pier deck etc.).
+function findFishSpot() {
+  if (game.mode !== 'walk' || player.resting || player.swimming || player.diving) return null;
+  let best = null, bs = 1e9;
+  for (let k = -8; k <= 8; k++) {
+    const a = player.heading + k * 0.17;
+    const dx = Math.sin(a), dz = Math.cos(a);
+    for (let r = 1.2; r <= 14; r += 0.5) {
+      const x = player.pos.x + dx * r, z = player.pos.z + dz * r;
+      if (x < WORLD.minX + 0.5 || x > WORLD.maxX - 0.5 || z < WORLD.minZ + 0.5 || z > WORLD.maxZ - 0.5) break;
+      const dpt = waterDepth(x, z);
+      if (dpt > 0.7) {
+        let blocked = false;
+        for (let sm = 1.2; sm < r - 0.5; sm += 1.4) {
+          const mx = player.pos.x + dx * sm, mz = player.pos.z + dz * sm;
+          if (!isOnPier(mx, mz) && walkH(mx, mz) > player.pos.y + 0.45) { blocked = true; break; }
+        }
+        if (!blocked) { const score = r + Math.abs(k) * 0.8; if (score < bs) { bs = score; best = { x, z, depth: dpt }; } }
+        break;
+      }
+    }
+  }
+  return best;
+}
+const fishCountEl = $('fish-count'), fishKindsEl = $('fish-kinds'), fishChip = $('fish-chip'), fishKindsMaxEl = $('fish-kinds-max');
+if (fishKindsMaxEl) fishKindsMaxEl.textContent = String(fishing.kindsMax);
+function updateFishChip() {
+  const c = String(fishing.total), k = String(fishing.kinds);
+  if (fishCountEl && fishCountEl.textContent !== c) fishCountEl.textContent = c;
+  if (fishKindsEl && fishKindsEl.textContent !== k) fishKindsEl.textContent = k;
+  if (fishChip) fishChip.classList.toggle('show', fishing.total > 0 || fishing.active);
+}
+function onFishingEvent(type, data) {
+  const tgt = fishing.state.target;
+  if (type === 'cast') { audio.fishCast(); toast('fish-cast', 2200); updateFishChip(); }
+  else if (type === 'splash') { audio.fishSplash(); if (tgt) { swimFx.splash(tgt.x, tgt.z, 0.55); swimFx.ripple(tgt.x, tgt.z, 0.9); } }
+  else if (type === 'bite') { audio.fishBite(); toast('fish-bite', 1800); if (tgt) swimFx.ripple(tgt.x, tgt.z, 0.8); }
+  else if (type === 'reel') { audio.fishReel(); }
+  else if (type === 'catch') {
+    audio.fishCatch();
+    toast('fish-catch', 4400, { name: data.species.name, kg: data.kg, cm: data.cm });
+    if (tgt) { swimFx.splash(tgt.x, tgt.z, 0.8); swimFx.ripple(tgt.x, tgt.z, 1.2); }
+    updateFishChip();
+  } else if (type === 'empty') { audio.fishEmpty(); toast('fish-empty', 1900); updateFishChip(); }
+  else if (type === 'miss') { audio.fishEmpty(); toast('fish-miss', 2100); updateFishChip(); }
+  else if (type === 'cancel') { toast('fish-cancel', 1400); updateFishChip(); }
+}
 function tryInteract() {
   const now = performance.now();
   if (now < game.eCooldown) return;
@@ -753,8 +865,13 @@ function tryInteract() {
     if (r.canExit()) exitRide(); else toast('ride-busy');
     return;
   }
-  const it = game.nearest;
-  if (!it) { return; }
+  if (fishing.active) { if (fishing.phase !== 'reeling') fishing.reel(); return; }
+  const it = (game.fishSpot && game.nearest === DOG_IT) ? null : game.nearest;
+  if (!it) {
+    if (game.fishSpot && fishing.cast(game.fishSpot.x, game.fishSpot.z, game.fishSpot.depth)) return;
+    if (player.swimming) trySwimAshore();   // near the shore: E climbs out of the water
+    return;
+  }
   switch (it.id) {
     case 'dog':
       dogInteract();
@@ -827,6 +944,8 @@ function setCruise(on) {
   if (on) {
     if (game.mode === 'riding') return;
     if (player.resting) standUp();   // end any bench / lounger rest before leaving walk mode
+    if (player.swimming) { const s = player.lastShallow; player.teleport(s.x, s.z, s.heading); }   // leave the water first
+    if (fishing.active) fishing.cancel('cancel');
     game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('cruise');
   } else if (game.mode === 'cruise') {
     game.mode = 'walk'; player.frozen = false; cam.yaw = player.heading - Math.PI; cam.pitch = CAM_DEFAULT.pitch; cam.dist = CAM_DEFAULT.dist;
@@ -911,7 +1030,7 @@ const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info
 const INFO_AUTO_MS = 8000;
 const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipNameFor: null, tipPlaced: false, tipPlacedFor: null };
 function infoAllowed() {
-  return game.mode === 'walk' && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
+  return game.mode === 'walk' && !player.swimming && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
 }
 // the capsule is a passive, non-clickable name hint at the top centre; --tip-drop pushes it just below the top HUD rows
 // when a chip wraps into extra lines (e.g. translated zone names) so it never overlaps chips / brand / top-right buttons
@@ -971,7 +1090,7 @@ function hideInfo() {
 function updateInfoTick(now) {
   // capsule: only on the first entry into a facility's radius, re-armed after leaving 1.25× radius;
   // never during rides/cruise, navigation, the enlarged map or the destination list
-  if (game.mode !== 'walk') {
+  if (game.mode !== 'walk' || player.swimming) {
     infoNote.tipFac = null; infoNote.tipDone = false; infoNote.tipVisible = false;
   } else {
     if (infoNote.tipFac) {
@@ -991,7 +1110,7 @@ function updateInfoTick(now) {
     }
   }
   if (game.infoFac) {
-    if (game.mode !== 'walk') hideInfo();
+    if (game.mode !== 'walk' || player.swimming) hideInfo();
     else if (!infoNote.pinned && now >= infoNote.until) hideInfo();
   }
   syncInfoUi();
@@ -1565,7 +1684,10 @@ function drawMinimap(t) {
 // ---------------------------------------------------------------- main loop
 let lastT = performance.now();
 let elapsed = 0, fpsAcc = 0, fpsFrames = 0, fpsT = 0;
-let hudT = 0, wasGround = true;
+let hudT = 0, wasGround = true, wasSwimming = false, swimStrokeT = 0, swimRippleT = 0;
+let wasDiving = false, wasDivingBubbles = false, diveBubbleT = 0, diveOverlayShown = -1, bodySwimming = false, bodyDiving = false;
+const diveOverlay = $('dive-overlay'), oxygenEl = $('oxygen'), oxygenBar = $('oxygen-bar'), jumpBtnEl = $('btn-jump');
+let oxygenShown = false, oxygenLow = false, oxygenPct = -1;
 const _desiredPos = new THREE.Vector3(), _desiredLook = new THREE.Vector3(), _tgt = new THREE.Vector3(), _off = new THREE.Vector3(), _viewDir = new THREE.Vector3();
 const _probe = { x: 0, z: 0 };
 
@@ -1580,7 +1702,9 @@ function collideCam(tx, ty, tz, pos) {
     col.resolve(_probe, 0.3, -Infinity, 0.62, ty + dy * f);
     if (Math.hypot(_probe.x - px, _probe.z - pz) < 0.05) { pos.set(_probe.x, ty + dy * f, _probe.z); break; }
   }
-  const floor = walkH(pos.x, pos.z) + 0.45;
+  const hh = walkH(pos.x, pos.z);
+  // over the sea (terrain below the waterline) keep the camera above the waves (≥ 0.85 m); land is unchanged
+  const floor = hh < 0 ? Math.max(hh + 0.45, 0.85) : hh + 0.45;
   if (pos.y < floor) pos.y = floor;
 }
 
@@ -1681,6 +1805,67 @@ function frame() {
     if (game.activeRide.done) exitRide();
   }
   player.update(dt, game.mode === 'walk' ? inp : { f: false, b: false, l: false, r: false, run: false, jump: false }, cam.yaw, elapsed);
+  // --- swimming feedback: enter / exit splash + stroke ripples & swish (only while actually walking the beach) ---
+  if (player.swimming !== wasSwimming) {
+    if (game.mode === 'walk' && !player.resting) {
+      if (player.swimming) { audio.swimEnter(); swimFx.splash(player.pos.x, player.pos.z, 1); }
+      else { audio.swimExit(); swimFx.splash(player.pos.x, player.pos.z, 0.5); }
+    }
+    wasSwimming = player.swimming;
+  }
+  if (player.swimming && game.mode === 'walk') {
+    const sp = player.speed;
+    if (sp > 0.5) {
+      swimRippleT -= dt;
+      if (swimRippleT <= 0) { swimRippleT = sp > 2.8 ? 0.26 : 0.42; swimFx.ripple(player.pos.x, player.pos.z, sp > 2.8 ? 1.15 : 0.9); }
+      swimStrokeT -= dt;
+      if (swimStrokeT <= 0) { swimStrokeT = sp > 2.8 ? 0.3 : 0.46; audio.swimStroke(sp > 2.8); }
+    } else {
+      swimStrokeT -= dt;
+      if (swimStrokeT <= 0) { swimStrokeT = 1.1; swimFx.ripple(player.pos.x, player.pos.z, 0.72); audio.swimTread(); }   // treading: ring + soft scull
+    }
+  }
+  swimFx.update(dt, elapsed);
+  // underwater life: fish schools (scatter from the player), swaying seaweed, drifting jellyfish
+  reef.update(dt, elapsed, night, player);
+  // --- fishing: cancel when the player walks / jumps / leaves walk mode; otherwise step the bobber & timers ---
+  if (fishing.active) {
+    // cancel on leaving walk mode, jumping, any move input (keys / joystick) or being displaced > 1.5 m
+    // (a passing visitor nudging the player must not reel the line in)
+    const moveIntent = inp.f || inp.b || inp.l || inp.r || (inp.mf !== undefined && Math.hypot(inp.mf, inp.ms || 0) > 0.12);
+    if (game.mode !== 'walk' || player.resting || player.swimming || player.diving) fishing.cancel('cancel');
+    else if (!player.onGround || moveIntent || Math.hypot(player.pos.x - fishing.state.origin.x, player.pos.z - fishing.state.origin.z) > 1.5) fishing.cancel('cancel');
+  }
+  fishing.update(dt, elapsed, night);
+  // --- diving feedback: overlay, muffled audio, bubbles & oxygen bar; body classes drive the touch button label ---
+  if (player.swimming !== bodySwimming) { bodySwimming = player.swimming; document.body.classList.toggle('swimming', player.swimming); }
+  if (player.diving !== bodyDiving) { bodyDiving = player.diving; document.body.classList.toggle('diving', player.diving); }
+  if (player.diving !== wasDiving) {
+    if (player.diving) { toast('dive-on', 2000); }
+    else if (wasDiving) { audio.dive(false); toast(player.oxygen <= 0.01 ? 'dive-low' : 'dive-off', 1700); }
+    wasDiving = player.diving;
+  }
+  if (diveOverlay) {
+    const ov = +(player.diveBlend * 0.9).toFixed(3);
+    if (ov !== diveOverlayShown) { diveOverlayShown = ov; diveOverlay.style.opacity = String(ov); }
+  }
+  audio.setUnderwater(player.diveBlend);
+  if (player.diving) {
+    diveBubbleT -= dt;
+    if (diveBubbleT <= 0) {
+      diveBubbleT = 0.32;
+      player.root.updateMatrixWorld(true);
+      const e = player.rig.head.matrixWorld.elements;
+      swimFx.bubble(e[12], e[13] + 0.15, e[14]);
+      if (Math.random() < 0.6) audio.bubble();
+    }
+  } else if (wasDivingBubbles) {
+    // burst of bubbles when breaking the surface
+    player.root.updateMatrixWorld(true);
+    const e = player.rig.head.matrixWorld.elements;
+    for (let i = 0; i < 5; i++) swimFx.bubble(e[12] + (Math.random() - 0.5) * 0.5, waveY(e[12], e[14], elapsed) - 0.3, e[14] + (Math.random() - 0.5) * 0.5);
+  }
+  wasDivingBubbles = player.diving;
   // the active ride was already stepped above — don't double-step it here
   for (const r of rides.list) if (r !== game.activeRide) r.update(dt, elapsed, night);
   crowd.update(dt, elapsed);
@@ -1712,6 +1897,12 @@ function frame() {
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
   game.nearest = game.mode === 'walk' && !restingNow ? findNearestInteractable() : null;
+  // swimming: is there a shore within reach the E / 互动 key can climb out onto?
+  game.shoreSpot = game.mode === 'walk' && !restingNow && player.swimming ? findShoreSpot() : null;
+  // fishing: offered while standing on shore / pier / island facing water (only when nothing else is nearer)
+  // fishing wins over the pet dog (it follows you to the pier): ignore the dog as a blocker when facing water
+  game.fishSpot = !fishing.active && game.mode === 'walk' && !restingNow && !player.swimming && (!game.nearest || game.nearest === DOG_IT) ? findFishSpot() : null;
+  const shorePrompt = !game.nearest && !!game.shoreSpot;
   let promptKey = '', promptName = '';
   if (restingNow) {
     promptKey = 'rest-up';
@@ -1723,6 +1914,8 @@ function frame() {
       else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
       promptKey = interactPromptKey(game.nearest);
+    } else if (game.mode === 'walk' && shorePrompt) {
+      promptKey = 'swim-ashore';
     } else if (game.mode === 'cruise') promptKey = 'cruise-touch';
   } else if (game.mode === 'riding' && game.activeRide) {
     const r = game.activeRide;
@@ -1731,8 +1924,24 @@ function frame() {
     else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
     promptKey = interactPromptKey(game.nearest);
+  } else if (game.mode === 'walk' && shorePrompt) {
+    promptKey = 'swim-ashore';
   } else if (game.mode === 'cruise') promptKey = 'cruise-desk';
+  if (game.fishSpot && game.nearest === DOG_IT) promptKey = '';   // fishing beats the dog when standing at a fishable water edge
+  if (fishing.active && !restingNow) promptKey = fishing.phase === 'bite' ? 'fish-bite' : 'fish-reel';
+  else if (!promptKey && game.mode === 'walk' && !restingNow && game.fishSpot) promptKey = 'fish-cast';
   if (promptKey && !promptPool.has(promptKey)) promptKey = '';
+  // oxygen bar: visible while diving or while the breath meter is refilling; hidden by 清屏 through #hud
+  if (oxygenEl) {
+    const showOx = player.swimming && (player.diving || player.oxygen < player.oxygenMax - 0.05);
+    if (showOx !== oxygenShown) { oxygenShown = showOx; oxygenEl.classList.toggle('show', showOx); }
+    if (showOx) {
+      const pct = Math.round((player.oxygen / player.oxygenMax) * 100);
+      const low = pct <= 25;
+      if (low !== oxygenLow) { oxygenLow = low; oxygenEl.classList.toggle('low', low); }
+      if (pct !== oxygenPct) { oxygenPct = pct; if (oxygenBar) oxygenBar.style.transform = `scaleX(${(pct / 100).toFixed(3)})`; }
+    }
+  }
   if (promptKey !== promptShown) {
     if (promptShown) promptPool.get(promptShown).classList.remove('on');
     if (promptKey) promptPool.get(promptKey).classList.add('on');
@@ -1776,7 +1985,7 @@ function frame() {
     smooth = 2.2;
   } else {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    _tgt.set(player.pos.x + cy * 0.42, player.pos.y + 1.52, player.pos.z - sy * 0.42);
+    _tgt.set(player.pos.x + cy * 0.42, player.pos.y + 1.52 - 0.55 * player.swimBlend + 0.35 * player.diveBlend, player.pos.z - sy * 0.42);
     _desiredPos.set(_tgt.x + sy * cp * cam.dist, _tgt.y + sp * cam.dist + 0.25, _tgt.z + cy * cp * cam.dist);
     const lookY = _tgt.y + 0.05;
     _desiredLook.set(_tgt.x, lookY, _tgt.z);
@@ -1897,6 +2106,13 @@ window.__park = {
       jetWarn: { on: jetWarnOn, kind: jetWarnKind || null, dist: jetWarnOn ? jetWarnM : null },
       resting: player.resting ? player.resting.kind : null, restId: player.resting ? player.resting.id : null,
       restBlend: +player.restBlend.toFixed(3), lieBlend: +player.lieBlend.toFixed(3), rootPitch: +player.root.rotation.x.toFixed(3),
+      swimming: player.swimming, swimBlend: +player.swimBlend.toFixed(3), depth: +waterDepth(player.pos.x, player.pos.z).toFixed(2),
+      shoreSpot: game.shoreSpot ? [+game.shoreSpot.x.toFixed(2), +game.shoreSpot.z.toFixed(2)] : null,
+      diving: player.diving, diveBlend: +player.diveBlend.toFixed(3),
+      // how deep the head is below the local water surface (0 = head above water, e.g. treading / wading)
+      depthUnderwater: +Math.max(0, waveY(player.pos.x, player.pos.z, elapsed) - (player.root.updateMatrixWorld(true), player.rig.head.matrixWorld.elements[13])).toFixed(2),
+      oxygen: +player.oxygen.toFixed(2), oxygenRatio: +(player.oxygen / player.oxygenMax).toFixed(3),
+      fishing: fishing.phase, fishSpot: game.fishSpot ? [+game.fishSpot.x.toFixed(2), +game.fishSpot.z.toFixed(2)] : null,
     };
   },
   get stats() {
@@ -1922,7 +2138,7 @@ window.__park = {
   },
   get drinksOnTable() { return tableDrinks.map((d) => ({ type: d.type, slot: d.slot, x: +d.group.position.x.toFixed(3), y: +d.group.position.y.toFixed(3), z: +d.group.position.z.toFixed(3) })); },
   get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
-  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
+  teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); if (fishing.active) fishing.cancel('cancel'); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
   // night light show + parade debug / verification API
   get show() {
@@ -1942,6 +2158,36 @@ window.__park = {
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
   get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
+  get swimFx() { return swimFx.counts; },
+  swim: {
+    depth(x, z) { return +waterDepth(x, z).toFixed(3); },
+    shoreSpot() { return findShoreSpot(); },
+    ashore() { return trySwimAshore(); },
+    surfaceAt(x, z) { return +waveY(x, z, elapsed).toFixed(3); },
+    dive(on) { if (on === undefined) return player.toggleDive(); player.diving = !!on && player.swimming; return player.diving; },
+    setOxygen(v) { player.oxygen = Math.max(0, Math.min(player.oxygenMax, +v)); return player.oxygen; },
+  },
+  get reef() { return reef.counts; },
+  reefFish(n = 12) { return reef.fish.slice(0, n).map((f) => ({ x: +f.x.toFixed(2), y: +f.y.toFixed(2), z: +f.z.toFixed(2), si: f.si })); },
+  reefSchool(i = 0) { const sc = reef.schools[i]; return sc ? { cx: +(sc.cx || sc.ax).toFixed(2), cz: +(sc.cz || sc.az).toFixed(2), ax: sc.ax, az: sc.az, n: sc.fish.length } : null; },
+  fishing: {
+    get state() { return fishing.state; },
+    get phase() { return fishing.phase; },
+    get active() { return fishing.active; },
+    get book() { return fishing.book; },
+    get total() { return fishing.total; },
+    get kinds() { return fishing.kinds; },
+    get bobber() { return fishing.bobber; },
+    get rodVisible() { return fishing.rodVisible; },
+    get catchFishVisible() { return fishing.catchFishVisible; },
+    species: fishing.species,
+    spot() { return findFishSpot(); },
+    cast() { const s = findFishSpot(); return s ? fishing.cast(s.x, s.z, s.depth) : false; },
+    reel() { return fishing.reel(); },
+    forceBite(id) { return fishing.forceBite(id); },
+    cancel(r) { return fishing.cancel(r || 'cancel'); },
+    resetBook() { fishing.resetBook(); updateFishChip(); },
+  },
   get helpOpen() { return isHelpOpen(); },
   openHelp, closeHelp,
   get hideHud() { return hudHidden; },

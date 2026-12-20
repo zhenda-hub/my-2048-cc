@@ -15,6 +15,9 @@
 | `js/islands.js` | 四座可登小岛的主题化布置（`buildIslands(ctx)`，`sea.js` 在沙穹之后调用，全部合批进 `B` 静态几何）：草坪贴合 `islandH()`、凉亭 / 观鸟台 / 灯塔亭 / 花棚、真实休息点（`pushRestPoint`）、石板 / 木板小径、棕榈、花坛、路灯（夜亮）、双语岛名牌、救生圈、彩旗、礁石；`__park.islandFeatures` 暴露各岛设施坐标 |
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
+| `js/swimfx.js` | 游泳水面特效：固定池涟漪环（14）+ 水花水滴（InstancedMesh 24）+ 潜水气泡（InstancedMesh 24），`createSwimFx(scene)` → `{ ripple, splash, bubble, update, counts }`，`__park.swimFx` 暴露计数 |
+| `js/reef.js` | 水下生态：静态珊瑚 / 海葵 / 海星 / 贝壳 / 砗磲 / 海胆 / 礁石并入 `ctx.B`（0 额外 draw call）+ 鱼群（1 个 InstancedMesh 168 条、12 群、靠近受惊散开）+ 随浪摇摆海草（InstancedMesh 220 片）+ 漂浮水母（InstancedMesh 16 只，夜间微光）；`__park.reef / reefFish() / reefSchool()` |
+| `js/fishing.js` | 钓鱼：鱼竿 / 鱼线 / 浮标 / 跃出水面的渔获模型 + 抛竿→等待→咬钩→收线→渔获状态机与 10 种鱼图鉴（`FISH_SPECIES`、`rollSpecies()`）；`__park.fishing` 调试接口 |
 | `js/fountain.js` | 海风喷泉水景（`createFountain(scene)` → `{ group, update, sample, ... }`；水柱/叠水水幕/抛物线水弧/水滴/水雾/涟漪着色器/夜间辉光与 2 盏点光，由 `main.js` 每帧 `fountain.update(dt, elapsed, night, show.visual)` 驱动，`__park.fountain` 暴露；灯光秀期间 `uShow/uTint` 染色提亮，level 0 精确还原） |
 | `js/show.js` | 夜间灯光秀（`createLightShow({scene, fx, rides, onChange})`）：72 s / 120 BPM 循环，摩天轮轮缘灯（挂在 `rides.ferris.wheel` 上的 1 个 additive Points）、主街串灯追逐（`fx.bulbs` 上 1 个 Points）、海滨舞台 4 束追光 + 2 盏 SpotLight + 灯带 Points、灯塔光束加速/变色；`__park.show` 暴露 |
 | `js/parade.js` | 巡游队伍（`createParade({scene, onStart, onStop})`）：10 个行走角色（7 个 InstancedMesh 身体部件 + 旗/气球/鼓/帽子/球/指挥棒道具）+ 1 辆合并顶点色花车（+旋转星徽与灯点），闭合 Catmull-Rom 路线 357 m；`__park.parade` 暴露 |
@@ -26,8 +29,9 @@
 | 输入 | 动作 |
 |---|---|
 | `W A S D` / 方向键 | 相对镜头方向移动 |
-| `Shift` | 奔跑（6.6 m/s，步行 3 m/s） |
-| `Space` | 跳跃 |
+| `Shift` | 奔跑（6.6 m/s，步行 3 m/s）；游泳时加速游（2.0 → 3.6 m/s） |
+| `Space` | 跳跃；游泳时切换 下潜 / 上浮（氧气约 20 s，耗尽自动上浮） |
+| `E` | 互动；钓鱼时 抛竿 / 收线；游泳时靠近岸边上岸 |
 | 鼠标左键 / 拖动 | **不做 Pointer Lock，按住鼠标左键拖动转视角**：向上拖仰望天空、向下拖俯视；乘坐时环视。之前点击画布会 `requestPointerLock()`，在真实桌面机上出现过光标飘到左上角 / 鼠标被限制在主屏 1920×1080 区域内（曾误判为 Chrome 副屏 bug，加了副屏检测后仍复现），所以已彻底去掉指针锁定（`main.js` 不再调用 `requestPointerLock`，无 `pointerlockchange` 监听、无 `releasePointerLock`），只保留原有的 `dragging` + `movementX/Y` 拖拽兜底；单击（位移 < 6px）仍点选设施。桌面提示条 `#lockhint` 固定为「按住鼠标左键拖动转视角 · 滚轮缩放」；`__park.state.locked` 恒为 `false`。 |
 | 滚轮 | 镜头拉近 / 拉远（2.4–14 m） |
 | `单击画面里的设施` | 直接展开该设施介绍卡并 **pinned**（不会 8s 自动收起，点 × 关闭） |
@@ -674,6 +678,83 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - **区域名**（`zoneName`，`#zone` 静态池 15→22 个 `.zone-i`）：先判四座小岛（`islandNorm < 1.08`）→ `coastI < -3` 且不在栈桥 →「环岛外海」→ `z < -110`「北岸沙滩」→ `z > 129.5`「南岸沙滩」→ 其余沿用原园区分区（栈桥仍是「海风码头 · 栈桥」）。
 - 回归：`natH` 在园区所有既有设施点与改版前一致（如 (92,−92)=0.073、(60,−80)=0.256、(84,45)=0.124；机械区/主街/广场均为 0），主街/喷泉/机械区/沙滩/栈桥/灯塔 teleport 均 `onGround=true`；从 (36,−100) 向北走 2.6s 到 (36,−107.8) 仍在步道，从 (0,122) 向南走到 (0,129.6) 可继续到南岸沙滩；北岸/南岸/岛上的小狗跟随正常（`dist 2.06, blocked 0, inDeepWater false`）。
 
+## 海面：原版着色器 + 透明（`js/environment.js` ocean + `js/sea.js` `waveY`，X 组方案 A）
+
+**经过**：第二轮把海面换成 5 波 + 4 组涟漪法线 + 三段水色 + 三层高光 + 白浪（`ocean-after-*`）；第三轮加透明 + 水下生态。用户反馈「现在的海水好，还是原版的海水好？感觉原版的海水也很好，只是需要加个透明」，审批通过 **方案 A：回到 HEAD 原版海面着色器，只叠加透明**。
+
+**两版对比（只读调查结论）**：原版 = 3 组正弦大缓涌浪（振幅 0.34/0.16/0.07，λ 52/21/15 m）+ 一层 fbm 法线（2 次 fbm）+ `uShallow→uDeep` 两色按离岸距离线性混合 + 加法补色 `(0,0.05,0.05)` + 两层高光（pow260×14、pow24×0.35）+ 单条岸边泡沫带，颜色明亮青绿、干净好读，ocean 块 84 行；现版 = 5 波 + 4 组世界涟漪 + 涟漪亮度调制 + 三段水色 + 斑块 + 三层高光 + 域扭曲泡沫 + 陡峰白浪，136 行，细节多但偏碎偏暗，且透明后浅滩被沙底/珊瑚色主导（正午中心海面均值原版 (107,167,177) → 现版 (150,156,137)）。两版 fps 同为 142–144、draw call 相同：**原版观感更耐看，性能同档**。
+
+**改法（只改 2 个文件，`git diff HEAD` 仅 +18/−3 行）**：
+- `environment.js` ocean：vertex / fragment 逐行还原为 HEAD 原版（3 波 + 原法线导数、原水色/加法补色、原菲涅尔与天空反射、原两层高光、原岸边泡沫、原 `deepK = smoothstep(1,20,vDepth)`、原雾），不再有 `vCrest` / 涟漪法线 / spark / 白浪。只加透明：
+  - 材质 `transparent: true, depthWrite: false`，`ocean.renderOrder = 1`（海草/鱼/礁石/角色/海床是不透明物体先画，水面后混；水母透明 0、水面 1、岸边泡沫 2、快艇尾迹 3、游泳涟漪/水花/气泡 6）。
+  - 片元末尾（原 `gl_FragColor = vec4(col, 1.0)` 之前）加：`wDepth = vDepth * 0.085`（真实水深）；`alpha = mix(0.22, 0.72, smoothstep(0.15, 6.5, wDepth))`（浅滩 0.22 清澈 → 6.5 m 以上 0.72 仍微透）；`alpha = max(alpha, fres*0.96)`、`max(alpha, clamp(spec*0.04 + spec2*0.8, 0, 1)*0.85)`、`max(alpha, foam*0.92)`（掠射反射 / 太阳闪斑 / 白沫像真水一样近不透明）；水线羽化 `alpha *= smoothstep(0, 0.35, wDepth + 0.06)`；输出 `vec4(col, clamp(alpha, 0, 0.97))`。
+  - 保留上一轮为 `WORLD` 扩展加的东侧海床沙带 `addSand(50, 340, −186, 186, 150, 134, 'terrain-beach')`（不回退）。
+- `sea.js`：只把 `waveY()` 恢复为原版 3 波公式（与顶点位移逐项一致，振幅和 0.57 m），其余（renderOrder / 泡沫 / 岛屿几何 / 道具）一字未动。
+- 依赖 `waveY()` 的全部自动跟随、无需改代码：摩托艇浮沉/艏艉俯仰/尾迹/追尾相机（`jetski.js` 5 处）、游泳浮水/下潜限位/落水判定（`character.js` 3 处）、钓鱼浮标/收线/跃鱼（`fishing.js` 3 处）、`main.js` `surfaceAt/depthUnderwater/出水气泡`（3 处）、鱼群/水母（`reef.js` 3 处）、涟漪/水花/气泡（`swimfx.js` 3 处）、浮标/帆船/小渔船/巡航快艇/岸边泡沫（`sea.js` 7 处）。
+- **微调评估（按计划实测后决定不做）**：试过把 alpha 提到 `0.28–0.82`，中心海面 RGB 只变 ±1–3（颜色主要由透出的海床与远景决定），但深水鱼群/水母可见度下降；按方案默认 **0.22–0.72** 实现并保留（不调 `clearance`：新波更缓，踩水头高出波面实测 0.196 m，仍 >0.1；夜晚压暗沿用原版 0.22）。
+
+**实测**（Playwright headless chrome 1440×900 + 844×390 触屏，`.agents/ocean/plan-a-check.mjs` 7/7、`.agents/ocean/shots.mjs origtrans`，`pageerror 0`、无 shader 编译错误）：
+- 材质：`ocean.material.transparent=true / depthWrite=false / renderOrder=1`；`__park.reef` 98/168/220/16 不变。
+- 透明可见：浅滩俯视「海面开 vs 关」平均 RGB 差 **33.4**（沙底/珊瑚/鱼/水草透出）；鱼群网格开/关在两处鱼群各 6 个采样点平均 RGB 差 **66.5 / 54.5**；踩水角色开/关（腿部屏幕矩形）平均 RGB 差 **49.1**（透过水面看见双腿）。
+- 与 `waveY` 一致：16 个浮标 `|buoy.y − 0.02 − surfaceAt|` 最大 **0.000 m**；停泊摩托艇 `|y − 0.06 − surfaceAt| = 0.000 m`；踩水头部高出当地波面 **0.196 m**。
+- 画面：远景海面与 `ocean-before-*` 几乎逐像素一致（平视远处条带：黄昏原版 (194,168,147) vs 新 (193,167,144)、正午 (178,185,185) vs (179,184,181)、夜晚 (106,88,87) vs (107,88,86)），近处浅滩透出水下（正午近区 (107,167,177)→(143,151,133) 即沙底/珊瑚透出，这是透明的目的）；细节 RMS 与旧版同档（8.3→12.1 等为海床/生态透出带来的细节）。
+- 性能：fps **142–144**（桌面与触屏 6 视角 × 3 时段），drawCalls **103/105**、tris 494k/497k，与换着色器前一致（+4 draw call 仍来自鱼/海草/水母/气泡，与海面无关）。
+- 截图（旧图全部保留）：新 `.agents/shots/ocean-origtrans-{dusk,night,noon}-{level,top}.png`、`ocean-origtrans-shallow-noon.png`（浅滩俯视透出水底）、`ocean-origtrans-swim-tread.png`（踩水透见腿部）；对照 `ocean-before-*`（原版不透明）与 `ocean-after-*`（上一版 5 波透明）。
+- 回归：`.agents/swim/verify.mjs` 37/37、`.agents/ocean/dive-fish.mjs` 35/35、`.agents/ocean/shore-swim.mjs` 11/11；`check:games`（23 文件/24 段）、`test:run`（78 passed）、`build` 全绿。
+
+### 从任何岸段都能下水（X 组，第四轮）
+
+**现象**：「人物转身后有一片海，为什么不能马上游？游不过去」——站在南岸 / 北岸某些岸段面朝大海直走，走到齐膝深就再也前进不了，也不会进入 `swimming`，像有无形墙。
+
+**根因**：`character.js moveStep()` 早已没有深水拦截，卡住的是 **`WORLD` 世界边界钳位**：旧 `WORLD = { minZ:-134, maxZ:148 }`。海床坡度是 0.085 m/m，而入水阈值是 `walkH < −0.95`（离岸需 > 11.2 m）：
+- 北岸 `northShore(x)` 在不少 x 处 ≈ −123…−125，走到 z=−134 时水深只有 0.80–0.93 m（x = −110/−100/−90/10/20/60 等段）< 0.95 → 永远触发不了入水；
+- 南岸 `southShore(x)` 多在 137–141.5，走到 z=148 时水深只有 0.55–0.89 m（x = −120…40 大部分段，含**正门南侧 x=0/10/20 只有 0.55–0.65 m**）→ 同样撞墙；
+- 另外听潮岛（z≈−164，椭球南端 −174）、珊瑚岛（z≈+172，北端 +182）整体在旧 `WORLD` 之外，拿着摩托艇能到、人却走/游不过去（也是被 z 钳位挡住）。
+- 其余岸段（东岸、栈桥两侧、椰风岛 / 海鸥岛、北/南岸不在上述范围的 x）本来就能游；栈桥尽头被**可见的凉亭**（`col.addCircle(158, 20, 3.4, 'pavilion')`）挡住，属于真实建筑不是无形墙。
+
+**改法**：`world.js` `WORLD` 扩为 `{ minX:-131, maxX:212, minZ:-178, maxZ:184 }`（北岸最深处 4.5 m、南岸 4.2 m，全岸段都能游到 0.95 m 以上；四座岛全部包住）；`environment.js` 东侧海床网格 `addSand(50, 340, −186, 186, 150, 134, 'terrain-beach')`（原 z ±180，配合新边界不让透明海水下面缺口）。`moveStep` 的钳位逻辑、海岸线函数、`natH/walkH/islands`、摩托艇 `ARENA`（−140..214 / −188..192）都没动；`findShoreSpot` / `findFishSpot` / 小狗 `spotOk` 自动跟随新 `WORLD`。西侧 −131（大陆方向）保持原样。
+
+**实测**（Playwright headless chrome 1440×900 + 844×390 触屏，`.agents/ocean/shore-swim.mjs`，`pageerror 0`）：30 个岸段起点传送后按 Shift+W 朝海直走，**30/30 全部在 0.2–4.5 s 内进入 `swimming`**：
+
+| 岸段 | 起点 → 入水位置 | 用时 | 入水深度 |
+|---|---|---|---|
+| 东岸 z −90 / −55 / −10 / 25 / 60 / 95 | shoreX−2.5 → shoreX+12…14 | 2.0–2.1 s | 0.96–0.98 m |
+| 北岸 x −110 / −80 / −50 / −20 / 10 / 40 / 70 | northShore+3 → z −129…−136 | 2.1 s | 0.97–0.98 m |
+| 南岸 x −110 / −80 / −50 / −20 / 0 / 20 / 50 / 80 | southShore−3 → z +146…+153 | 2.1 s | 0.97–1.00 m |
+| 正门南侧 (0,120) 往南（全程走到海里） | z 137.4 → z 151.9 | 4.5 s | 0.98 m |
+| 栈桥北侧 / 南侧 (x=120)、东段北侧 (150) / 南侧 (148) | 从桥面走落水 | 0.2 s | 中段 1.20–1.24 m、东段 3.6–3.8 m |
+| 椰风岛东侧 / 海鸥岛东侧 / 听潮岛北侧 / 珊瑚岛南侧 | 岛岸 → 外海 | 0.7–2.1 s | 3.7–8.4 m |
+| 触屏 844×390 南岸（正门侧）摇杆 | z 137.4 → 151.9 | 4.5 s | 0.97 m |
+
+回归（同一脚本）：南岸游回浅水自动上岸（depth 0.71）、北岸游上听潮岛（区域「听潮岛」）、东岸继续外游 15 m+、深水潜水 `depthUnderwater 2.4+`、栈桥钓鱼点、泊位 E 上摩托艇、`__park.measure.parkBounds` 新边界——全部通过；原有 `.agents/swim/verify.mjs`（37 项）与 `.agents/ocean/dive-fish.mjs`（35 项）仍全过。
+
+## 水下生态（`js/reef.js`，`__park.reef`）
+
+- **静态部分**（并进公园 `GeoBuilder` = `ctx.B`，并入既有材质，**0 额外 draw call**）：东岸浅滩（离岸 1.5–31 m）、北/南岸、栈桥两侧与摩托艇泊位共 **98 片礁区** —— 枝状珊瑚（steelCoral / steelYellow / steelMint / terracotta / steelRed / neonPink / neonCyan 多枝 + 侧枝 + 球顶）、脑珊瑚、海葵（基座 + 7 根触手）、海星（5 臂）、贝壳（3 只 + 小螺）、砗磲、海胆（球 + 8 根刺）、礁石堆（Dodecahedron）；全部落在 `walkH < −0.45` 的水下海床。
+- **鱼群**：`InstancedMesh` 168 条（12 群，几何 = 椭球鱼身 + 锥形尾 + 背鳍，~70 tri/条），每群一个缓慢游走的中心（2.0 m/s 泳姿下绕锚点 ±2.5 m），鱼绕中心公转 + 上下起伏；玩家（踩水/游泳/潜水）进入 3.6 m 内 → 按距离施加 6.5·(1−d/3.6) 的逃离冲量（衰减 exp(−2.4dt)），实测游进鱼群后同一批 13 条鱼平均距离 **1.49 → 2.87 m**；始终保持在海床 +0.22 m 以上、水面 −0.15 m 以下、深度 ≥0.45 m 的水域。实例色 7 种（橙/黄/蓝/青/粉/白/紫）。
+- **海草**：`InstancedMesh` 220 片（5 段渐细双面叶片），成簇长在 0.45–3.2 m 水深的海床，高度 `min(0.7+rnd·1.3, 水深·0.9)` 不露出水面；每帧按 `sin(t·sp + ph + x·0.15)` 摆 z 角 ±0.1–0.2 rad（CPU 组矩阵，220 次/帧）。
+- **水母**：`InstancedMesh` 16 只（半球伞 + 5 条触手），分布在四岛外海、东/北/南深水 1.1–2.6 m 深处，缓慢漂移 + 伞部脉动（scale y ±10%）；`MeshBasicMaterial` 透明 0.3 + 夜间提高不透明度/亮度（`0.3+0.06sin+0.42·night`，光色偏青白），白天淡蓝半透明。
+- 调试：`__park.reef`（`reefPatches 98 / fish 168 / schools 12 / seaweed 220 / jellyfish 16`）、`__park.reefFish(n)`、`__park.reefSchool(i)`。
+
+## 潜水（`character.js` + `main.js` + `audio.js` + `swimfx.js`）
+
+- **操作**：游泳时 `Space`（触屏右下「跳」键，游泳时标签变「潜」、潜水时变「浮」）切换下潜 / 上浮，帮助与键位条已写明。
+- **角色**：`P.diving / P.diveBlend`（k=4 渐变）；下潜时 `pos.y → max(seabed+0.45, waveY − diveDepth 2.9)`（k=2.8 平滑下沉，约 1.2 s 到位，不会穿海床）；氧气 `P.oxygen` 初始 20 s，潜水时 −dt，耗尽 `diving=false` 自动上浮（**不会溺水死亡**），浮出水面按 +2.5/s 回充，上岸 / 传送 / clearSwim 直接回满。潜水时 `act = max(moveBlend, 0.78)` 保持俯卧划水（没有输入也慢慢划水），`swimPitch = 俯仰公式 + 0.26·diveBlend`（≈1.49 静止 → 1.68 前游，接近水平略低头）；游速不变 2.0 / 3.6 m/s；`P.toggleDive()`；`teleport / setSitting / setResting / clearSwim / 上岸 / 上艇 / 巡航 / R` 全部清 diving 并回满氧气。
+- **滤镜 / 声音 / 气泡**：`#dive-overlay`（径向蓝绿渐变 + 内阴影，opacity = `0.9·diveBlend`，清屏时隐藏）；`audio.setUnderwater(k)` 在 master 后串一个 lowpass（水面 20 kHz → 全潜 900 Hz，实测 20000 → 900 → 19997）；潜水每 0.32 s 在头部生成 1 颗气泡（`swimFx.bubble()`，上限 24，上浮加速、到水面破裂）+ 60% 概率一声 `audio.bubble()`，出水瞬间再冒 5 颗；顶部氧气条 `#oxygen`（游泳且潜水或未回满时显示，≤25% 变橙色，宽 = 氧气比例）。
+- **相机**：`_tgt.y += 0.35·diveBlend`，相机仍由 `collideCam` 地板（水面区 ≥0.85 m）托在水面之上俯看水下。
+- **调试 / 状态**：`__park.state` 新增 `diving / diveBlend / depthUnderwater（头部低于当地水面的深度，踩水/涉水为 0） / oxygen / oxygenRatio / fishing / fishSpot`；`__park.swim.dive(on?)`、`__park.swim.setOxygen(v)`。
+- **实测**（1440×900）：深水 (shoreX(44)+42, 44) 按 Space 后 2.7 s：`depthUnderwater 2.61 m`、氧气 19.8→17.4、`diveBlend 1`、头部低于水面 2.61 m、overlay opacity 0.9、氧气条 `scaleX(0.87)`、`audio.underwater 900`、pose `rootPitch 1.48`、气泡已生成 9+；再按 Space 2.5 s 后 `depthUnderwater 0`、氧气回满 20、overlay 0、lowpass 19997 Hz；`setOxygen(0.35)` 后 ~1 s 自动上浮并弹「氧气不足，正在自动上浮」；R/巡航/游回岸边均清 diving。触屏 844×390：游泳时按钮标签「跳→潜」，点按后潜水、标签「浮」、`depthUnderwater > 2.2`、氧气下降；再点回水面。截图：`dive-underwater-swim.png`、`dive-underwater-cam.png`、`dive-touch-844x390.png`。
+
+## 钓鱼（`js/fishing.js` + `main.js` + `audio.js`）
+
+- **入口条件**（`findFishSpot()`）：步行模式、不在休息/游泳/潜水、且当前没有更近的可互动目标时，从角色朝向 ±8 条射线（±≈78°）在 1.2–14 m 内找第一个水深 > 0.7 m 的水面点；若途中采样点高出玩家脚面 0.45 m 以上（栈桥桥面 / 平台）则该射线作废。所以**沙滩水边、栈桥码头、栈桥侧面、小岛岸边**（岛岸沙穹高于水面，射线越过缓坡落到外海）都能抛竿；园区内部、深水里不出现「抛竿钓鱼」提示。
+- **流程**（`fishing.js`）：`idle → casting(0.55 s，浮标从竿尖抛物线飞出) → waiting(2.2–4.5 s，浮标随浪起伏 + 0.7–1.8 s 间随机假口轻抖) → bite(1.9 s，浮标下沉并高频抖动，提示「有鱼咬钩！快收线」，toast 同步) → reeling(0.75 s，浮标被拖回竿尖) → 渔获`。咬钩窗口错过 → 「收线慢了，鱼跑了」；未咬钩按互动 → 「空竿！」；走开 / 任何移动键 / 摇杆 / 跳 / 上艇 / 休息 / 巡航 / 清屏 / 说明 / 传送 → 自动收线（「已收线」）。路人 NPC 挤动不触发收线（按移动输入与 1.5 m 位移判断）。
+- **渔获**：10 种 `FISH_SPECIES` —— 小鱼 60%（沙丁鱼 / 小丑鱼 / 蓝吊鱼）、大鱼 30%（真鲷 / 海鲈鱼 / 金枪鱼）、稀有 10%（蓝鳍金枪鱼 / 海星 / 水母 / 扇贝）；重量 / 长度在各自区间随机；成功后鱼模型从水面跃出 1.25 s（`catch-fish` ×`fishGeo` 按品种着色），toast「钓到「名」！x kg · y cm」（`.toast-name / .toast-w / .toast-l` 三个值节点，翻译不破）。顶部 chiprow 里的「🎣 渔获 N · 图鉴 K/10」胶囊（`.chip-fish`，`show` 才显示，数字只在变化时写入）显示数量与已收集种类。
+- **视觉**：鱼竿（棕杆 + 深蓝握把 + 金黄绕线轮 + 竿尖球）挂在 `player.root`，钓鱼时 `P.fishing=true → fishBlend` 让双臂前伸握竿、身体略前倾（`character.js`，`fb=0` 时不影响任何其它姿态）；鱼线 `THREE.Line` 每帧连竿尖→浮标；浮标 = 红/白球 + 白杆；竿/浮标/线只在非 idle 时可见。
+- **音效**（全部 `sfx` 总线、低频柔和）：`fishCast`（bandpass 520→1500 Hz 噪声 0.07）、`fishSplash`（lowpass 900→260 + 190→90 Hz 正弦）、`fishBite`（三次 240/200/180 Hz 下沉 + 520 Hz 短噪声 + 660 Hz 提示）、`fishReel`（4 下 620→480 Hz 三角波 + 噪声）、`fishCatch`（523/659/784/1046 Hz 上行 + 1568 Hz）、`fishEmpty`（400→260 Hz）；`dive(on)`、`bubble()`。
+- **调试**：`__park.fishing = { state, phase, active, book, total, kinds, bobber, rodVisible, catchFishVisible, species, spot(), cast(), reel(), forceBite(id), cancel(r), resetBook() }`。
+- **实测**（1440×900 + 844×390，pageerror 0）：栈桥 (120, 20) 朝北 → `fishSpot [120, 16.8]`、提示「抛竿钓鱼」；E 后 0.2 s `casting / rodVisible true`，0.7 s `waiting / bobber (120, −0.01, 16.8)`，自然等待 2.2–4.5 s 后 `bite`（`biteLeft 1.9`、prompt/toast 含「咬钩」、浮标下沉 −0.144）；E → `reeling` → 0.75 s 后 `idle`、`total 1 / kinds 1`、chip `show` 且数字 1/1、toast 含鱼名（如「钓到「水母」！0.93 kg · 39.5 cm」）；未咬钩 E → 「空竿！」且计数不变；错过窗口 → 「鱼跑了」；移动取消 → 「已收线」且鱼竿隐藏；debug `forceBite('bluefin')` 捕获 → `book.bluefin 1 / kinds 2`、跃鱼模型可见、toast 含「蓝鳍金枪鱼」；沙滩 (103, 60) 与小岛 (198, 84) 均有钓点，园区内 (0, 80) 无；摩托艇泊位仍优先给「骑上摩托艇」提示并可上艇。触屏：点「互动」抛竿 / 收线完整走通并钓到小丑鱼、截图 `fish-touch-844x390-bite.png` / `fish-touch-844x390-catch.png`；桌面截图 `fish-pier-waiting.png`、`fish-pier-bite.png`、`fish-pier-catch.png`、`fish-catch-fish-jump.png`。脚本 `.agents/ocean/dive-fish.mjs`（35 项断言）。
+
 ## 海面元素（L1，`js/sea.js`，`__park.sea`）
 
 `createSea(ctx)` 在 `buildPark` 之后、`buildRides` 之前调用（`main.js` 里 `ctx.sea = sea` 供摩托艇读障碍），静态道具直接用公园的 `GeoBuilder`（`ctx.B`）合批；动态的是一批小 Group，全部在 `sea.update(dt, elapsed, night, noon)` 里按 `dt/elapsed` 更新。除可到达小岛上的棕榈 / 礁石（给岛上行走进出加 `col` 圆）外不给玩家加碰撞。
@@ -1055,6 +1136,53 @@ return h0 * (1 - b) + hNS * b * corner;
 - 回归（`xdiag_regress.mjs`，20 个传送点全部 `onGround=true`）：园区与沙滩高度与文档基线一致（(92,−92)=0.073、(60,−80)=0.256、(84,45)=0.124、(60,16)=0.256、北岸 (0,−124) y −0.22、南岸 (0,136) y 0.08）；北/南岸沙滩仍可走到水线（(30,−118.6) 命中 `jetski2`、( −30,133.9) 命中 `jetski3`、(106,44) 命中 `jetski`，均「骑上摩托艇」）；四岛台基/长椅不变（椰风岛 3.34 / 海鸥岛 3.08 / 听潮岛 3.14 / 珊瑚岛 3.0）；`boundary` 陆地 49 桩 / 96 绳、海上 146 浮筒、`farIslands 0`、`reachableIslands 4`、`ARENA` 不变。SE 岸角水线处玩家不再能沿沙脊走出海（(98,139) y −0.31 已是浅海，改前沙脊上为 +0.09）。
 - 系统回归：`npm run check:games`（23 文件 / 24 段脚本）、`npm run test:run`（78 passed）、`npm run type-check`、`npm run build` 全绿。
 - 截图（保留在 `.agents/shots/`，各含 NE / SE × 俯视 / 平视 × 黄昏·夜晚·正午 + 全图俯视总览 + 844×390 触屏俯视）：`xdiag-{before,after}-{NE,SE}-{top,side}-{dusk,night,noon}-1440x900.png`、`xdiag-{before,after}-overview-top-noon-1440x900.png`、`xdiag-{before,after}-{NE,SE}-top-noon-844x390.png`（共 32 张）；数据 `xdiag-before.json` / `xdiag-after.json`（`.agents/diag/`）。改前 `xdiag-before-NE-top-noon-1440x900.png` / `xdiag-before-SE-top-noon-1440x900.png` 海面中央有细长沙脊、`xdiag-before-SE-side-noon-1440x900.png` 水面上露出两块沙洲；改后 `xdiag-after-*.png` 均为干净海面。
+
+## 玩家游泳（`character.js` / `main.js` / `world.js` / `audio.js` / `swimfx.js`）
+
+**需求**：玩家走进海里可以游泳。旧版 `character.js moveStep()` 在 `isDeepWater(x,z)`（`world.js`：`!isOnPier && walkH < -0.35`）处把候选位置沿 X/Z 拆开滑回岸边，所以水深超过 0.35 m 就进不去，三面海只能看不能下。
+
+**根因与改动**：
+
+- `world.js`：新增 `waterDepth(x,z) = max(0, -walkH(x,z))`（海床高度取反，陆地 / 广场 / 栈桥都是 0）。`walkH` / `natH` / `isDeepWater` / `ISLANDS` 全部不动 —— 小狗、摩托艇 ARENA / 浅滩夹取、NPC、导航照旧用原函数。
+- `character.js`：
+  - `moveStep()` 删掉深海拦截，只保留世界边界钳位（`WORLD` 为 x −131..212、z −178..184，游不出去）。
+  - 入水判定（update 尾部，**滞回**防抖）：`walkH < -0.95`（水深 > 0.95 m，约离岸 11 m，水到腰）→ `swimming = true`；`walkH > -0.72`（水深 < 0.72 m，膝/大腿）→ `swimming = false` 站回海床。岛岸沙穹在 `d<1` 时 `islandH ≥ −0.12`（全环高于 −0.72），所以游到岛边自动站起走上去；栈桥引桥 / 沙滩 / 园区平台 `walkH ≥ 0`，永远不会误触游泳。从栈桥 / 岛边跳进深水（`vy<0` 且落到水面以下 `waveY − SWIM_SINK`）直接切游泳。
+  - 游动速度：`swimSpeed 2.0 m/s`、`swimFast 3.6 m/s`（Shift / 触屏「跑」toggle / 摇杆推到底 `inp.run`），加减速更柔（k=8 / 6）；**游泳时 `running` 恒 false**（无奔跑动画、`runBlend=0`）；`inp.jump` 在游泳分支不读（Space 无效、`queueJump` 也不播跳跃音）。
+  - 水面高度：**由当前身体俯仰反推**——`pos.y → waveY(x,z,t) + clearance − headRel + bob`，其中 `headRel = 1.576·cos(swimPitch) + 0.23·sin(swimPitch)`（躯干反弓 −0.38 时的头心到 root 高度），`clearance = 0.27·act + 0.24·(1−act)`，`bob = 0.02·sin(2·swimPhase)·act + 0.05·sin(2.1t)·(1−act)`，k=8 平滑跟随；`act = moveBlend`。这样划水（俯卧）↔ 踩水（直立）过渡时头始终稳定高出波面约 0.16–0.3 m，不会在身体扳起/放平时沉下去。与 `environment.js` 海面着色器 / `sea.js waveY` 同公式；`swimBlend` 在 `animate()` 里 k=6 渐变。
+  - 姿态（`animate()` 末尾 `swb = swimBlend` 块，叠加在站 / 走 / 跑 / 跳 / 坐 / 躺 / 驾驶之后，`swb=0` 时全部原值不变；X 组二次返工后）：
+    - **动作时钟**：游泳不再用走路 `phase`，单开 `P.swimPhase`：`+dt·(2.2 + sp·1.1)` → 2.0 m/s 时 4.4 rad/s（整臂周期 **1.43 s**）、3.6 m/s 时 6.0 rad/s（**1.02 s**）；旧版 0.89 s / 0.64 s（快约 1.6×）。打腿频率 = 2× 划臂（1.4 / 1.96 次/秒）。游速仍 2.0 / 3.6 m/s 不变。
+    - **身体**：`root.rotation.x = LIE_PITCH·lb + swimPitch·swb`，划水 `swimPitch = SWIM_PITCH 1.42 rad`（≈81°，几乎水平俯卧，随划水 1.40–1.44）；踩水 `SWIM_PITCH_TREAD 0.55 rad`（≈32°，略前倾的直立踩水，不是趴在水里）。`torso.rotation.x += −0.38·swb`（背部反弓，把胸和头抬出水面）；`body.rotation.y = (0.30·sin(swimPhase)·act + 0.06·sin(2.3t)·(1−act))·swb`（划水随划臂左右滚转 ±0.30，踩水 ±0.06 轻晃）；`torso.rotation.y = 0.07·sin(swimPhase)·act + 0.05·sin(2.3t)·(1−act)`；`body.position.y = 0.015·sin(2·swimPhase)·act`。
+    - **自由泳划臂**（`armAt(u)`，左 `u = swimPhase`、右 `u + π` 反相）：`u∈[0,π]` 水下抱水推水——`armLx = −π + u`（−π 前伸过头 → −π/2 垂直向下 → 0 推到髋旁）、肘弯 `−foreLx = 0.14 + 1.05·sin(π·p^0.72)`（入水伸直 → 高肘抱水 1.19 → 推水伸直 0.14）、外展 `armLz = 0.16 + 0.30·sin(π·p^0.8)`；`u∈[π,2π]` 出水移臂——`armLx = u − π`（髋 0 → 出水 +π/2 → 过头 +π）、高肘 `−fore = 0.12 + 1.4·sin(π·q^0.85)`（最高 1.52）、外展 `0.55 + 0.12·sin(π·q)`（最大 0.67，绕开帽子）。
+    - **打腿**：`legLx = 0.26 ± 0.18·sin(2u)`（脚尖绷直 `footLx = 0.42`），膝盖 `kneeLx = 0.15 + 0.38·max(0, −sin(2u − 0.9))`（微屈 0.15–0.53）。
+    - **踩水**（`moveBlend → 0`，无输入时明确切换；X 组第四轮重做手腿）：身体直立前倾 0.55 rad、上下轻浮 ±0.05、左右微摆 `bodyRy ±0.09·sin(2.4t)`；
+      - **手（sculling）**：大臂贴身略前略外 `armLx = −0.46 ± 0.07·sin(3.0t)`、`armLz = 0.34 ± 0.05·sin(3.0t)`（右臂相位 +0.3 rad 镜像），肘弯 ≈70° 前臂近水平 `foreLx = −1.22 ± 0.12·sin(3.0t+0.6)`；**新增肩/肘绕长轴扭转** `arm.rotation.y = ±0.50·sin(3.0t)`（右镜相 +0.3 rad 滞后）、`fore.rotation.y = ±0.26·sin(3.0t+0.6)` → 前臂像雨刮器一样在胸前/体侧贴着水面左右来回抹水（实测手相对波面 −0.36…−0.11 m，左右手镜像相位差 ≈0.84 s）；
+      - **腿（踩单车 / 蛋搅式交替；第四轮再修）**：根因——身体 `rootPitch 0.55` 前倾，旧 `legLx −0.62…−0.10` 扣掉 0.55 后大腿在世界里几乎垂直向下（看着像站着），膝 1.35 又把小腿折到身后；且 `leg.rotation.z > 0` 实际把脚甩向角色右侧，旧 `legLz ±0.09` 是双腿向内交叉（两脚只差 2–5 cm，像一条腿）。现按世界角设计：`liftL = 0.5+0.5·sin(5.0t)`、`liftR = 0.5−0.5·sin(5.0t)`（严格反相，周期 **1.26 s/腿**）→ `legLx = −0.37 − 1.05·lift`（−0.37…−1.42）、`kneeLx = 0.15 + 1.55·lift`（0.15 伸展 … 1.70 ≈97° 屈膝）、`footLx = 0.35 + 0.35·(1−lift)`（脚尖自然下垂 0.35…0.70）、**外张改号** `legLz = −(0.055·act + 0.20·(1−act))`、`legRz = +…`（左负右正 → 真正向外张开；划水打腿的 ±0.055 一并改成外张）。换算到世界（实测）：大腿从竖直向下算 **−11°（后）… +50°（前抬）**，小腿向后下方 18–47°，脚相对波面 **−0.95…−1.31 m**（全在水下）、位于身体前方 0.25–0.48 m，两脚横向间距 **0.44–0.47 m**（不再并腿 / 互穿）；左右腿/膝相位差 **−0.54 s ≈ 半个 1.26 s 周期**（corr 0.98），一腿屈膝提向前下方时另一腿向后下方蹬伸；
+      - 头 `headX = −0.25`（面朝前、头稳在水面上）；`moveBlend` k=9 在划水 ↔ 踩水间平滑过渡（约 0.1–0.4 s）。`player.pose()` 新增 `armLy / armRy / foreLy / foreRy`（其余姿态这两组 rotation.y 恒为 0，不影响站走跑跳坐躺/驾驶）。
+    - **头**：`headX = −0.78·act − 0.25·(1−act)`；气球束反向抵消 root 俯仰。膝盖球属于 knee 组、球心在枢轴，任意角度仍无缝隙；`body.rotation.y` 只在游泳时写入（其余姿态为 0），`torso.rotation.x` 仍是 `LIE_RECLINE·lb + 0`。`player.pose()` 新增 `bodyRy / swimPitch / swimPhase`。
+    - **踩水反馈**：`audio.swimTread()`（bandpass 360 Hz Q0.55 noise + 185→125 Hz 正弦，peak 0.05/0.03，走 sfx 总线），主循环在踩水时每 1.1 s 一枚小涟漪 `swimFx.ripple(…, 0.72)` + 一次 `swimTread`；有输入时仍是划水声 `swimStroke` + 涟漪。踩水 `speed = 0`、`idleDrift 0`（不前进）。
+  - `teleport` / `setSitting` / `setResting` / 新增 `clearSwim()` 清 `swimming/swimBlend`；`lastShallow` 记录最后一次干地 / 浅水位置供自动巡航回岸。
+- `main.js`：
+  - `findNearestInteractable()`：游泳时只保留水域交互（`jetski*`、`ferry`，摆渡船在水中判定半径放宽到 6 m、高度按海平面 0 比）；陆地摊位 / 设施 / 长椅躺椅 / 气球小吃全部过滤。`infoAllowed()` / `updateInfoTick()` 在游泳时不弹名称胶囊、并收起已展开的介绍卡。
+  - `findShoreSpot()`（20 条射线 × 最多 10 m，找 `walkH > −0.4` 且无碰撞的最近点）+ `tryInteract()` 在没有可互动目标时按 E 上岸（`__park.state.shoreSpot`）；提示条池新增 `.pr-i[data-pr="swim-ashore"]`「上岸 · 回到浅水沙滩」，触屏 `互动` 键同样触发。
+  - `setCruise(true)` 时若在游泳先 `teleport(lastShallow)` 再巡航；`R` / `resetToSpawn` / `__park.teleport` / `exitRide` / `boardRide` 经 `teleport` / `setSitting(true)` 清游泳状态；`exitRide` 落点是 `findStandSpot` 干沙，`boardRide` 自然切出游泳。
+  - 相机：`collideCam()` 在 `walkH < 0` 的水面区域把相机地板抬到 `max(walkH+0.45, 0.85)`（陆地仍 `walkH+0.45`），仰视 pitch −0.85 时相机贴水面上方 0.85 m、仰角仍 47.6°；游泳时注视点抬高 `−0.55·swimBlend`。
+  - 音效 / 水花：`audio.js` 新增 `swimEnter()`（lowpass 900→240 Hz 噪声 + 170→62 Hz 正弦，peak 0.2/0.16）、`swimStroke(fast)`（bandpass 480/640 Hz Q0.6，peak 0.06/0.085）、`swimExit()`（两下 700/560 Hz lowpass 水珠），全部走 `sfx` 总线、无高频、不刺耳；`swimfx.js` 入水 / 出水 `splash()` 溅环 + 水滴，游动每 0.42 s（加速 0.26 s）一枚涟漪 + 划水声，踩水每 1.2 s 一枚小涟漪。
+  - 调试：`__park.state` 新增 `swimming / swimBlend / depth / shoreSpot`，`__park.swim = { depth(x,z), shoreSpot(), ashore(), surfaceAt(x,z) }`，`__park.swimFx` 计数。
+- `dog.js`：`findSpot()` 最后兜底改为只有玩家脚下是干地才返回，否则返回 null；`snap()` 拿不到落点就原地不动 —— 玩家游出海面时小狗留在岸上，不会被拉进深水。
+- `index.html`：`#prompt-text` 加 `swim-ashore`；键位条「移动 / 游泳」；开局说明桌面 + 触屏各加一条「游泳」。
+
+**数值（Playwright `channel:'chrome'` headless，1440×900 桌面 + 844×390 触屏，`pageerror 0`）**：
+
+- 入水：从东滩 (104.81, 44) 按 W 前进，约 4.0 s 到 (118.1, −0.76, 44)、`depth 0.96`、`swimming true`；`swimBlend → 0.997`。头部中心高出同点波面（改后实测）：划水 0.18–0.35 m（90 帧 6.3 s）、加速游 0.12–0.41 m（70 帧）、踩水 0.16–0.33 m（110 帧）；停输入后的划水→踩水过渡采样（50 ms × 30 帧）头高 0.159–0.709 m，全程 > 0.1 m 不沉水。
+- 动画范围（贯穿整周期）：划水 `rootPitch 1.40–1.44`、`torsoRx −0.38`、`headX −0.78`、`bodyRy(roll) ±0.30`；`armLx −3.09…3.13`、`armRx −3.10…3.11`、`armLz 0.17…0.67`、`armRz −0.67…−0.16`、`foreLx −1.52…−0.14`、`foreRx −1.52…−0.15`、`legLx/Rx 0.08…0.44`、`kneeLx/Rx 0.15…0.53`、`runBlend 0`；踩水（第四轮重做，120 帧采样）`rootPitch 0.55`、`headX −0.25`、`bodyRy ±0.09`、`armLx −0.53…−0.39`、`armRx −0.51…−0.37`、`armLz 0.29…0.39`、`armRz −0.39…−0.29`、`armLy/Ry ±0.50`、`foreLx −1.34…−1.10`、`foreRx −1.32…−1.08`、`foreLy/Ry ±0.26`、`legLx/Rx −1.42…−0.37`、`kneeLx/Rx 0.15…1.70`、`footLx/Rx 0.35…0.70`、`legLz −0.20 / legRz +0.20`、`speed 0`、`moveBlend 0`、`idleDrift 0 m`；头中心高出波面 **0.177–0.312 m**；bbox y −1.75…0.85（帽顶/头顶出水，脚 −0.95…−1.31 全在水下，手 −0.36…−0.11 贴水面）；世界角：大腿 −11°…+50°、小腿 −47°…−18°（后下）、两脚横向间距 0.44–0.47 m。截图 `swim2-tread2-{side,front34,top}-{a,b}.png`（上一版）与 `swim2-tread3-{side,front34,top}-{a,b,c}.png`（本轮，三个不同相位），脚本 `.agents/swim/tread.mjs`。
+- 周期：2.0 m/s 划臂 4.40 rad/s → **1.43 s/周期**（旧 0.89 s，慢 37%）；3.6 m/s 6.16 rad/s → **1.02 s**（旧 0.64 s）；打腿 1.40 / 1.96 次/秒。游速实测仍 2.00 / 3.60 m/s（verify 断言 2.01 / 3.52，±5% 内）。
+- 与水面关系（相对同点波面）：划水身体 bbox y −0.59…0.96（手移臂出水最高 +0.66、脚打水 −0.06…+0.28 刚好破水）；加速游 bbox −0.70…1.14；踩水 bbox −1.32…0.79、脚 −0.94…−0.62（全在水下踩水）、手 −0.21…−0.07（贴着水面轻划）。0 穿模：手臂外展 ≥0.55 绕开头/帽子，双腿 z 外张 ±0.055 不交叉，膝盖球全程重叠 3.4 cm。
+- 速度：普通游 2.01 m/s（2.5 s 移动 5.02 m）；Shift 3.52 m/s（2 s 移动 7.05 m，约 1.75×）；Space 时 `onGround=true`、y 只在波面起伏（−1.05 → −0.98）、不跳。
+- 相机：游泳时 pitch −0.85 → 相机 y 0.85、仰角 47.6°；pitch 1.25 → y 9.63、俯角 −72°。
+- 上岸：按 S 游回，`depth 0.70` 时自动退出游泳（`swimBlend 0.549 → 0.007`），再走上干沙 3.00 m/s；靠岸时 `shoreSpot [111.47, 44]`、提示「上岸 · 回到浅水沙滩」，按 E 落在 (111.47, −0.4, 44)、`swimming false`；游到椰风岛西岸 1.5 s 自动上岸 `(176.24, y 0.4, 84)` 区域「椰风岛」。
+- 交互：开阔海面（x 125.3, depth 1.57）`shoreSpot null`、`promptKey ''`、`nearest null`、`facilityTip null`；游到艇旁 (116.8, 44) → `nearest 'jetski'`、提示「骑上摩托艇（免费）」→ 按 E `mode riding / activeRide jetski / swimming false`；再按 E 下艇落在干沙 (106.35, 0, 42.5) `depth 0`、`swimming false`；游泳中按 C → 自动回 `lastShallow (109.75, −0.25, 44)` 并 `mode cruise`，再按 C 站回岸上；游泳中按 R → (0, 0, 123.2)、`swimming false`；导航从陆地选 `ferris` 仍有 16 段航点。
+- 触屏：摇杆推上 4.1 s 入水 (118.2, −0.83, 44)、`swimBlend 1`，保持推 1.5 s 移动 3.02 m、`runBlend 0`；往回推 1.15 s 松手 → `shore [111.34, 44]`、提示条 `.show` + `互动` 键 `.ready`，点「互动」上岸 `(111.34, −0.39, 44)`；拖动画面 `camYaw −1.57 → −2.38`。
+- 回归 / 构建：`npm run check:games`（21 文件 / 22 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿；截图 `.agents/shots/swim-desktop-{enter,stroke,idle,lookup,topdown,opensea,jetski-prompt,shoreprompt,ashore,island-ashore}.png`、`swim2-{side-profile,front34,top,fast-side,tread-side,tread-front34}.png`（X 组二次返工后的新姿态：划水俯卧 / 踩水直立）、`swim-touch-{844x390,shoreprompt}.png`。
 
 ## 已知取舍
 

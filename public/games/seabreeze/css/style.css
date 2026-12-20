@@ -32,6 +32,8 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; touch-action: none; }
 #scene:active { cursor: grabbing; }
 #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 58%, rgba(6,18,34,0.38) 100%); }
+/* underwater camera filter while diving (opacity driven by diveBlend) */
+#dive-overlay { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 2; background: radial-gradient(ellipse at 50% 40%, rgba(24, 150, 170, 0.22) 0%, rgba(10, 96, 128, 0.42) 62%, rgba(4, 42, 72, 0.68) 100%); box-shadow: inset 0 0 calc(var(--s) * 9) calc(var(--s) * 3) rgba(4, 52, 86, 0.55); }
 #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 #hud button, #help button { pointer-events: auto; }
 
@@ -420,7 +422,8 @@ body.touch .help-keys { position: absolute; left: 0; top: 0; width: 0; height: 0
 body.hud-hidden #hud,
 body.hud-hidden #hud *,
 body.hud-hidden #backlib,
-body.hud-hidden #vignette { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+body.hud-hidden #vignette,
+body.hud-hidden #dive-overlay { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 #hud-restore { position: fixed; right: calc(env(safe-area-inset-right, 0px) + var(--s) * 1.2); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 1.2); z-index: 45; padding: calc(var(--s) * 0.35) calc(var(--s) * 0.85); font: inherit; font-size: calc(var(--s) * 1.05); font-weight: 700; color: var(--cream); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); cursor: pointer; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms ease-out; }
 body.touch #hud-restore { display: inline-flex; align-items: center; min-height: calc(var(--s) * 3.9); }
 body.hud-hidden #hud-restore { opacity: 0.92; visibility: visible; pointer-events: auto; border-color: rgba(242, 184, 75, 0.6); color: var(--mustard); }
@@ -440,3 +443,27 @@ body.hud-hidden #hud-restore:focus-visible { opacity: 1; background: var(--navy-
   body.touch .topright .btns { gap: calc(var(--s) * 0.35); }
   body.touch #hud .btns button { padding-left: calc(var(--s) * 0.55); padding-right: calc(var(--s) * 0.55); }
 }
+
+/* ---------------- fishing catch chip (flows inside .chiprow) ---------------- */
+.chip-fish { display: none; gap: calc(var(--s) * 0.35); color: var(--cream); }
+.chip-fish.show { display: inline-flex; }
+.chip-fish .fb-num { color: var(--mustard); font-weight: 900; font-variant-numeric: tabular-nums; }
+
+/* ---------------- oxygen bar (diving / swimming) ---------------- */
+#oxygen { position: absolute; left: var(--s5); top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 0.35) calc(var(--s) * 0.9); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); font-size: calc(var(--s) * 1.05); font-weight: 800; color: var(--cream); opacity: 0; visibility: hidden; transition: opacity 180ms ease-out; pointer-events: none; }
+#oxygen.show { opacity: 1; visibility: visible; }
+#oxygen .ox-lbl { letter-spacing: 0.04em; color: var(--mustard); }
+#oxygen i { display: block; width: calc(var(--s) * 9); height: calc(var(--s) * 0.75); border-radius: 999px; background: rgba(255, 246, 224, 0.16); overflow: hidden; }
+#oxygen b { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #3fd0e0, #7ff0ff); border-radius: 999px; transform-origin: left center; }
+#oxygen.low b { background: linear-gradient(90deg, #ff8a5c, #ffd166); }
+#oxygen.low .ox-lbl { color: var(--coral); }
+
+/* ---------------- touch jump/dive button label swap ---------------- */
+.jump-lbl, .dive-lbl, .surface-lbl { display: none; }
+#btn-jump .jump-lbl { display: inline; }
+body.swimming:not(.diving) #btn-jump .jump-lbl { display: none; }
+body.swimming:not(.diving) #btn-jump .dive-lbl { display: inline; }
+body.swimming.diving #btn-jump .jump-lbl,
+body.swimming.diving #btn-jump .dive-lbl { display: none; }
+body.swimming.diving #btn-jump .surface-lbl { display: inline; }
+body.swimming.diving #btn-jump { border-color: #7ff0ff; }
