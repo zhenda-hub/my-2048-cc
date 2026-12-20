@@ -1,9 +1,24 @@
 // Procedural WebAudio: everything is synthesised at runtime (oscillators + noise buffers + filters + gain envelopes).
 // No audio files, no network. The AudioContext is created lazily and resumed on the first real user gesture.
+// ---- music proximity attenuation ----
+// Every music source is a point (or the nearest of a few anchor points) in the park and fades out with the player's
+// horizontal distance: full volume inside R0, silent at R1 (quadratic falloff), silent + no note scheduling beyond.
+export const MUSIC_RADII = {
+  show: [18, 60],        // light show: nearest of the 4 anchors (stage / fountain / ferris / main street) — see main.js
+  parade: [14, 46],      // parade: the moving group midpoint (follows the route, see parade.audioPos)
+  boxCarousel: [10, 26], // music box: carousel centre
+  boxFerris: [10, 34],   // music box: ferris wheel centre
+};
+function prox(d, r0, r1) { if (!(d > r0)) return 1; if (d >= r1) return 0; const t = (d - r0) / (r1 - r0); return (1 - t) * (1 - t); }
+const PROX_MIN = 0.02;   // below this a source is treated as inaudible and its sequencer stops scheduling notes
+
 export function createAudio() {
   let ctx = null, master = null, sfx = null, amb = null, music = null;
+  let showGain = null, paradeGain = null, boxGain = null, showLP = null, paradeLP = null, boxLP = null;
   let muted = false, unlocked = false, noiseBuf = null;
   let nextGull = 4, nextBox = 0, nextBeep = 0, step = 0;
+  // last computed proximity gains (0..1) + distances, reused by the start fanfares and the debug getter
+  let lastShowP = 0, lastParadeP = 0, lastBoxP = 0, lastShowDist = 1e9, lastParadeDist = 1e9;
   // light show / parade sequencers: step indices are derived from showT / paradeT (seconds since start) so the
   // music stays phase-locked to the visuals; a clock going backwards = restarted, reset the step counter.
   let showStep = -1, lastShowT = 0, paradeStep = -1, lastParadeT = 0;
@@ -18,7 +33,7 @@ export function createAudio() {
   const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
   const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null };
 
-  // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest.
+  // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest. Played near / riding the carousel + ferris wheel.
   const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
 
   function makeNoise() {
@@ -41,7 +56,11 @@ export function createAudio() {
     master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(ctx.destination);
     sfx = ctx.createGain(); sfx.gain.value = 1.0; sfx.connect(master);
     amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(master);
-    music = ctx.createGain(); music.gain.value = 0.9; music.connect(master);
+    // music bus: fixed gain, three distance-attenuated sub-gains (each with a lowpass that darkens with distance).
+    // Only these carry music; sfx / amb / master are untouched.
+    music = ctx.createGain(); music.gain.value = 1.0; music.connect(master);
+    const mkSub = () => { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = 0.4; g.connect(lp); lp.connect(music); return [g, lp]; };
+    [showGain, showLP] = mkSub(); [paradeGain, paradeLP] = mkSub(); [boxGain, boxLP] = mkSub();
 
     // --- ambience: surf (slow swell) + wind (airy band) ---
     const surf = noiseSrc(), slp = ctx.createBiquadFilter(), sg = ctx.createGain(), slfo = ctx.createOscillator(), slg = ctx.createGain();
@@ -193,13 +212,26 @@ export function createAudio() {
       tone('sine', 520, 250, t, 0.07, 0.14, sfx, 0.004);
       tone('triangle', 980, 780, t, 0.05, 0.05, sfx, 0.004);
     },
-    // light show / parade one-shot cues (sfx bus so they are audible the moment the activity starts)
-    showStart() { if (!ok()) return; const t = ctx.currentTime; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone('triangle', f, f, t + i * 0.12, 0.34, 0.1, sfx, 0.012); tone('sine', f * 2, f * 2, t + i * 0.12, 0.22, 0.025, sfx, 0.012); }); },
-    paradeFanfare() { if (!ok()) return; const t = ctx.currentTime; [392, 523.25, 659.25, 783.99].forEach((f, i) => tone('triangle', f, f, t + i * 0.1, 0.22, 0.085, sfx, 0.01)); tone('triangle', 1046.5, 1046.5, t + 0.4, 0.45, 0.1, sfx, 0.012); tone('square', 392, 392, t + 0.4, 0.4, 0.018, sfx, 0.02); },
+    // light show / parade one-shot cues (sfx bus, but attenuated by the same proximity as their music; g defaults to the
+    // last proximity computed in update() so the cue is silent when the player is far from the source)
+    showStart(g = lastShowP) { const k = Math.max(0, Math.min(1, g)); if (!ok() || k <= PROX_MIN) return; const t = ctx.currentTime; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone('triangle', f, f, t + i * 0.12, 0.34, 0.1 * k, sfx, 0.012); tone('sine', f * 2, f * 2, t + i * 0.12, 0.22, 0.025 * k, sfx, 0.012); }); },
+    paradeFanfare(g = lastParadeP) { const k = Math.max(0, Math.min(1, g)); if (!ok() || k <= PROX_MIN) return; const t = ctx.currentTime; [392, 523.25, 659.25, 783.99].forEach((f, i) => tone('triangle', f, f, t + i * 0.1, 0.22, 0.085 * k, sfx, 0.01)); tone('triangle', 1046.5, 1046.5, t + 0.4, 0.45, 0.1 * k, sfx, 0.012); tone('square', 392, 392, t + 0.4, 0.4, 0.018 * k, sfx, 0.02); },
     get showSeq() { return { step: showStep, paradeStep }; },
+    // music proximity / gain state (debug / verification)
+    get musicState() {
+      return {
+        showP: +lastShowP.toFixed(3), paradeP: +lastParadeP.toFixed(3), boxP: +lastBoxP.toFixed(3),
+        showDist: lastShowDist === 1e9 ? null : +lastShowDist.toFixed(2), paradeDist: lastParadeDist === 1e9 ? null : +lastParadeDist.toFixed(2),
+        showGain: showGain ? +showGain.gain.value.toFixed(4) : 0, paradeGain: paradeGain ? +paradeGain.gain.value.toFixed(4) : 0, boxGain: boxGain ? +boxGain.gain.value.toFixed(4) : 0,
+        showLP: showLP ? Math.round(showLP.frequency.value) : 20000, paradeLP: paradeLP ? Math.round(paradeLP.frequency.value) : 20000, boxLP: boxLP ? Math.round(boxLP.frequency.value) : 20000,
+        musicGain: music ? +music.gain.value.toFixed(3) : 0, showStep, paradeStep, boxStep: step,
+      };
+    },
+    get musicRadii() { return MUSIC_RADII; },
     // engine loop state (debug / verification)
     get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, cutoff: state.jetskiFilter ? +state.jetskiFilter.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
-    // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}
+    // called every frame; pos = {rideId, coasterSpeed, dropT, jetskiSpeed, ferrisDist, carouselDist, showDist, paradeDist,
+    //   showLevel, showT, showActive, paradeLevel, paradeT, paradeRunning}
     update(dt, pos) {
       if (!ctx || ctx.state !== 'running') return;
       const t = ctx.currentTime, on = !muted;
@@ -209,22 +241,33 @@ export function createAudio() {
         nextGull = 7 + Math.random() * 9;
         if (on) for (let k = 0; k < 2 + ((Math.random() * 2) | 0); k++) { const tt = t + k * 0.28 + Math.random() * 0.08, f = 1500 + Math.random() * 500; tone('sine', f, f * 0.72, tt, 0.22, 0.035, amb, 0.03); tone('sine', f * 1.5, f * 1.1, tt + 0.02, 0.18, 0.018, amb, 0.03); }
       }
-      // music boxes: carousel (near it or riding it) and the ferris wheel (near it or riding it);
-      // the night light show / parade add their own festival music on the same music bus
+      // Music: three sources on the music bus, each faded by the player's distance to its source (see MUSIC_RADII):
+      //   1. light show   - nearest of the 4 show anchors (showDist),   base 0.62 * showL
+      //   2. parade       - the moving parade group (paradeDist),        base 0.58 * paradeL
+      //   3. music box    - carousel / ferris wheel (carouselDist / ferrisDist; you are "on" the source while riding it)
       const showL = Math.max(0, Math.min(1, pos.showLevel || 0));
       const paradeL = Math.max(0, Math.min(1, pos.paradeLevel || 0));
-      const musicVol = Math.max(
-        state.rideId === 'carousel' ? 0.9 : Math.max(0, 1 - (pos.carouselDist || 999) / 26) * 0.75,
-        state.rideId === 'ferris' ? 0.8 : Math.max(0, 1 - (pos.ferrisDist || 999) / 34) * 0.6,
-        0.62 * showL,
-        0.58 * paradeL);
-      music.gain.setTargetAtTime(on ? musicVol : 0, t, 0.25);
+      const R = MUSIC_RADII;
+      const showP = prox(pos.showDist ?? 1e9, R.show[0], R.show[1]);
+      const paradeP = prox(pos.paradeDist ?? 1e9, R.parade[0], R.parade[1]);
+      const carP = state.rideId === 'carousel' ? 1 : prox(pos.carouselDist ?? 1e9, R.boxCarousel[0], R.boxCarousel[1]);
+      const ferP = state.rideId === 'ferris' ? 1 : prox(pos.ferrisDist ?? 1e9, R.boxFerris[0], R.boxFerris[1]);
+      const boxP = Math.max(carP, ferP);
+      const boxVol = Math.max(
+        carP > 0 ? (state.rideId === 'carousel' ? 0.9 : 0.75) * carP : 0,
+        ferP > 0 ? (state.rideId === 'ferris' ? 0.8 : 0.6) * ferP : 0);
+      lastShowP = showP; lastParadeP = paradeP; lastBoxP = boxP;
+      lastShowDist = pos.showDist ?? 1e9; lastParadeDist = pos.paradeDist ?? 1e9;
+      const setSub = (g, lp, val, p) => { g.gain.setTargetAtTime(on ? val : 0, t, 0.25); lp.frequency.setTargetAtTime(1500 + 18500 * p, t, 0.25); };
+      setSub(showGain, showLP, 0.62 * showL * showP, showP);
+      setSub(paradeGain, paradeLP, 0.58 * paradeL * paradeP, paradeP);
+      setSub(boxGain, boxLP, boxVol, boxP);
 
       // ---- light show loop (120 BPM, 8 s phrase): melody + bass + soft kick / hat, all on the music bus ----
       const showT = pos.showT || 0;
       if (showT < lastShowT - 0.01) showStep = -1;
       lastShowT = showT;
-      if (on && showL > 0.02 && pos.showActive) {
+      if (on && showL > 0.02 && pos.showActive && showP > PROX_MIN) {
         const k = Math.floor(showT / SHOW_STEP);
         if (k > showStep + 12 || showStep < 0) showStep = k - 1;   // after a tab switch / restart: skip the backlog
         while (showStep < k) {
@@ -232,12 +275,12 @@ export function createAudio() {
           const when = Math.max(t, t + showStep * SHOW_STEP - showT);
           const s = showStep;
           const mn = SHOW_MEL[s % SHOW_MEL.length];
-          if (mn) { tone('triangle', mn, mn, when, 0.24, 0.07 * showL, music, 0.006); tone('sine', mn * 2, mn * 2, when, 0.12, 0.018 * showL, music, 0.006); }
-          if (s % 16 === 0) { const ch = SHOW_CHORD[(s / 16) % SHOW_CHORD.length]; tone('sine', ch[0], ch[0], when, 1.9, 0.035 * showL, music, 0.08); tone('sine', ch[1], ch[1], when, 1.9, 0.028 * showL, music, 0.08); }
+          if (mn) { tone('triangle', mn, mn, when, 0.24, 0.07 * showL, showGain, 0.006); tone('sine', mn * 2, mn * 2, when, 0.12, 0.018 * showL, showGain, 0.006); }
+          if (s % 16 === 0) { const ch = SHOW_CHORD[(s / 16) % SHOW_CHORD.length]; tone('sine', ch[0], ch[0], when, 1.9, 0.035 * showL, showGain, 0.08); tone('sine', ch[1], ch[1], when, 1.9, 0.028 * showL, showGain, 0.08); }
           const bs = SHOW_BASS[s % SHOW_BASS.length];
-          if (bs) tone('triangle', bs, bs, when, 0.46, 0.08 * showL, music, 0.02);
-          if (s % 2 === 0) tone('sine', 118, 46, when, 0.16, 0.17 * showL, music, 0.004);   // kick on every beat
-          if (s % 2 === 1) { const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 5200; env(g, when, 0.004, 0.022 * showL, 0.05); n.connect(f); f.connect(g); g.connect(music); n.start(when); n.stop(when + 0.07); }
+          if (bs) tone('triangle', bs, bs, when, 0.46, 0.08 * showL, showGain, 0.02);
+          if (s % 2 === 0) tone('sine', 118, 46, when, 0.16, 0.17 * showL, showGain, 0.004);   // kick on every beat
+          if (s % 2 === 1) { const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 5200; env(g, when, 0.004, 0.022 * showL, 0.05); n.connect(f); f.connect(g); g.connect(showGain); n.start(when); n.stop(when + 0.07); }
         }
       }
 
@@ -245,22 +288,23 @@ export function createAudio() {
       const paradeT = pos.paradeT || 0;
       if (paradeT < lastParadeT - 0.01) paradeStep = -1;
       lastParadeT = paradeT;
-      if (on && paradeL > 0.02 && pos.paradeRunning) {
+      if (on && paradeL > 0.02 && pos.paradeRunning && paradeP > PROX_MIN) {
         const k = Math.floor(paradeT / PARADE_STEP);
         if (k > paradeStep + 12 || paradeStep < 0) paradeStep = k - 1;
         while (paradeStep < k) {
           paradeStep++;
           const when = Math.max(t, t + paradeStep * PARADE_STEP - paradeT);
           const s = paradeStep;
-          if (s % 2 === 0) tone('sine', 112, 48, when, 0.15, 0.16 * paradeL, music, 0.004);   // kick on the beat
-          else { const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8; env(g, when, 0.004, 0.045 * paradeL, 0.08); n.connect(f); f.connect(g); g.connect(music); n.start(when); n.stop(when + 0.1); }
-          if (s % 2 === 0) { const mn = PARADE_MEL[(s / 2) % PARADE_MEL.length]; if (mn) { tone('triangle', mn, mn, when, 0.22, 0.062 * paradeL, music, 0.008); tone('sawtooth', mn, mn, when, 0.18, 0.016 * paradeL, music, 0.012); } }
-          if (s % 8 === 0) tone('triangle', 98, 98, when, 0.4, 0.07 * paradeL, music, 0.02);
+          if (s % 2 === 0) tone('sine', 112, 48, when, 0.15, 0.16 * paradeL, paradeGain, 0.004);   // kick on the beat
+          else { const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8; env(g, when, 0.004, 0.045 * paradeL, 0.08); n.connect(f); f.connect(g); g.connect(paradeGain); n.start(when); n.stop(when + 0.1); }
+          if (s % 2 === 0) { const mn = PARADE_MEL[(s / 2) % PARADE_MEL.length]; if (mn) { tone('triangle', mn, mn, when, 0.22, 0.062 * paradeL, paradeGain, 0.008); tone('sawtooth', mn, mn, when, 0.18, 0.016 * paradeL, paradeGain, 0.012); } }
+          if (s % 8 === 0) tone('triangle', 98, 98, when, 0.4, 0.07 * paradeL, paradeGain, 0.02);
         }
       }
-      if (on && musicVol > 0.02 && t >= nextBox) {
+      // ---- music box (carousel + ferris wheel, proximity boxP on the boxGain sub-bus) ----
+      if (on && boxP > PROX_MIN && t >= nextBox) {
         const f = MELODY[step % MELODY.length]; step++; nextBox = Math.max(t, nextBox) + 0.34;
-        if (f) { tone('sine', f, f, nextBox, 0.7, 0.16, music, 0.004); tone('triangle', f * 2, f * 2, nextBox, 0.25, 0.035, music, 0.004); }
+        if (f) { tone('sine', f, f, nextBox, 0.7, 0.16, boxGain, 0.004); tone('triangle', f * 2, f * 2, nextBox, 0.25, 0.035, boxGain, 0.004); }
       }
       // coaster rumble
       if (on && state.rideId === 'coaster' && state.coasterGain) {
