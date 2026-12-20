@@ -241,23 +241,58 @@ export function buildRides(ctx) {
     B.tube('steelRed', railR, 0.15, { radial: 6, closed: true, segs: 420, step: 1 });
     B.tube('steelWhite', spine, 0.3, { radial: 6, closed: true, segs: 380, step: 1 });
     // --- supports ---
+    // The 1.75-turn helix (s ≈ 170…304) is two concentric turns around (-64, -70) at r ≈ 12 m, one
+    // directly 4.0 m above the other. A ground column under the UPPER turn would drop straight through
+    // the LOWER turn's rails and train (9 columns used to pierce it; see docs/seabreeze.md
+    // "过山车双环支撑"). So the upper-turn supports that sit over the lower turn use a column set
+    // HELIX_SETIN m inward (towards the helix centre) with a cantilever arm at spine height; the arm
+    // passes ~1.0 m above the lower train's riders (envelope +2.2 m). The lower turn keeps ordinary
+    // ground columns. s ≈ 165.2 is dropped: its column sits only 1.1 m from the upper turn's own
+    // return track (s ≈ 240), too close for the collar.
+    const HELIX_C = { x: -64, z: -70 };
+    const HELIX_INNER = { s0: 166, s1: 232, setIn: 4.8, skipS: 165.2 };
     let nSupports = 0;
     for (let s = 4; s < L; s += 6.2) {
       curve.getPointAt(s / L, _p);
       if (_p.y < 3.45) continue;
       if (_p.z > -41 && _p.x > -120 && _p.x < -92) continue; // station structure
-      const top = _p.y - 0.75;
-      B.boxB('concrete', 1.3, 0.5, 1.3, _p.x, 0, _p.z);
-      B.cylB('steelWhite', 0.24, 0.34, top, _p.x, 0, _p.z, { seg: 8 });
-      B.cyl('steelRed', 0.42, 0.42, 0.35, _p.x, Math.max(0.7, top - 0.2), _p.z, { seg: 8 });
-      if (top > 6.5) {
-        B.beam('steelWhite', [_p.x + 2.6, 0.4, _p.z], [_p.x + 0.1, top * 0.6, _p.z], 0.16, 0.16);
-        B.beam('steelWhite', [_p.x - 2.6, 0.4, _p.z], [_p.x - 0.1, top * 0.6, _p.z], 0.16, 0.16);
-        B.beam('steelWhite', [_p.x - 1.5, 0.4, _p.z], [_p.x + 0.1, top * 0.6, _p.z], 0.12, 0.12);
-        B.beam('steelWhite', [_p.x + 1.5, 0.4, _p.z], [_p.x - 0.1, top * 0.6, _p.z], 0.12, 0.12);
-        B.boxB('concrete', 0.9, 0.35, 0.9, _p.x + 2.6, 0, _p.z); B.boxB('concrete', 0.9, 0.35, 0.9, _p.x - 2.6, 0, _p.z);
+      const px = _p.x, py = _p.y, pz = _p.z;
+      const top = py - 0.75;
+      const inner = py >= 8.4 && s >= HELIX_INNER.s0 && s <= HELIX_INNER.s1;
+      if (Math.abs(s - HELIX_INNER.skipS) < 1.0) continue; // dropped: column 1.1 m from the upper turn's return track
+      if (!inner) {
+        B.boxB('concrete', 1.3, 0.5, 1.3, px, 0, pz);
+        B.cylB('steelWhite', 0.24, 0.34, top, px, 0, pz, { seg: 8 });
+        B.cyl('steelRed', 0.42, 0.42, 0.35, px, Math.max(0.7, top - 0.2), pz, { seg: 8 });
+        if (top > 6.5) {
+          B.beam('steelWhite', [px + 2.6, 0.4, pz], [px + 0.1, top * 0.6, pz], 0.16, 0.16);
+          B.beam('steelWhite', [px - 2.6, 0.4, pz], [px - 0.1, top * 0.6, pz], 0.16, 0.16);
+          B.beam('steelWhite', [px - 1.5, 0.4, pz], [px + 0.1, top * 0.6, pz], 0.12, 0.12);
+          B.beam('steelWhite', [px + 1.5, 0.4, pz], [px - 0.1, top * 0.6, pz], 0.12, 0.12);
+          B.boxB('concrete', 0.9, 0.35, 0.9, px + 2.6, 0, pz); B.boxB('concrete', 0.9, 0.35, 0.9, px - 2.6, 0, pz);
+        }
+        col.addCircle(px, pz, 0.5, 'coaster-support');
+      } else {
+        // inner column: set radially inward from the track point, cantilever arm out to the spine
+        const dx = px - HELIX_C.x, dz = pz - HELIX_C.z, dl = Math.hypot(dx, dz) || 1;
+        const ux = dx / dl, uz = dz / dl;
+        const cx = px - ux * HELIX_INNER.setIn, cz = pz - uz * HELIX_INNER.setIn;
+        const armY = top - 0.05;   // arm centre (0.26 box → y armY ± 0.13, embedded 0.25 m into the spine tube)
+        B.boxB('concrete', 1.3, 0.5, 1.3, cx, 0, cz);
+        B.cylB('steelWhite', 0.24, 0.34, armY, cx, 0, cz, { seg: 8 });
+        B.cyl('steelRed', 0.42, 0.42, 0.35, cx, Math.max(0.7, armY - 0.2), cz, { seg: 8 });
+        B.beam('steelWhite', [cx, armY, cz], [px, armY, pz], 0.26, 0.26);
+        if (top > 6.5) {
+          // compact radial X-braces: foot pads at r_in ± 1.6 stay inside the loop, clear of the lower turn's
+          // own columns/braces (whose inner foot pads reach r ≈ 9.4)
+          B.beam('steelWhite', [cx + ux * 1.6, 0.4, cz + uz * 1.6], [cx - ux * 0.1, top * 0.6, cz - uz * 0.1], 0.16, 0.16);
+          B.beam('steelWhite', [cx - ux * 1.6, 0.4, cz - uz * 1.6], [cx + ux * 0.1, top * 0.6, cz + uz * 0.1], 0.16, 0.16);
+          B.beam('steelWhite', [cx + ux * 0.9, 0.4, cz + uz * 0.9], [cx - ux * 0.1, top * 0.6, cz - uz * 0.1], 0.12, 0.12);
+          B.beam('steelWhite', [cx - ux * 0.9, 0.4, cz - uz * 0.9], [cx + ux * 0.1, top * 0.6, cz + uz * 0.1], 0.12, 0.12);
+          B.boxB('concrete', 0.8, 0.35, 0.8, cx + ux * 1.6, 0, cz + uz * 1.6); B.boxB('concrete', 0.8, 0.35, 0.8, cx - ux * 1.6, 0, cz - uz * 1.6);
+        }
+        col.addCircle(cx, cz, 0.5, 'coaster-support');
       }
-      col.addCircle(_p.x, _p.z, 0.5, 'coaster-support');
       nSupports++;
     }
     // --- station, roof, queue ---
