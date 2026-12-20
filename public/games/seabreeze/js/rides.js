@@ -300,11 +300,24 @@ export function buildRides(ctx) {
       const zc = -36;
       B.boxB('planks', 24.5, 0.32, 2.7, -107, 2.45, -34.35);
       B.boxB('concrete', 24.5, 2.45, 0.4, -107, 0, -33.2);
-      for (const x of [-117.5, -110, -102.5, -95.5]) { B.boxB('concrete', 0.5, 2.45, 0.5, x, 0, -33.9); B.boxB('steelDark', 0.24, 4.0, 0.24, x, 2.45, -30.6); col.addCircle(x, -33.9, 0.45, 'station'); col.addCircle(x, -30.6, 0.3, 'station'); }
-      for (const x of [-117.5, -106, -94.5]) B.beam('steelDark', [x, 6.45, -39.0], [x, 6.45, -30.6], 0.2, 0.24);
-      B.box('roofTeal', 25.5, 0.16, 4.9, -107, 7.25, -35.75, 0, 0.33, 0);
-      B.box('roofTeal', 25.5, 0.16, 4.9, -107, 7.25, -33.45, 0, -0.33, 0);
-      B.box('steelWhite', 25.5, 0.16, 0.3, -107, 8.05, -34.6);
+      // canopy frame: 4 bents × 2 rows of steelDark columns standing on the ground (y 0 → 6.45, the rafter centre line)
+      // at z = -30.6 (front, existing colliders) / -38.75 (rear, inside the station collider), carrying one rafter each.
+      const FRAME_X = [-117.5, -110, -102.5, -95.5];
+      for (const x of FRAME_X) {
+        B.boxB('concrete', 0.5, 2.45, 0.5, x, 0, -33.9);
+        B.boxB('steelDark', 0.24, 6.45, 0.24, x, 0, -30.6);
+        B.boxB('steelDark', 0.24, 6.45, 0.24, x, 0, -38.75);
+        col.addCircle(x, -33.9, 0.45, 'station'); col.addCircle(x, -30.6, 0.3, 'station');
+      }
+      // rafters (0.2 × 0.24, top y 6.57) run z -38.75 → -30.6: each end sits on its column and the front fascia hangs on them
+      for (const x of FRAME_X) B.beam('steelDark', [x, 6.45, -38.75], [x, 6.45, -30.6], 0.2, 0.24);
+      // gable roof: two roofTeal slopes (thickness 0.16, pitch 0.33 rad) meet at the ridge (z -34.6, top y 8.057)
+      // and rest their eaves on the rafter tops (y 6.57); centres are offset 0.026 m off the ridge so the two
+      // slabs do not interpenetrate (the 0.3-wide ridge cap covers the seam).
+      B.box('roofTeal', 25.5, 0.16, 4.123, -107, 7.314, -36.576, 0, -0.33, 0);
+      B.box('roofTeal', 25.5, 0.16, 4.123, -107, 7.314, -32.624, 0, 0.33, 0);
+      // ridge cap: underside y 8.01 sits on both slopes (top y 8.057 at the ridge, 8.023 under the cap edges)
+      B.box('steelWhite', 25.5, 0.16, 0.3, -107, 8.09, -34.6);
       B.box('stuccoNavy', 23.5, 1.25, 0.22, -107, 6.15, -30.55);
       B.sign('怒海狂涛', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: `RAGING TIDE COASTER · 轨道 ${Math.round(L)}m · 最高 ${Math.round(yc)}m` }, 23.2, 1.2, -107, 6.15, -30.42, 0);
       for (let i = 0; i < 22; i++) { B.sphere('bulbWarm', 0.12, -118 + i * 1.05, 5.42, -30.35, { seg: 5 }); fx.bulbs.push(-118 + i * 1.05, 5.42, -30.35); }
