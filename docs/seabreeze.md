@@ -837,6 +837,24 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - 回归：`npm run check:games`（20 文件 / 21 段脚本）、`npm run test:run`（78 passed）、`npm run build`、`npm run test:e2e`（8 passed）全绿。
   - 截图（`.agents/shots/`，旧图保留）：改前 `task_night_lighthouse_before_desktop.png` / `_b.png` / `_touch.png`、`task_night_stars_before_desktop.png` / `_touch.png`、`task_night_lamp_before_desktop.png`；改后 `task_night_lighthouse_after_desktop.png` / `_b.png` / `_touch.png`、`task_night_lamp_after_desktop_a.png` / `_b.png`、`task_night_seapath_after_desktop.png`、`task_night_stars_after_desktop.png` / `task_night_stars_band_after_desktop.png` / `task_night_stars_band2_after_desktop.png` / `_touch.png`、白天 `task_night_lighthouse_day_desktop.png` / `_day_touch.png`；数值 `task_night_verify.json`、`task_night_probe_before.json`、`task_night_probe_after.json`。
 
+## 夜晚圆月 → 弯月（天空球月相）
+
+- **现状/根因**：天空球片元（`environment.js`）里太阳和月亮共用一颗圆盘：`disc = smoothstep(0.99935, 0.99975, dot(d, sunDir))`，而 `sunDir = normalize(mix(mix(uSunDir, uNoonDir, z), uMoonDir, n))` 夜里（`n = uNight → 1`）正好混到 `uMoonDir`，所以夜里就是一轮满月圆盘（半亮角半径 ≈ 1.72°，`1.28°–2.06°` 柔边）。没有独立的月亮 sprite/mesh。
+- **改法**（只改天空球片元 `disc` 一段，其余 uniform / 光晕 / 云层 / 星空着色器不动）：
+  - 在 `sunDir`（夜里即 `uMoonDir`）的切平面上做两圆月相遮罩：`p = vec2(dot(d, mRt), dot(d, mUp))`（`mRt = normalize(cross(up, mAx))`、`mUp = cross(mAx, mRt)`，`|p| ≈ sin(离月亮中心的角)`）。
+  - 外圆半径 `R = 0.030`（= 原圆盘 1.72° 半亮半径，**月亮大小/位置完全不变**），软边 `E = 0.0068`（= 原圆盘 0.78° 的 smoothstep 宽度，1440 宽 58° FOV 下约 3–4 px，无硬锯齿）。
+  - 暗圆（"咬掉"的部分）同半径 `R`，圆心 `biteC = -lTan * 0.46 * R`：`lTan` 是「太阳在夜里的方向」`normalize(vec3(uSunDir.x, -abs(uSunDir.y), uSunDir.z))` 投到月亮切平面的单位向量（太阳落到地平线以下的方向），负号把它放到背阳侧 → **亮面（月牙）朝向太阳落下去的方向**（桌面截图里亮面朝屏幕右下/偏右，屏幕投影太阳方向 11.7°，实测亮区质心方向 9.4°）。`0.46R` 偏移对应几何亮区 ≈ 29%、按亮度阈值实测 ≈ 44–47% 的月面。
+  - 遮罩：`inDisc = 1 - smoothstep(-E, E, length(p) - R)`（外圆内）、`outBite = smoothstep(-E, E, length(p - biteC) - R)`（暗圆外），`disc = mix(discFull, inDisc * outBite, phaseK)`，`phaseK = smoothstep(0.30, 0.80, uNight)`：黄昏/正午 `phaseK = 0` → 太阳仍是圆盘（切换时段时月牙随 `uNight` 平滑长出来，不跳变）。
+  - 月亮色调（`sunC` 夜间 `(0.55,0.66,0.95)`）、`glow`/`halo` 光晕公式、云层（在 `disc` 之后按 `cov` 混 86%，仍能遮挡月亮）全部保持原样；**没有新增假星星**。
+  - 星空遮罩不改：仍是 `1 - smoothstep(0.992, 0.9985, dot(dir, uMoonDir))`（3.14° 内全遮，外扩到 7.3° 淡出），而月牙外缘最远 2.06° < 3.14° → **月牙/暗面上不会出现星星**，也没有把遮罩放大（盘内 0 颗、淡出内圈 1 颗，与改前一致；`starInfo.moonMask = [0.992, 0.9985]` 不变）。
+- **实测**（Playwright headless Chrome，1440×900 + 844×390；`__park.freeCam` 把相机放在玩家上方 y=6 对准天空球（球心在玩家 y=0）上的月亮点，等待 `#help` 关闭与时段 toast 消失，冻结 `uTime` 到该方向云量最小的时刻；改前=拦截 `environment.js` 返回 HEAD 版本。脚本 `.agents/moon-probe.mjs before|after`，数据 `.agents/moon-probe-{before,after}.json`）：
+  - 夜晚月亮（桌面）：亮区占同半径圆盘 **46.7%**（改前 98.5%），外接半径 **28.0 px**（改前 28.0，大小不变），亮区质心偏移 0.38R 且方向指向太阳投影（9.4° vs 11.7°）；外缘 80%→20% 过渡宽 median **3.0 px** / p90 3.25 px（改前圆盘 2.5 px、黄昏太阳 3.25 px，无硬边），最大相邻像素跳变 0.095（对比度 0.32）。
+  - 触屏 844×390：亮区 **43.9%**（改前 90.3%），外接半径 12.4 px，边缘 2.0 px，质心偏移 0.355R。
+  - 回归：**黄昏**太阳仍圆（fill 0.682 / R 33.3 px，与改前一致），月亮方位无圆盘（area 0，peak 0.589 vs bg 0.569）；**正午**太阳圆（fill 0.990 / R 28.44 px，与改前一致），月亮方位无圆盘（area 0，peak 0.672 vs bg 0.660）→ 白天看不到弯月、太阳不受影响。
+  - 云遮挡：扫 `uTime` 380–480，云飘过月亮时 60×60 区最大亮度 0.976 → 0.948、均值 0.755 → 0.681，弯月形状不变（云仍在 disc 之后混合）。
+  - 性能：桌面 fps 131.2 / frameMs 7.62 / drawCalls 113（改前 140 / 7.14 / 113，同视角同脚本，无新 draw call、无每帧分配）；触屏 fps 135.9 / 7.36 / 113；pageerror 0、console error 0、无 shader 编译错误（`check:games` 27 文件 / 28 段脚本，`test:run` 78 passed，`build` 全绿）。
+- **截图**（`.agents/shots/`，旧图保留）：改后 `seabreeze-moon-night-after-{desktop,mobile}.png` + `-crop.png`、`seabreeze-moon-night-play-after-{desktop,mobile}.png`（常规游玩视角仰拍）、`seabreeze-sky-dusk-after-*.png`、`seabreeze-sky-noon-after-*.png`、`seabreeze-moon-night-clouded-after-desktop.png`；改前同名 `*-before-*`。
+
 ## 摩托艇体验修复（N 组：坐姿 / 音频 / 尾迹 / 地图箭头 / 边界预警）
 
 - **坐姿 + 地图箭头（同一个根因）**：L 组在 `character.js` 的 `animate()` 末尾写了 `if (!P.sitting) root.rotation.set(0, P.heading, 0)`，但 `dbc92a1` 合并 L 时与 E 组的摆臂重写冲突，这行守卫丢了，变成每帧无条件 `root.rotation.set(LIE_PITCH * lb, P.heading, 0)`。人在 `seat` 上（`boardRide` 已把 `root.rotation` 置 0），每帧又被写回**步行时的旧 `P.heading`**：上艇后角色整体绕竖轴转走（典型 180° 背对船头），手臂虽在 `driveBlend=1` 下前伸却够不到握把；小地图箭头读 `player.root.matrixWorld` 的 +z，也就卡在旧步行朝向上，艇怎么转都不动。
