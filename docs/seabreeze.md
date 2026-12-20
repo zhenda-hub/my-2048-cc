@@ -38,8 +38,8 @@
 | `Esc` | 依次关闭：1× 目的地弹窗（焦点回 `#mm-list-btn`）→ 侧栏列表焦点（第一次 Esc 退出列表，地图仍开）→ 大地图（焦点回 `地图` 入口按钮）；不退出游戏、也不触发浏览器/游戏外的退出 |
 | 小地图标记（鼠标悬停） | 桌面鼠标悬停标记：canvas 画奶油色高亮圈、`#map-tip` 显示设施名、光标变 `pointer`；移出 / 拖动时清除；触屏不依赖悬停（点按仍是导航） |
 | 小地图标记 / 目的地图 / 侧边栏列表 | 开始步行导航：地图画沿步道的路线折线，导航条显示指向箭头 + 距离；到达自动结束。选中行同时加 `.on` 与 `aria-current="true"` |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、沙滩饮料站买咖啡或果汁（免费，饮品摆到沙滩休憩区小桌）、巡航时退出（骑摩托艇时再按 `E` 下艇回沙滩）；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃（免费）、巡航时退出；骑摩托艇时再按 `E` 下艇回沙滩 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃、沙滩饮料站买咖啡或果汁（饮品摆到沙滩休憩区小桌）、巡航时退出（骑摩托艇时再按 `E` 下艇回沙滩）；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃、巡航时退出；骑摩托艇时再按 `E` 下艇回沙滩 |
 | 骑摩托艇时 `W` `S` `A` `D` | `W` 油门（最高约 14 m/s）、`S` 刹车 / 倒车（约 −4.2 m/s）、`A` `D` 转向（带侧倾与少量侧滑惯性），松手滑行减速；鼠标拖动环视 |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
 | `V` / `P` | 夜间灯光秀 开 / 关 / 重看 / 巡游 立即开始 / 停止（见「夜晚灯光秀 + 巡游」） |
@@ -407,7 +407,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 沿 z=20 每 0.25m 对 `static:planks` 网格做顶面三角形采样，x 102→160.5 **无缺失区间**（修复前 x=103 顶面 1.0、x=106 顶面 0.343、x=107.5 突跳到 1.33）；整段 `|walkH − 木板顶面| ≤ 0.005m`（采样步长舍入），相邻 0.25m 最大落差 0.07m（就是引桥坡度）。
 - 宽度：引桥顶面 z 17..23.0（宽 6），桥面顶面 z 16.8..23.2（宽 6.4），与 `walkH` 的 z 17..23 区域一致；x=120 处 z 17/20/23 均 1.33，z 16.6/23.4 落水（-1.2）。
 - 走行：真实按 `W` 从沙滩 (99,20) 走上引桥，y 0.04→0.83 单调上升、全程 `onGround=true`、无回落；桥面 107..158 用 `W` / 逐点 teleport y 恒 1.33，不触发穿水/掉落。
-- 摆渡船互动点不变：(144,20) `nearest='ferry'`、提示「登上「海风号」出海（免费）」、`pos.y=1.33`；导航 `pier` 目标仍 5 段航点（72.8m）。`rides.js` 未改（`inter.y` 仍是 1.2，判定容差 1.6，不影响交互）。
+- 摆渡船互动点不变：(144,20) `nearest='ferry'`、提示「登上「海风号」出海」、`pos.y=1.33`；导航 `pier` 目标仍 5 段航点（72.8m）。`rides.js` 未改（`inter.y` 仍是 1.2，判定容差 1.6，不影响交互）。
 
 ## 宠物犬（`js/dog.js`，`__park.dog`）
 
@@ -421,9 +421,9 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 ### 宠物犬互动（摸头 + 捡飞盘 / 扔飞盘）
 
 - **提示条（走现有「提示条 + E / 互动键」机制）**：`dog.promptKey()` 返回静态模板键，`findNearestInteractable()` 把宠物犬当作动态互动目标 `DOG_IT = { id: 'dog' }` —— **仅在附近没有设施 / 长椅 / 摩托艇可互动时才让给小狗**（站在摊位 / 长椅 / 摩托艇旁不会抢提示）。提示文案是 `#prompt-text` 静态池里的三条 `pr-i`，只切 `.on`、不逐帧写 `textContent`（翻译兼容）：
-  - `dog` →「摸摸狗狗（免费）」：狗距玩家 ≤ `interactR = 2.8m`、飞盘不在地上伸手可及处、也不是手里拿着；
-  - `dog-pickup` →「捡起飞盘（免费）」：飞盘在地上（`frisbee.state === 'rest'`）且距玩家 ≤ `pickupR = 2.0m`（**优先于摸头**）；
-  - `dog-throw` →「扔飞盘（免费）」：飞盘在玩家手里（`state === 'hand'`）且狗在 `interactR` 内（**优先于摸头**）。
+  - `dog` →「摸摸狗狗」：狗距玩家 ≤ `interactR = 2.8m`、飞盘不在地上伸手可及处、也不是手里拿着；
+  - `dog-pickup` →「捡起飞盘」：飞盘在地上（`frisbee.state === 'rest'`）且距玩家 ≤ `pickupR = 2.0m`（**优先于摸头**）；
+  - `dog-throw` →「扔飞盘」：飞盘在玩家手里（`state === 'hand'`）且狗在 `interactR` 内（**优先于摸头**）。
   触屏底部提示条本身可点（`body.touch #prompt.show { pointer-events: auto }`），右下「互动」键同效；提示与按钮的 `game.eCooldown` 仍是 350ms。
 - **摸头（`dog`）**：`E` → `player.faceToward(dog.x, dog.z, 1.05, 0.2)` —— 玩家在 **0.2s** 内平滑转身（`lerpAngle` + smoothstep）面向宠物犬，并在 1.05s 的摸头动作期间保持面朝狗，摸完朝向就停在面向狗的方向（不会强行转回）；随后 `player.playGesture('pet', 1.05)` 蹲下弯腰伸右手摸头（`bodyY ≈ −0.17`、`bodyRx ≈ 0.29`、`armRx ≈ −0.52`，带轻拍摆动）。狗 `happyT = 1.8s`：坐下（`sit → 0.99`）、眯眼（`eyeL/R.scale.y → 0.34`）、尾巴快摇（`+7Hz / +0.22 rad`）、小跳 + 身体左右晃、耳朵后贴、原地转向玩家；冷却 `petCooldown = 1.0s`，可重复。**摸头不再解锁任何飞盘动作**（旧版「1.8s 窗口内按 E 直接扔」已删除），提示一直是「摸摸狗狗」。音效 `audio.dogHappy()` + `audio.dogBark()`（sfx 总线）。
 - **捡起飞盘（`dog-pickup`，第一步）**：`E` → `dog.pickup()`：`frisbee.state: 'rest' → 'hand'`（飞盘吸在玩家右手 `player.hands()[1]` 上随人移动），玩家做 `player.playGesture('pickup', 0.85)` 弯腰伸手捡起（`bodyRx ≈ 0.66`、`armRx ≈ −0.93`），**不改玩家朝向**（所以接下来扔的方向仍是玩家原本面朝的方向）；狗 `awaitT ≥ 1.2s` 坐下看着摇尾等扔。`toast('dog-pickup')`。
@@ -436,13 +436,13 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - **玩家动作（`character.js`）**：新增一次性手势 `P.playGesture(kind, dur)`，在 `animate()` 里叠加在常规姿态之后，自行淡入淡出：`'pet'` 蹲下弯腰伸手摸头、`'pickup'` 弯腰伸手够地捡飞盘、`'throw'` 引臂 → 前甩 → 回落（含躯干扭转）；以及 `P.faceToward(x, z, hold, turn)` 平滑转向指定点（在 `P.update` 里覆盖移动朝向 `P.faceTurn = 0.2s`，之后保持到 `hold` 结束）。`P.pose()` 多了 `gesture` / `gestureP` / `faceT`。
 - **调试**：`__park.dog` 在原有字段之外新增：`mode`（`follow | wait | fetch | return | sit`，由 `act/happyT/awaitT/prevMode` 派生）、`play`（`{ mode, happyT, awaitT, petCool, throwT, petCount, fetchCount, holding, canPickup, pickupCount, throwCount, prompt, squint, landingOk }`）、`frisbee`（场景里的 frisbee Group）、`frisbeeInfo`（`{ state: rest|hand|flying|mouth, x, y, z, landing, flight }`）、`landOk(x,z,refY)` 以及可直接调用的 `pet()` / `pickup()` / `holding()` / `canPickup()` / `throwFrisbee()` / `promptKey()`。`__park.interact()` 在提示为小狗时走同一套 `dogInteract()`。
 - **实测（V 组返工；Playwright 1440×900 桌面 + 844×390 触屏，无头 Chrome `channel:'chrome'`，pageerror / console error 0；截图 `.agents/shots/dog2-*-{desktop,touch}.png`）**：
-  - 出生站定（飞盘距玩家 2.06m，略超 `pickupR 2.0`）：`prompt = "摸摸狗狗（免费）"`、`nearest = 'dog'`；桌面 `#prompt` 264.5×62.4 @ (587.7, 701.6)，与顶栏 / 按钮 / 小地图 / 键位 / toast 求交 **0 命中**；触屏 148×37.1 @ (348, 278.3) 同样 0 命中（摸 / 捡 / 扔完再测仍 0）。
-  - **摸头转面向狗**：出生时玩家朝 180°、狗在 −22.8°（差 **157.1°**）；按 E 后 `faceT 0.975 → 0.815`，朝向误差 **70ms 时 107.5° → 140ms 23.4° → 210ms 0.02°（<5°）**，之后在 1.05s 摸头动作期间保持 **0.02°**；`gesture='pet'`、`sit 1`、`squint 0.34`；摸完 `prompt` 仍是「摸摸狗狗（免费）」，冷却后按 E 再次摸头（`petCount 2`、`gesture='pet'`），不再出现任何直接扔飞盘的提示。
-  - **捡起**：走到飞盘 1.2m 内 → 提示「捡起飞盘（免费）」；E 后 `frisbee.state = 'hand'`、`gesture='pickup'`、`bodyRx 0.66`、`armRx −0.93`、`holding true`，提示变「扔飞盘（免费）」，玩家朝向不变。
-  - **扔飞盘方向 = 玩家朝向**：广场 (0,104) 面朝东（heading 90°）→ 落点 `(6.23, 104)`、距 6.23m、与朝向夹角 **0°**（`dotFacing 1`）；转 90° 面朝北（heading 180°）→ 落点 `(0, 96.68)`、距 7.32m、夹角 **0°**；两次均 `gesture='throw'`，飞盘状态序列 `hand → flying → rest(fetch) → mouth(return) → rest(sit)`，弧顶 2.93 / 3.04m，全程 `inDeepWater false`、`blocked 0`；叼回后狗距玩家 1.33 / 1.30m、飞盘放在脚边（提示回「捡起飞盘（免费）」），`fetchCount` 1→2。
+  - 出生站定（飞盘距玩家 2.06m，略超 `pickupR 2.0`）：`prompt = "摸摸狗狗"`、`nearest = 'dog'`；桌面 `#prompt` 264.5×62.4 @ (587.7, 701.6)，与顶栏 / 按钮 / 小地图 / 键位 / toast 求交 **0 命中**；触屏 148×37.1 @ (348, 278.3) 同样 0 命中（摸 / 捡 / 扔完再测仍 0）。
+  - **摸头转面向狗**：出生时玩家朝 180°、狗在 −22.8°（差 **157.1°**）；按 E 后 `faceT 0.975 → 0.815`，朝向误差 **70ms 时 107.5° → 140ms 23.4° → 210ms 0.02°（<5°）**，之后在 1.05s 摸头动作期间保持 **0.02°**；`gesture='pet'`、`sit 1`、`squint 0.34`；摸完 `prompt` 仍是「摸摸狗狗」，冷却后按 E 再次摸头（`petCount 2`、`gesture='pet'`），不再出现任何直接扔飞盘的提示。
+  - **捡起**：走到飞盘 1.2m 内 → 提示「捡起飞盘」；E 后 `frisbee.state = 'hand'`、`gesture='pickup'`、`bodyRx 0.66`、`armRx −0.93`、`holding true`，提示变「扔飞盘」，玩家朝向不变。
+  - **扔飞盘方向 = 玩家朝向**：广场 (0,104) 面朝东（heading 90°）→ 落点 `(6.23, 104)`、距 6.23m、与朝向夹角 **0°**（`dotFacing 1`）；转 90° 面朝北（heading 180°）→ 落点 `(0, 96.68)`、距 7.32m、夹角 **0°**；两次均 `gesture='throw'`，飞盘状态序列 `hand → flying → rest(fetch) → mouth(return) → rest(sit)`，弧顶 2.93 / 3.04m，全程 `inDeepWater false`、`blocked 0`；叼回后狗距玩家 1.33 / 1.30m、飞盘放在脚边（提示回「捡起飞盘」），`fetchCount` 1→2。
   - **朝海**：(0,−117) 面朝北（正对海面）→ 落点 `(1.11, −121.98)`、距 5.10m、偏 12.6° 落在干沙上（`landingOk true`、`walkH −0.02`），完整叼回；`landOk` 对 (140,40) 海面 / 越界 / 摩天轮基座 (−62,6) 均 `false`，广场 (0,104) `true`。
   - **持有中被传走 / 巡航**：手里拿着飞盘远距传送 → 飞盘落在玩家脚边 `rest`（`(0, −117.55)`）、狗 `wait`、`canPickup true`；手持时 `setCruise(true)` → 飞盘放到脚边、狗 `wait`、提示切「退出自动巡航（按 C）」且再按 E 只退出巡航；飞行中 `setCruise(true)` → 飞盘立刻停在已验证落点 `(2.646, −122.478)`。
-  - **乘坐**：摩天轮互动点提示仍是「乘坐摩天轮（免费）」（设施优先于狗）；上摩天轮后 `dog.mode wait`、提示为乘坐文案、`petCount/pickupCount/throwCount` 不变；下车 `follow`。
+  - **乘坐**：摩天轮互动点提示仍是「乘坐摩天轮」（设施优先于狗）；上摩天轮后 `dog.mode wait`、提示为乘坐文案、`petCount/pickupCount/throwCount` 不变；下车 `follow`。
   - **触屏**：点提示条「摸摸狗狗」→ `gesture='pet'`、`sit`、朝向误差 **0.02°**；走到飞盘旁提示变「捡起飞盘」，点 → `hand` + `gesture='pickup'` + 提示「扔飞盘」；再点 → 飞出去、落点 `(−3.15, 130.88)` 距 7.46m、狗叼回 `dist 1.33`、`blocked 0`、不落水、`fetchCount 1`。
   - **回归**：`snap`（teleport 78,−20）后 1.5s 内 `snapCount+1`、`dist 2.062`、`blocked 0`、`inDeepWater false`；长椅互动点 `nearest bench1`、提示「坐下休息」；手势解锁后 `audio.stateName = running`，`dogBark/dogHappy/frisbeeThrow/frisbeeCatch` 无异常。
 - **V 组返工说明**：摸头后 1.8s 窗口内再按 E 直接扔、`dog-fetch` 模板与 `frisbeeInfo` 旧字段已随 V 组返工替换为「捡起 → 扔」两步；截图 `dog-*.png` 保留在 `.agents/shots/`。
@@ -641,8 +641,8 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 
 | 互动点 id | 位置 | 提示（`#prompt-text` 静态模板） | 效果（全免费，无任何增益，可重复买） | 音效（`sfx` 总线） | toast |
 |---|---|---|---|---|---|
-| `coffee` | (56.8, 14.7) r 2.8 | 买一杯咖啡（免费） | 在小桌上摆一杯咖啡（白瓷杯 + 碟 + 棕色咖啡液面 + 杯把 + 3 缕半透明热气，热气在帧循环里轻微上下浮动） | `audio.coffee()`（低音 saw 冲煮 + 三音） | 咖啡已送到沙滩小桌 · 去躺椅上享受海风吧 |
-| `juice` | (56.8, 17.3) r 2.8 | 来一杯鲜榨果汁（免费） | 在小桌上摆一杯鲜榨果汁（杯垫 + 半透明玻璃杯 + 橙色果汁 + 吸管 + 黄色水果片） | `audio.juice()`（四音上滑气泡音） | 鲜榨果汁已放到沙滩小桌 · 去躺椅上享受海风吧 |
+| `coffee` | (56.8, 14.7) r 2.8 | 买一杯咖啡 | 在小桌上摆一杯咖啡（白瓷杯 + 碟 + 棕色咖啡液面 + 杯把 + 3 缕半透明热气，热气在帧循环里轻微上下浮动） | `audio.coffee()`（低音 saw 冲煮 + 三音） | 咖啡已送到沙滩小桌 · 去躺椅上享受海风吧 |
+| `juice` | (56.8, 17.3) r 2.8 | 来一杯鲜榨果汁 | 在小桌上摆一杯鲜榨果汁（杯垫 + 半透明玻璃杯 + 橙色果汁 + 吸管 + 黄色水果片） | `audio.juice()`（四音上滑气泡音） | 鲜榨果汁已放到沙滩小桌 · 去躺椅上享受海风吧 |
 
 - **无增益**：`snack`（铁板鱿鱼）`coffee` / `juice` 都不再改 `game.boost / game.juice / player.boost / player.jumpSpeed`；`main.js` 的 `tryInteract` 里只保留音效、toast 与摆杯；`player.boost` 恒 0、`player.jumpSpeed` 恒 5.6；`game.boost / game.juice` 与 `__park.state.boost / state.juice` 仅为兼容保留恒 0；`#boost`「加速 N 秒」pill 已从 `index.html` 与 HUD 逻辑删除；`snack` toast 改为「热腾腾的铁板鱿鱼，趁热慢慢享用～」。帮助弹窗 / prompt / toast 里不再出现「提速 28%」「20 秒内奔跑速度提升」「15 秒内跳得更高」等描述。
 - **沙滩休憩区**（`park.js` D3 段）：在饮料站东南约 13m 的干沙上，`(66.2, 3.3)` 与 `(66.2, 6.7)` 两张木躺椅（`ry=+π/2`：本地 +z 是脚端 → 世界 +x 朝大海，靠背在 -x 陆侧，与 J 组 sunLounger 一致；青绿布面 + 珊瑚色卷毛巾在脚端），中间 `(66.4, 5.0)` 一张圆木桌（树皮底座 + 钢柱 + 木板桌面 r0.45，桌面高度 ≈ 地面 +0.70m；桌上木头托盘 0.56×0.38、小花瓶 + 珊瑚花）。碰撞：两张躺椅 `col.addBox(..., 0.42, 1.14, +π/2, 'lounger')`、桌子 `col.addCircle(66.4, 5, 0.4, 'table')`；世界占位不变（躺椅 x 65.06–67.34、z ±0.42），与饮料亭最小间隙 = 饮料亭到最近围栏 6.21m（与休憩区远大于此）、桌与躺椅间隙 0.88m，沙地可自由绕行。设施 `id:'rest'`「沙滩休憩区 / Beach Lounge」（`kind:'landmark'`，`r:6`，`NAV_OVERRIDES.rest = (63.8, 5)` arrive 4.0），小地图画一枚地标点 `dot(66.4, 5, 3.4)`。
@@ -701,7 +701,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   | `jetski2` 青浪号 | 青绿身 + 奶油白点缀 + 珊瑚红侧条 | 北岸 `(30, northShore(30)−3.8 ≈ −126.60)` 朝 −z | `(30, northShore(30)+4.2 ≈ −118.60)`「北岸沙滩」 | 新增 `north_beach (2,−116)` 节点（连 `g_lookout`），从观景台北侧缺口走到北岸 |
   | `jetski3` 金浪号 | 芥末黄身 + 珊瑚红点缀 + 深蓝侧条 | 南岸 `(−30, southShore(−30)+3.8 ≈ 141.88)` 朝 +z | `(−30, southShore(−30)−4.2 ≈ 133.88)`「南岸沙滩」 | 新增 `south_beach (0,133)` 节点（连 `p_spawn`），从入口广场南侧缺口走到南岸 |
   - 每艘艇的泊位都有一组**醒目停靠标志**（静态并入 `B`）：沙地上 2.3m 彩色停靠圈（`steelCoral/steelTeal/steelYellow` + 白细圈）、一块「海风摩托艇 / JET SKI · 珊瑚号(青浪号/金浪号) · 骑上出发」双语小牌（`B.sign` → `drawSignText` 安全排版，牌面朝园区方向，两根立柱有碰撞）、一根 3.6m 彩色三角旗杆（`fabricCoral/Teal/Yellow`，杆有碰撞）、船头外侧 2 个同色系带小旗的航标浮标。
-  - 互动：`interactables` 3 条（id `jetski / jetski2 / jetski3`，prompt「骑上摩托艇（免费）」，锚点半径 **6.4m**），`#prompt-text` 增加 `.pr-i[data-pr="jetski2|jetski3"]`；`fac` 3 条（`海风摩托艇 · 珊瑚号 / 青浪号 / 金浪号`），`navTargets` 31→33（导航终点仍是各艇初始锚点快照）；`tryInteract` 仍走 `rides[it.id]`，`ride.kind === 'jetski'` 统一 `toast('jetski')`。`rides.list` 含全部 3 艘（未乘坐时随浪起伏）；`main.js` 为每艘都挂 `setPlayer / onBump / onEdge`。`R` / `__park.teleport` 的 `returnJetskisHome()` 把**所有**艇与锚点复位回各自初始泊位。`__park.jetski`（珊瑚号状态）、`__park.jetskis`（3 艘数组）、`__park.jetskiFleet`。
+  - 互动：`interactables` 3 条（id `jetski / jetski2 / jetski3`，prompt「骑上摩托艇」，锚点半径 **6.4m**），`#prompt-text` 增加 `.pr-i[data-pr="jetski2|jetski3"]`；`fac` 3 条（`海风摩托艇 · 珊瑚号 / 青浪号 / 金浪号`），`navTargets` 31→33（导航终点仍是各艇初始锚点快照）；`tryInteract` 仍走 `rides[it.id]`，`ride.kind === 'jetski'` 统一 `toast('jetski')`。`rides.list` 含全部 3 艘（未乘坐时随浪起伏）；`main.js` 为每艘都挂 `setPlayer / onBump / onEdge`。`R` / `__park.teleport` 的 `returnJetskisHome()` 把**所有**艇与锚点复位回各自初始泊位。`__park.jetski`（珊瑚号状态）、`__park.jetskis`（3 艘数组）、`__park.jetskiFleet`。
   - **上艇判定（两种都算命中，取最近的一艘）**：① 到该艇的**动态锚点** < 6.4m 且高度差 < 1.6m；② 站在**艇身旁**：到艇本体 `(ride.x, ride.z)` 的水平距离 < **6.4m** 且 `|玩家 y − 艇 y| < 2.2`（`main.js findNearestInteractable()`，按 `id.startsWith('jetski')` 查 `rides[id]`）。锚点在艇停泊（未乘坐）时每 0.5s 由 `findStandSpot(艇位置)` 重新落到「离艇最近的干沙」并写回 `interactables` 的 x/z/y/r（`jetski.update`；东滩扫描上限从 x≤101 放宽到 x≤109，能落在水线旁的干沙）；`exit()` 时直接写成落点；`returnHome()` 复位为初始锚点。实测：东/北/南三处泊位在锚点、紧贴水线的浅水处、艇身旁 3–4m、北/南岸水线处都命中对应艇且 prompt 出现；走远 14m 不再提示；开出去/岛岸下艇后锚点即落在落点（如椰风岛 `(178.5, 81.8) r6.4`），原地再按 E 可回艇；`R` 后锚点回初始泊位附近（东 `(106.4, 42.5)`、北 `(30.2, −121.4)`、南 `(−29.8, 136.7)`，r 6.4）。
 - **造型**：程序化 `GeoBuilder` 合并网格，艇身 / 点缀 / 侧条 / 座椅按上表配色（`_b / _a / _m / _s`），奶油白引擎盖条、青色仪表屏、镀铬灯框暖白前大灯（`glassLamp` 夜里发光）、车头两侧示廓灯、镀铬船头拖环、船尾喷口。**前风挡是真正的弯曲挡风板**：`CylinderGeometry(0.4, 0.4, 0.38, 10, 1, true, −0.62, 1.24)` 的一段圆柱弧面（青色半透明 `screen`，DoubleSide，向后倾 0.46 rad ≈ 26°），上/下沿各一根镀铬圆管 + 两根侧撑杆连到引擎盖；不再是球/椭球罩（之前那颗黑球是 `glass` 大球，已被替换）。握把位置不变（`L(−0.34,0.97,0.33) / R(0.34,0.97,0.33)`），正坐握把姿态保持（手–握把 0.108m）。
 - **乘坐与坐姿**：`tryInteract` → `boardRide`；`audio.rideStart('jetski')`（走 `sfx` 总线）；`toast('jetski')`「摩托艇出发！…」。乘客挂 `seat (0, 1.08, -0.35, ry 0)`；`character.js` 的 `animate()` 在 `P.sitting` 时**不**写 `root.rotation`（`if (!P.sitting) root.rotation.set(LIE_PITCH*lb, P.heading, 0)`，见下方 N 组：L→main 合并丢过这行，N 组已恢复）；`P.setRidePose('jetski')`（`boardRide` 按 `ride.id` 调，`setSitting(false)` 清零）混出驾驶姿态：`armLx/armRx −1.0`、`armLz/armRz ∓0.12`、`foreLx/foreRx −0.42`、身体前倾 +0.14；`__park.player.hands()` / `rides.jetski.gripPositions()` 可验证；实测 `rootLocalRotY 0`、前向点积 1、`driveBlend 1`、手–握把 0.108m。摩天轮等其它乘坐 `driveBlend 0 / ridePose null`，不受影响。
