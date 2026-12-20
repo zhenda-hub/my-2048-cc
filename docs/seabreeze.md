@@ -1872,6 +1872,7 @@ return h0 * (1 - b) + hNS * b * corner;
 - **最小间隙**（沿弧长 1200 点采样实际曲线，`.agents/ferry/geo.mjs` + `verify.mjs`）：距陆地（真实岸线，非 `coastI` 近似）**12.0 m**（金湾沙滩南侧 `(118.6,46.4)`，水深 ≈1.0 m）；距岛缘（沙穹椭圆）**9.8 m**（听潮岛南航道 `(−43.6,−139.4)`）；距 ARENA 边界 **8.5 m**（椰风岛东 `(217.5,81.8)`）；距所有静态/移动障碍（浮标 r0.85、帆船摆动包络 r2.4+椭圆 2.4×2.0、小渔船 r1.7、三艘巡航快艇椭圆 r2.0）**4.8 m**（`(169.9,4.4)` 处快艇 `motor@(186,−22)` 椭圆）；距摩托艇泊位 8.1 m；距栈桥/浮桥：泊位区外最小 15.9 m；最小转弯半径 **5.8 m**（在码头原地调头处，低速），其余弯最小 8.3 m。全程 `coastI < 0`（海上）、不进岛、不穿栈桥/缆绳。
 - **相机**（沿用随船跟随：船后 15 m、左偏 3 m、高 6.4 m，看向船前 8 m；拖动环视逻辑不变）：全程 1200 点采样，相机离陆地 ≥12 m、离岛缘 ≥8 m、高度恒 6.4 m；接近栈桥桥头时离凉亭屋檐 ≥4.3 m、离栈灯 ≥4.9 m、过浮桥上方高度 6.4 m（浮桥顶 0.64 m）。
 - **文字同步**：码头两块招牌 / 船体背面招牌的副标题 `FERRY · 环灯塔航线` → `FERRY · 环岛观光线`；`index.html` toast「海风号启航 · 环岛观光线」；`pier` 设施描述与 `ferry` 设施描述改为新航线 + 时长；`README.md` / `README.en.md` 第 35 行同步。
+- **同乘 NPC（BA 组 `riders.js`）**：`ferry` 的 5 个座位锚点（长椅 3 + 船头站立 2）都挂在 `boat` 组上，随新航线/新泊位一起走（合并 main 3330c67 时保留 `riderMounts: ferryMounts` 与 `get excite()`）；实测沿新航线 11 个采样点 `__park.rideNpcs.byRide.ferry = { total: 5, visible: 5 }`，乘客世界坐标随船位移（跨度 x −60..218）且座位局部坐标恒定（最大漂移 0.015 m），不落水不漂移；玩家上船后仍可见 5 人。
 - **调试字段**：`__park.rides.ferry.route = { points, home, closed, length: 1208, vmax: 7.8, duration: 170 }`；`progress()` → `{ riding, done, u, dist, length, speed, x, z, heading }`；`debugSet(u)`（仅测试用，跳到曲线归一化位置）；原有 `stat / boatPos / board / canExit / exit` 不变。
 
 ### 4. 验收（Playwright headless Chrome 1440×900 + 844×390 触屏；脚本 `.agents/ferry/verify.mjs`，**全部通过、pageerror / console error 0**）
