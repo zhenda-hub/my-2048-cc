@@ -40,10 +40,10 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 #hud button, #help button { pointer-events: auto; }
 
 /* 静态节点池的通用显隐：隐藏项留在渲染树（绝对定位 + opacity 0），翻译器才看得到；激活项回到文档流 */
-.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i, .jw-i, .show-i, .parade-i {
+.zone-i, .time-i, .pr-i, .kind-i, .mute-i, .fs-i, .jw-i, .jw-s, .show-i, .parade-i {
   position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none;
 }
-.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on, .fs-i.on, .jw-i.on, .show-i.on, .parade-i.on {
+.zone-i.on, .time-i.on, .pr-i.on, .kind-i.on, .mute-i.on, .fs-i.on, .jw-i.on, .jw-s.on, .show-i.on, .parade-i.on {
   position: static; opacity: 1; visibility: visible;
 }
 
@@ -115,8 +115,8 @@ body.hud-hidden #btn-hide-hud .hide-lbl .hide-i[data-h="on"] { position: static 
 /* ---------- facility info: 首次进入范围的小胶囊 + 展开的介绍卡 ---------- */
 /* passive facility-name capsule: top-centre just under the top-right buttons row (5.4--s = buttons top 0.9/1.9 + height + 0.6 gap),
    never over the viewport centre and never clickable (pointer-events: none; tapping a facility in the scene opens the card) */
-#fac-tip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); left: 50%; transform: translate(-50%, calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 24), calc(100vw - var(--s) * 34)); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }
-#fac-tip.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+#fac-tip { position: absolute; top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); left: 50%; transform: translate(calc(-50% + var(--tip-shift, 0px)), calc(var(--s) * -0.6)); display: inline-flex; align-items: center; gap: calc(var(--s) * 0.55); max-width: min(calc(var(--s) * 24), calc(100vw - var(--s) * 34)); min-height: calc(var(--s) * 3.9); padding: calc(var(--s) * 0.4) calc(var(--s) * 1.25); font: inherit; font-size: calc(var(--s) * 1.2); font-weight: 800; color: var(--cream); background: var(--panel); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out, transform 180ms ease-out; text-align: left; line-height: 1.25; }
+#fac-tip.show { opacity: 1; visibility: visible; transform: translate(calc(-50% + var(--tip-shift, 0px)), 0); }
 #fac-tip .tip-ico { flex: none; color: var(--mustard); font-size: calc(var(--s) * 1.35); }
 #fac-tip-name { min-width: 0; overflow-wrap: anywhere; }
 
@@ -126,6 +126,9 @@ body.hud-hidden #btn-hide-hud .hide-lbl .hide-i[data-h="on"] { position: static 
 #jet-warn.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 #jet-warn .jw-ico { flex: none; color: #ffd27a; font-size: calc(var(--s) * 1.3); }
 #jet-warn .jw-text { position: relative; display: inline-block; min-width: 0; overflow: hidden; }
+#jet-warn .jw-short { display: inline-flex; align-items: center; gap: calc(var(--s) * 0.3); position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none; }
+body.touch #jet-warn .jw-short { position: static; opacity: 1; visibility: visible; }
+body.touch #jet-warn .jw-text { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; }
 #jet-warn .jw-i { white-space: normal; overflow-wrap: anywhere; }
 #jet-warn .jw-dist { flex: none; font-variant-numeric: tabular-nums; color: #ffd27a; white-space: nowrap; }
 body.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 10.2 + var(--tip-drop, 0px)); }
@@ -159,6 +162,10 @@ body.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) *
 .toast-i { position: absolute; left: 0; bottom: 0; transform: translate(-50%, calc(var(--s) * 0.6)); width: max-content; max-width: min(calc(var(--s) * 54), 70vw); padding: calc(var(--s) * 0.65) calc(var(--s) * 1.4); background: rgba(16,38,63,0.92); color: var(--mustard); font-size: calc(var(--s) * 1.15); font-weight: 700; line-height: 1.35; border-radius: var(--r-lg); border: 1px solid rgba(242,184,75,0.45); box-shadow: var(--shadow); opacity: 0; visibility: hidden; transition: opacity 200ms ease-out, transform 200ms ease-out; text-align: center; overflow-wrap: anywhere; }
 .toast-i.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .toast-i .toast-name { font-weight: 900; }
+/* long / short variants: touch shows .toast-short, desktop shows .toast-long; the hidden one is collapsed, not display:none */
+.toast-i .toast-short { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; }
+body.touch .toast-i .toast-long { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; }
+body.touch .toast-i .toast-short { position: static; width: auto; height: auto; overflow: visible; opacity: 1; visibility: visible; }
 
 #lockhint { position: absolute; left: 50%; bottom: calc(var(--s) * 5.7); transform: translateX(-50%); max-width: 90vw; text-align: center; font-size: calc(var(--s) * 1.05); letter-spacing: 0.03em; color: rgba(255,246,224,0.82); text-shadow: 0 1px 6px rgba(4,12,24,0.8); opacity: 0; transition: opacity 300ms ease-out; line-height: 1.4; }
 #lockhint.show { opacity: 1; }
@@ -375,16 +382,21 @@ body.touch #nav-cancel { width: calc(var(--s) * 2.6); height: calc(var(--s) * 2.
 body.touch .minimap-wrap:not(.zoomed) .mm-list { opacity: 0; visibility: hidden; pointer-events: none; }
 /* touch: all reminders live in the top-centre column (below the top HUD rows) instead of covering the bottom/middle
    of the view. --pr-drop / --toast-drop / --tip-drop / --jw-drop are computed by layoutTouchTop() in main.js. */
-body.touch #prompt { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--pr-drop, 0px)); bottom: auto; transform: translate(-50%, calc(var(--s) * -0.6)); min-height: calc(var(--s) * 3.9); max-width: min(calc(var(--s) * 34), 72vw); padding: calc(var(--s) * 0.55) calc(var(--s) * 1.4); font-size: calc(var(--s) * 1.2); line-height: 1.3; background: var(--panel); color: var(--cream); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); pointer-events: none; }
-body.touch #prompt.show { transform: translate(-50%, 0); pointer-events: auto; }
+body.touch #prompt { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--pr-drop, 0px)); bottom: auto; transform: translate(calc(-50% + var(--pr-shift, 0px)), calc(var(--s) * -0.6)); min-height: calc(var(--s) * 3.9); max-width: min(calc(var(--s) * 34), 72vw); padding: calc(var(--s) * 0.55) calc(var(--s) * 1.4); font-size: calc(var(--s) * 1.2); line-height: 1.3; background: var(--panel); color: var(--cream); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); pointer-events: none; }
+body.touch #prompt.show { transform: translate(calc(-50% + var(--pr-shift, 0px)), 0); pointer-events: auto; }
 body.touch #prompt::before, body.touch #prompt kbd { display: none; }
 body.touch #prompt-text { text-align: center; line-height: 1.3; }
 body.touch #toast { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--toast-drop, 0px)); bottom: auto; }
-body.touch .toast-i { top: 0; bottom: auto; transform: translate(-50%, calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 40), 72vw); }
-body.touch .toast-i.on { transform: translate(-50%, 0); }
-/* touch: the boundary warning and the facility capsule keep their 5.4--s base and are stacked by layoutTouchTop() */
-body.touch #jet-warn { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--jw-drop, 0px)); }
+body.touch .toast-i { top: 0; bottom: auto; transform: translate(calc(-50% + var(--toast-shift, 0px)), calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 30), 62vw); }
+body.touch .toast-i.on { transform: translate(calc(-50% + var(--toast-shift, 0px)), 0); }
+/* touch: the boundary warning leaves the centre column and becomes a compact pill in the left chip area
+   (below the chiprow, right of the minimap + zoom capsule); --jw-left / --jw-top / --jw-maxw are set by layoutTouchTop() */
+body.touch #jet-warn { left: var(--jw-left, calc(env(safe-area-inset-left, 0px) + var(--s) * 13)); right: auto; top: var(--jw-top, calc(env(safe-area-inset-top, 0px) + var(--s) * 4.4)); transform: translate(0, calc(var(--s) * -0.6)); max-width: var(--jw-maxw, min(calc(var(--s) * 14.2), 200px)); min-height: calc(var(--s) * 3.1); padding: calc(var(--s) * 0.32) calc(var(--s) * 0.8); gap: calc(var(--s) * 0.4); font-size: calc(var(--s) * 1.1); border-radius: calc(var(--s) * 1.1); text-align: left; }
+body.touch #jet-warn.on { transform: translate(0, 0); }
 body.touch #fac-tip, body.touch.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); }
+/* touch: a suppressed reminder keeps its node (and .show/.on for translation) but is hidden; layoutTouchTop() only
+   lets one reminder occupy the top strip (a second only when it still ends above 32% of the viewport) */
+body.touch #prompt.suppressed, body.touch #toast .toast-i.suppressed, body.touch #fac-tip.suppressed { opacity: 0; visibility: hidden; pointer-events: none; }
 @media (max-height: 520px) {
   /* keep the chip in the render tree (translated) but out of the way on short touch screens */
   body.touch .chip-time { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; padding: 0; border: 0; }

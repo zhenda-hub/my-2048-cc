@@ -185,6 +185,11 @@ npm run build
 
 `window.__park.touch` 暴露 `{ isTouch, joy: { active, nx, ny, mag }, sprint }`，`__park.state` 原有字段不变。
 
+**P0b（合并 main 后的补充，BE 返工）**：
+- 合并 main（3608833，含 BC/BD/BF/BG：帆船/快艇/小艇、摆渡船新航线、巡游指挥棒、跳板白杆等）时只 `index.html` 有冲突：保留 P0 的 `carousel / pendulum / jetski` 的长短双版，并补上 main 新增的 `sailboat / speedboat / dinghy` 短版（「帆船启航！推摇杆前进 · 点「互动」靠岸下船」等）与 `ferry` 新文案「海风号启航 · 环岛观光线」、摩托艇帮助条目的新船说明 + 「屏幕左上方（小地图右侧）」预警位置。
+- **巡游开始提醒**：`parade-start` 之前没有触屏短版，长句在窄屏被挤成 2–3 行、宽到贴到屏幕中部；补上 `.toast-short`「巡游开始啦！」后：844×390 落在顶栏空档正中 366.2,10.2–477.8,44.4（中心 7.0%）、667×375 与 732×412 落在左侧带 188.8,41.3–300.4,75.5（中心 15.6% / 14.2%）、1024×768 在 chiprow 下 440.2,52.6–583.8,96.2（中心 9.7%），时长 3000ms；桌面仍是底部 494,641–946,689 的完整句（3400ms、short 隐藏）。`show-stop` 短版：844 188.8,41.3–456.8,75.5（15.0%）、667 188.9,41.3–329.1,110.6（20.2%）、732 188.9,41.3–394.1,93（16.3%）、1024 339.3,118.8–684.7,162.4（18.3%）。顺带给 `show-stop` / `cruise` / `dive-on` / `ride-busy` 补触屏短版，`fs-unsupported` 触屏短版再缩到 19 字（667 左侧带 3 行内能放下）。
+- 调试钩子：`__park.debugToast(key, ms, vars)`（走正式 `toast()` 路径），验证脚本 `.agents/p0b-verify.mjs` 用它对**全部 60+ 个 toast 模板**在 844×390 / 667×375 / 732×412 / 1024×768 逐一断言：中心高度 <35%、与顶栏 / 其它提醒零重叠、≤2 条且第二条底 ≤0.32 视高；桌面 `parade-start` 仍是底部完整句（short 隐藏）。 结果 **P0B ALL PASS**（pageerror / console error 0）；截图 `.agents/shots/p0b-after-parade-start-{844x390,667x375,732x412,1024x768}.png`、`p0b-after-show-start-*`、`p0b-after-prompt-parade-*`、`p0b-after-desktop-parade.png`。桌面专用键 `bumper / bike-start / moto-start` 触屏不走（调用处已按 `isTouch` 分流），不在断言内。
+
 ## 小地图缩放 + 侧边栏说明
 
 - **放大的是显示区域（面板尺寸）**，不是固定小方块里放大内容：`.minimap-wrap` 上设 CSS 变量 `--mz`，`#minimap` 的 CSS 宽高 = `calc(var(--s) * var(--map-k) * var(--mz))`（`--map-k`：桌面 12.6 / 触屏 9.8），面板盒子随内容撑开；`width/height` 与面板 `left/top` 有 150–180ms 过渡（双指捏合时 `body.map-pinching` 关掉过渡）。
@@ -1215,7 +1220,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 **根因**：`#prompt`（奶油白票根、`bottom: calc(var(--s) * 6.6)`）与 `#toast`（`bottom: calc(var(--s) * 10.4)`）的触屏 CSS 都钉在底部；`#prompt` 的 `.show` 一直跟着 `game.promptKey`（乘坐 / 靠近目标期间永久为真），所以整段乘坐期间白色标签一直挡在画面中下方；触屏乘坐模板还拼了长设施名，宽度可达 ~304px。
 
 **改法（只改 `body.touch`，桌面保持原样）**：
-- **触屏顶部提醒栈**：`layoutTouchTop()`（`main.js`，每帧按 `topLayoutDirty` / 每 100ms HUD tick 重排）把 `#jet-warn → #prompt → #toast → #fac-tip` 依次放进顶部居中一列。每个元素各自有一个 CSS drop 变量（`--jw-drop / --pr-drop / --toast-drop / --tip-drop`），以 `env(safe-area-inset-top)` + 基准 top 为起点：先与静态顶栏元素（`.topright` 右上按钮两行、`.chiprow` 区域/时段、`#backlib` 返回入口、`.minimap-wrap` 小地图、`.map-zoom-ctl` 缩放胶囊、`#nav-hud` 导航条）求交，水平有交叠就把自身下移到该元素底边 + `0.35--s` 间距，再与已排好的提醒求交，循环 8 次直到无交叠。大地图放大（`body.map-open` / `.minimap-wrap.zoomed`）时全部复位为默认值（被地图面板盖住）。
+- **触屏顶部提醒栈**（**已被下一节「手机弹框优化 P0」改写**：`#jet-warn` 移到左侧 chip 区、其余三种单槽 + 33% 封顶）：`layoutTouchTop()`（`main.js`，每帧按 `topLayoutDirty` / 每 100ms HUD tick 重排）把 `#jet-warn → #prompt → #toast → #fac-tip` 依次放进顶部居中一列。每个元素各自有一个 CSS drop 变量（`--jw-drop / --pr-drop / --toast-drop / --tip-drop`），以 `env(safe-area-inset-top)` + 基准 top 为起点：先与静态顶栏元素（`.topright` 右上按钮两行、`.chiprow` 区域/时段、`#backlib` 返回入口、`.minimap-wrap` 小地图、`.map-zoom-ctl` 缩放胶囊、`#nav-hud` 导航条）求交，水平有交叠就把自身下移到该元素底边 + `0.35--s` 间距，再与已排好的提醒求交，循环 8 次直到无交叠。大地图放大（`body.map-open` / `.minimap-wrap.zoomed`）时全部复位为默认值（被地图面板盖住）。
 - **提示条外观**：触屏 `#prompt` 改成与 `#fac-tip` 一致的深色胶囊（`background: var(--panel)`、`color: var(--cream)`、`border: 1px solid rgba(242,184,75,.6)`、`border-radius: 999px`、`box-shadow: var(--shadow)`），`min-height: 3.9--s`（≥44px），`max-width: min(34--s, 72vw)`，可换行、`text-align: center`；触屏 `#toast` 也改到顶部并用 `--toast-drop` 避让。桌面 `#prompt` 仍是原来的奶油白票根底部条。
 - **3 秒自动消失**：触屏 `promptTouchSig = promptKey + '|' + promptName`，签名变化（刚上艇 / 换了一辆车 / 进入新互动目标 / 目标切换）时 `promptTouchUntil = now + 3000`（`TOUCH_PROMPT_MS = 3000`），HUD tick 用 `now < promptTouchUntil` 决定 `.show`；同一提示持续保持不续期，目标离开（key 变空）后下次重新出现会再显 3 秒。隐藏只切 `.show`（`opacity` / `visibility`，不 `display:none`，翻译可达）；`#prompt` 显示期间仍可点（`body.touch #prompt.show { pointer-events: auto }`），隐藏后由右下「互动」键操作，`btnInteract.classList.toggle('ready', !!game.promptKey)` 仍按 key 脉冲，不受隐藏影响。桌面不启用该计时（提示条仍随 `promptKey` 常驻）。
 - **触屏乘坐文案缩短**：`ride-touch` 从「「<设施名>」 · 点「互动」下车」改为静态短句「点「互动」下车」（设施名已在出发 toast 里；桌面 `ride-desk` 不变）。
@@ -1227,6 +1232,57 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 3 秒消失：提示出现 ~3.0s 后 `opacity 0 / visibility hidden`（`.show` 移除），再等 1.2s 仍隐藏、不续期；此时 `btn-interact` 仍带 `.ready`，点它成功下车（`mode` → `walk`）；同目标持续靠近不重显，切换目标（长椅→躺椅）或重新上艇会重新显示 3 秒；上艇时 toast「摩托艇出发！…」排在提示条下方且与顶栏 / 提示条零重叠。
 - 桌面 1440×900 回归：无 `body.touch`；乘坐提示仍在底部（y 701.6–764）且保留设施名、3.6s 后仍常驻；toast 容器仍在底部；`__park.state.prompt` 与原有调试字段不变。
 - `npm run check:games`（22 文件 / 23 段脚本，OK）、`npm run build`、`npm run test:run` 全绿。
+
+## 手机弹框优化 P0（触屏顶部提醒单槽 + 33% 封顶 + jet-warn 左移 + 长 toast 精简）
+
+**用户反馈**：手机端还是会有各种弹框停在屏幕中间 / 中带挡视线；设施名胶囊和长 toast 挂得久；摩托艇 / 自行车出发时提示条和 toast 说的是同一件事；海域边界预警也压在中带。
+
+**范围**：只改 `body.touch`（桌面布局 / 文案 / 时长 / 位置全部保持原样）。隐藏一律 `opacity` / `visibility`（不 `display:none`），翻译仍能读到；尺寸走 `--s`。
+
+1. **触屏顶部提醒改「单槽 + 33% 封顶」**（`layoutTouchTop()`，`main.js`）
+   - 只有三种会变身为顶部提醒：`#prompt`（可操作）> `#toast`（动作反馈）> `#fac-tip`（被动名称）。按优先级依次尝试占位：**同一时刻最多 1 条；第二条只有在底边 ≤ 0.32 视高时才会显示，否则只留优先级更高的一条**（第三条永不显示）。
+   - 被挤掉的元素加 `.suppressed`（CSS：`opacity:0; visibility:hidden; pointer-events:none`），`.show` / `.on` 类保留 → 节点一直在 DOM 里；`#prompt` 被压制时也不可点（`.suppressed` 覆盖 `body.touch #prompt.show` 的 `pointer-events:auto`）。
+   - 占位算法：先试**顶部居中**（与静态顶栏 `.topright / .chiprow / #backlib / .minimap-wrap / .map-zoom-ctl / #nav-hud / #jet-warn` 求交，有交叠就往下让）；居中放下后底边超过 **0.33 视高**就改走**左侧带**（chiprow 下方、小地图列 + 缩放钮右侧、右上按钮左侧），宽度用 `max-width` 收到这条带的宽度，横向偏移走 `--pr-shift / --toast-shift / --tip-shift`（transform 里 `calc(-50% + var(...))`，桌面没有这个变量 = 0px）。任何提醒都不会被推到 33% 以下；连主提醒都放不下时宁可隐藏（互动键仍会金色脉冲）。
+   - 几何读的是布局盒（`width/height` + `left = (vw - w) / 2`），不读 `getBoundingClientRect().left`：提醒有 200ms transform 过渡，而排版每 100ms 重跑，读过渡中的矩形会让偏移越算越偏（踩过）。
+   - 大地图放大（`.minimap-wrap.zoomed` / `body.map-open`）时复位所有 drop / shift / max-width 并清掉 `.suppressed`（提醒被地图面板盖住）。
+
+2. **`#fac-tip` 自动收起**（`main.js` `TOUCH_TIP_MS = 3500`）
+   - 首次进入设施半径时设一次 `infoNote.tipUntil = now + 3500`，**不续期**；HUD tick 里 `now >= tipUntil` 就 `tipVisible = false`（只切 `.show`）。离开 1.25× 半径仍照旧 reset，再进入会重新显示 3.5 秒。桌面不变（常驻到离开半径）。帮助弹窗触屏文案「几秒后自动收起」保持不变。
+
+3. **`#jet-warn` 触屏 compact + 挪到左侧 chip 区**（`index.html` + `style.css` + `layoutTouchTop()`）
+   - 新增静态短文案池 `.jw-short > .jw-s[data-w=border|shore]`（「边界」「浅滩」，配合原有 `⚠` 图标和 `#jet-warn-dist` 距离值）：`body.touch` 显示短版、隐藏原完整句 `.jw-text`（桌面相反：完整句可见、短版 `visibility:hidden` + 绝对定位折叠）。`updateJetWarn()` 仍然只切 `.jw-i/.jw-s` 的 `.on` 与写距离值节点，`kind` 变化时才 setProperty `topLayoutDirty`。
+   - 位置由 `layoutTouchTop()` 写三个变量：`--jw-left` = 小地图列 / 缩放钮右缘 + gap，`--jw-top` = chiprow 底边 + gap，`--jw-maxw` = min(`--s`×14.2, 200px, 右上按钮左缘 − gap − left)；CSS 兜底值与之一致。**宽 ≤ 200px（667×375 实测 92–140px），中心高度约 10–15%**，不压 chiprow / topright / minimap / 缩放钮，靠近边界期间持续显示（`.on`）。
+
+4. **长 toast 精简 + 触屏时长收紧**（`index.html` + `style.css` + `main.js`）
+   - 模板改成 `.toast-long` / `.toast-short` 两个静态子节点（`.toast-i` 内；桌面显示 long，`body.touch` 显示 short，隐藏的折叠成 0×0 + `opacity:0` 不 `display:none`）；带值节点的模板（`fish-catch`）两个子节点各带一份 `.toast-name / .toast-w / .toast-l`，`toast()` 改成 `querySelectorAll` 全部同步；`__park.state.toast` 返回当前可见版本。
+   - 触屏短版：`welcome`「欢迎来到海风湾游乐园！设施全部免费畅玩」、`show-start`「夜间灯光秀开始了！」、`parade-start`「巡游开始啦！」、`show-stop`「灯光秀已停止 · 点「灯光秀」可重新开始」、`cruise`「自动巡航中 · 点「互动」退出」、`fs-unsupported`「不支持网页全屏 · 可添加到主屏幕后全屏打开」、`fish-catch`「钓到「X」w kg · l cm」、`ferris`「轿厢缓缓上升 · 到站后点「互动」下轿厢」、`jetski`「摩托艇出发！推摇杆开艇 · 点「互动」下艇」、`sailboat` / `speedboat` / `dinghy` 触屏版（推摇杆… · 点「互动」下船）、`carousel` / `pendulum` / `rest-sit` / `rest-lie` / `dive-on` / `ride-busy` 改成点「互动」/ 推摇杆的触屏说法。触屏专用键 `bumper-touch` / `bike-start-touch` / `moto-start-touch` 直接缩短（不再带「推左下摇杆…」长句）。
+   - 时长：`toastTouchMs()` 统一封顶 3500ms；`show-start` / `parade-start` 3000ms；出发类（`ferris / jetski / sailboat / speedboat / dinghy / bumper-touch / bike-start-touch / moto-start-touch`）3000ms。桌面仍是原时长（welcome / fs-unsupported 5200、fish-catch 4400、show-start / parade-start 3400…）。
+   - `body.touch .toast-i` 的 `max-width` 收到 `min(--s×30, 62vw)`，再由左侧带 `max-width` 进一步收窄，不撞小地图列 / 右上按钮。
+
+5. **载具 / 设施出发 prompt 与 toast 去重**（`main.js` HUD tick）
+   - 触屏 `game.mode === 'riding'` 时 `#prompt` 不再显示（`promptVisible` 加 `!(isTouch && game.mode === 'riding')`）：出发的控制说明由短 toast 承担（3 秒自灭）。`game.promptKey` / `game.prompt` 原样保留，`btnInteract.classList.toggle('ready', !!game.promptKey)` 不动 → 互动键仍然脉冲、仍能点「互动」下车；桌面照旧显示底部常驻提示条（含设施名 `ride-desk`）。
+
+**实测**（Playwright `channel:'chrome'` headless，默认 GPU；脚本 `.agents/p0-verify.mjs` / `p0-verify-desktop.mjs` / `p0-regress.mjs`，截图 `.agents/shots/p0-before-*` ↔ `p0-after-*`）：
+
+| 视口 | 场景 | 提醒位置（box, 中心高度） | 结论 |
+|---|---|---|---|
+| 844×390 | show-start（短版「夜间灯光秀开始了！」） | 189.1,41.3–339.6,75.5，中心 58.4（15.0%） | 左侧带（居中时右缘贴到 topright） |
+| 844×390 | prompt（坐下休息）+ 同时 toast | prompt 378.1,10.2–465.9,54.2（中心 32.2, 8.3%） / toast 189.1,41.3–361.2,75.5（中心 58.4, 15.0%）；show-stop 长 toast 时 toast 也会被让到 188.9,58.1–499.8,92.3 | 2 条，第二条底 ≤ 0.32×390=124.8 |
+| 844×390 | 自行车出发 | 短 toast 189,41.3–495.8,75.5（中心 58.4, 15.0%）；无 prompt | 去重 |
+| 844×390 | 摩托艇边界 | jet-warn 188.9,41.1–281.2,76.1（中心 58.6, 15.0%，宽 92.3）；`jetski-edge` toast 195.9,79.7–372.5,114（中心 96.8, 24.8%） | 0 重叠，持续显示 |
+| 667×375 | show-start / prompt / 自行车出发 | toast 188.9,41.3–315.4,93（中心 67.1, 17.9%） / prompt 188.9,41.3–276.8,85.3（中心 63.3, 16.9%） / toast 189,41.3–326.8,110.6（中心 75.9, 20.2%） | 左侧带（居中会碰右上按钮） |
+| 667×375 | prompt + toast | 只留 prompt（第二条底 123.5 > 0.32×375=120 → 被 `.suppressed`） | 单槽封顶 |
+| 732×412 | prompt + toast | prompt 188.9,41.3–276.7,85.3（63.3, 15.4%） / toast 189,89.1–361.1,123.4（106.3, 25.8%，底 123.4 ≤ 131.8） | 2 条 |
+| 732×412 | 摩托艇边界 | jet-warn 188.9,41.1–281.2,76.1（58.6, 14.2%） / toast 193.3,79.7–369.8,114（96.8, 23.5%） | 0 重叠 |
+| 1024×768 | show-start / 自行车出发 | toast 415.1,118.8–608.9,162.4（140.6, 18.3%） / 314.1,118.8–709.9,162.4（140.6, 18.3%） | 居中（让到顶栏下方） |
+| 1024×768 | prompt | 455.6,52.6–568.4,109.5（81.1, 10.6%） | 居中（chiprow 下方） |
+| 1024×768 | 摩托艇边界 | jet-warn 234.9,52.5–353.4,97.7（75.1, 9.8%，宽 118.5） | 0 重叠 |
+| 1440×900 桌面 | welcome / show-start / prompt / fac-tip / jet-warn | welcome 全文 5200ms、show-start 全文 3400ms；prompt 仍在底部 628,702–812,764；fac-tip 4.5s 后仍在；jet-warn 563,86–877,138 完整句居中、短版隐藏；无 `.suppressed` | 桌面无变化 |
+
+- 触屏时长：welcome / fs-unsupported / fish-catch ≤ 3500ms（welcome 5206 → 触屏日志实测 3500），show-start 3000ms（桌面实测 3439ms），自行车出发 toast 3 秒后消失；`fac-tip` ~3.5s 后隐藏、停在同一设施旁 9s 不复现、离开 1.25× 半径再进入会重新显示。
+- 关键操作回归（844×390 触屏）：点提示条触发 `tryInteract`（长椅坐下）；`#btn-interact` 在自行车旁 `.ready` 且 ≥44px、点击上车 / 再点下车（骑乘时 prompt 不显示、`.ready` 仍亮）；`+` 放大 / 收起大地图（放大态无残留 `.suppressed`）；清屏 / 显示界面；说明打开关闭且触屏文案仍有「几秒后自动收起」；导航条正常、提示条不压它；`pageerror` / console error 0。
+- 截图：`.agents/shots/p0-before-{welcome,prompt-toast,factip,bike-start,jetwarn}-{844x390,667x375,1024x768,1440x900}.png` 与对应的 `p0-after-*`（另含 `p0-after-{showstart,prompt,prompt-toast,factip,bike-start,jetwarn}-{844x390,667x375,732x412,1024x768}.png`、`p0-after-desktop-*.png`、`p0-after-mapopen-844x390.png`）。
+- `npm run check:games`、`npm run build`、`npm run test:run`、`npm run test:e2e` 全绿。
 
 ## 地图边界缆绳 + 删除地图外远景岛（2026-12）
 
