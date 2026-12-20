@@ -1,7 +1,7 @@
 // Pure navigation + fixed-map projection logic for Sea Breeze Bay.
 // No DOM / Three.js dependency so it can be imported directly in Node for self-tests.
 
-export const MAP_BOUNDS = Object.freeze({ x0: -150, x1: 230, z0: -178, z1: 190 });   // must match park.js drawParkMap bounds
+export const MAP_BOUNDS = Object.freeze({ x0: -160, x1: 240, z0: -196, z1: 200 });   // must match park.js drawParkMap bounds
 export const MAP_SIZE = 440;
 const MAP_SPAN_X = MAP_BOUNDS.x1 - MAP_BOUNDS.x0;
 const MAP_SPAN_Z = MAP_BOUNDS.z1 - MAP_BOUNDS.z0;

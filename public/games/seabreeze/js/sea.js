@@ -4,8 +4,8 @@
 // small Groups updated in update() from dt / elapsed. Nothing here touches the player colliders or walkH.
 import * as THREE from './vendor/three.module.js';
 import { GeoBuilder } from './world.js';
-import { shoreX, northShore, southShore, coastI, ISLANDS, islandH, islandNorm } from './world.js';
-import { palm } from './park.js';
+import { shoreX, northShore, southShore, coastI, ISLANDS } from './world.js';
+import { buildIslands } from './islands.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 const TAU = Math.PI * 2;
@@ -73,29 +73,16 @@ export function createSea(ctx) {
   function waveYStatic(x, z) { return waveY(x, z, 0); }
 
   // ---------------------------------------------------------------- reachable offshore islands (merged into B; walkable via world.js islandH)
-  // The dome mesh uses the exact same (rx, rz, h) numbers as ISLANDS / islandH() in world.js — keep them in sync.
+  // Sand dome + shallow apron use the exact same (rx, rz, h) numbers as ISLANDS / islandH() in world.js.
+  // The themed dressing (pavilion / lookout deck / tide beacon / flower arbour, paths, benches, loungers, lamps,
+  // sign boards, palms, flower beds, life rings, flags, rocks) lives in islands.js and merges into the same B.
   for (const isl of ISLANDS) {
     const hemi = () => new THREE.SphereGeometry(1, 28, 12, 0, TAU, 0, Math.PI / 2);
-    // shallow sand apron (under water) + main sand dome whose surface = islandH(x,z)
     B.geo('sandBeach', hemi(), isl.x, -0.3, isl.z, 0, 0, 0, isl.rx * 1.14, 0.55, isl.rz * 1.14);
-    B.geo('sandBeach', hemi(), isl.x, -0.12, isl.z, 0, 0, 0, isl.rx, isl.h + 0.12, isl.rz);
-    // green lawn cap on top
-    B.geo('islandGrass', hemi(), isl.x, isl.h - (isl.h + 0.12) * 0.1 + 0.03, isl.z, 0, 0, 0, isl.rx * 0.6, (isl.h + 0.12) * 0.1, isl.rz * 0.6);
-    // beach rocks around the shoreline (with colliders so the player walks around them)
-    const rocks = isl.id === 'coconut' ? [[0.62, 0.5, 1.3], [-0.55, 0.62, 1.0], [0.2, -0.78, 1.1], [-0.7, -0.3, 0.9]] : [[0.55, 0.45, 1.1], [-0.5, -0.55, 0.95], [0.15, 0.7, 0.85]];
-    for (const [u, v, r] of rocks) {
-      const x = isl.x + u * isl.rx, z = isl.z + v * isl.rz, y = islandH(x, z);
-      B.geo('rock', new THREE.DodecahedronGeometry(r, 0), x, Math.max(y, -0.1) + r * 0.3, z, u * 2.1, v * 3.7, 0.2, 1, 0.7, 1);
-      ctx.col.addCircle(x, z, r * 0.8, 'island-rock');
-    }
-    // palm trees on the dry sand (walk-around colliders)
-    const palms = isl.id === 'coconut' ? [[-0.18, -0.12, 1.05, 0.4], [0.16, 0.22, 0.92, 2.3], [0.05, -0.36, 0.8, 4.1], [-0.32, 0.28, 0.78, 5.2]]
-      : [[-0.1, 0.12, 0.9, 0.7], [0.22, -0.18, 0.78, 3.0]];
-    for (const [u, v, sc, ry] of palms) {
-      const x = isl.x + u * isl.rx, z = isl.z + v * isl.rz, y = islandH(x, z);
-      palm(B, ctx.col, x, z, sc, ry, { y });
-    }
+    B.geo('sandBeach', hemi(), isl.x, -0.5, isl.z, 0, 0, 0, isl.rx, isl.h + 0.5, isl.rz);
   }
+  const islandFeatures = buildIslands(ctx);
+  ctx.islandFeatures = islandFeatures;
 
   // ---------------------------------------------------------------- distant islands on the horizon (merged into B)
   {
@@ -424,6 +411,7 @@ export function createSea(ctx) {
   return {
     update, obstacleList,
     counts: { buoys: buoys.length, sailboats: sailboats.length, skiff: skiffs.length, motorboats: motorboats.length, gulls: gulls.length, farIslands: 9, reachableIslands: ISLANDS.length, foam: FOAM_N, dockProps: 4 + 5 + 2 + 2 },
+    features: islandFeatures,
     islands: ISLANDS,
     get snapshot() {
       return {

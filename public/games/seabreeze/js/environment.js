@@ -349,11 +349,11 @@ export function createEnvironment(scene, renderer, T) {
       mesh.receiveShadow = true; mesh.name = name;
       scene.add(mesh);
     };
-    // 1) east beach + east seabed (x 50..340, z -180..180) — the original wide Jinwan beach
-    addSand(50, 340, -180, 180, 150, 130, 'terrain-beach');
-    // 2) north shore strip (z -172..-108) and 3) south shore strip (z 124..176), x -160..50
-    addSand(-160, 50, -172, -108, 70, 22, 'terrain-beach-north');
-    addSand(-160, 50, 124, 176, 70, 18, 'terrain-beach-south');
+    // 1) east beach + east seabed (x 50..340, z -200..200) — the original wide Jinwan beach, extended for the enlarged islands
+    addSand(50, 340, -200, 200, 150, 140, 'terrain-beach');
+    // 2) north shore strip (z -200..-108) and 3) south shore strip (z 124..200), x -160..50
+    addSand(-160, 50, -200, -108, 70, 26, 'terrain-beach-north');
+    addSand(-160, 50, 124, 200, 70, 22, 'terrain-beach-south');
 
     // inland grass: flat park plateau (y -0.02) where the park lives, natH-based (sunken under the sand strips) elsewhere
     const g = new THREE.PlaneGeometry(620, 680, 48, 54);
