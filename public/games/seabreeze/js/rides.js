@@ -1,7 +1,7 @@
 // Dynamic rides & attractions. Each ride exposes: id, board(), canExit(), exit(), update(dt,t),
 // camera(pos, look) and a `done` flag that main.js polls to detach the player.
 import * as THREE from './vendor/three.module.js';
-import { GeoBuilder, natH, shoreX, northShore, southShore, walkH } from './world.js';
+import { GeoBuilder, natH, shoreX, northShore, southShore, walkH, FERRY_DOCK } from './world.js';
 import { fence, lamp, bench, bin, planter } from './park.js';
 import { createJetski } from './jetski.js';
 
@@ -980,15 +980,28 @@ export function buildRides(ctx) {
     const VMAX = 7.8, ACC = 1.2, DEC = 0.95;                 // m/s, m/s² (ramp up / brake into the dock)
     const duration = Math.round(L / VMAX + 15.1);            // 170 s (simulated 169.9 s)
     const durTxt = `${Math.floor(duration / 60)} 分 ${String(duration % 60).padStart(2, '0')} 秒`;
-    // dock: floating pontoon + gangway + mooring posts (static)
-    B.boxB('planks', 9.0, 0.22, 2.0, 144, 0.42, 25.6);
+    // dock: floating pontoon + gangway + handrail (static). All numbers come from FERRY_DOCK (world.js): walkH() reads
+    // the same object, so the walkable surface (pier deck → gangway → pontoon) always matches this geometry.
+    B.boxB('planks', FERRY_DOCK.px1 - FERRY_DOCK.px0, 0.22, FERRY_DOCK.pz1 - FERRY_DOCK.pz0, (FERRY_DOCK.px0 + FERRY_DOCK.px1) / 2, FERRY_DOCK.py - 0.22, (FERRY_DOCK.pz0 + FERRY_DOCK.pz1) / 2);
     B.boxB('steelDark', 0.3, 0.6, 2.4, 140.2, -0.2, 25.6); B.boxB('steelDark', 0.3, 0.6, 2.4, 147.8, -0.2, 25.6);
-    B.box('planks', 1.6, 0.08, 2.8, 144, 1.32, 24.0, 0, 0.42, 0);
-    for (const sx of [-0.75, 0.75]) B.rod('steelWhite', 144 + sx, 1.38, 23.0, 144 + sx, 1.72, 23.0, 0.035, 5);
-    for (const sx of [-0.75, 0.75]) B.rod('steelWhite', 144 + sx, 1.72, 23.0, 144 + sx, 1.12, 25.2, 0.04, 5);
-    for (const sx of [-0.75, 0.75]) for (const zz of [23.05, 25.1]) B.rod('steelWhite', 144 + sx, 1.12, zz, 144 + sx, 1.75, zz, 0.04, 5);
-    B.rod('steelWhite', 143.25, 1.75, 23.05, 144.75, 1.75, 23.05, 0.04, 5); B.rod('steelWhite', 143.25, 1.75, 25.1, 144.75, 1.75, 25.1, 0.04, 5);
-    for (const zz of [23.05, 25.1]) B.rod('steelWhite', 143.25, 1.75, zz, 144.75, 1.75, zz, 0.04, 5);
+    // Gangway: top face runs exactly from the pier deck edge (z 23.2, y 1.33) onto the pontoon deck (z 24.95, y 0.64).
+    // The handrail is two side railings following the same slope: a post standing ON the ramp at each end + a top rail
+    // and a mid rail parallel to the deck, both on the ramp edges (never across the walkway). (Old numbers were laid out
+    // for a different ramp placement: the low-end "goal post" hovered 0.25-0.9 m above the ramp, its posts stopped in
+    // mid-air over the pontoon, and the diagonals pierced the plank surface.)
+    {
+      const { x: X, halfW, gz0: Z0, gy0: Y0, gz1: Z1, gy1: Y1 } = FERRY_DOCK;
+      const W = halfW * 2, T = 0.08;
+      const dz = Z1 - Z0, dy = Y1 - Y0, len = Math.hypot(dz, dy), ang = Math.atan2(-dy, dz);   // rx > 0: +z end down
+      const yAt = (z) => Y0 + dy * (z - Z0) / dz;                                             // ramp top surface height at z
+      B.box('planks', W, T, len, X, (Y0 + Y1) / 2 - Math.cos(ang) * T / 2, (Z0 + Z1) / 2 - Math.sin(ang) * T / 2, 0, ang, 0);
+      const H = 0.95, zA = Z0 + 0.14, zB = Z1 - 0.14;                                         // posts stand on the ramp, 14 cm in from each end
+      for (const sx of [-1, 1]) {
+        const x = X + sx * (halfW - 0.08);                                                    // 143.28 / 144.72 - just inside the plank edges
+        for (const z of [zA, zB]) B.rod('steelWhite', x, yAt(z) - 0.03, z, x, yAt(z) + H, z, 0.035, 6);
+        for (const hh of [H, H * 0.52]) B.rod('steelWhite', x, yAt(zA) + hh, zA, x, yAt(zB) + hh, zB, 0.035, 6);
+      }
+    }
     for (const sx of [-4.2, 4.2]) { B.cylB('steelDark', 0.16, 0.2, 1.5, 144 + sx, 0.4, 25.9, { seg: 8 }); B.cyl('steelDark', 0.3, 0.3, 0.14, 144 + sx, 1.9, 25.9, { seg: 10 }); }
     B.pushFrame(146.5, 1.33, 17.6, 0);
     B.boxB('steelTeal', 0.14, 2.6, 0.14, -1.4, 0, 0); B.boxB('steelTeal', 0.14, 2.6, 0.14, 1.4, 0, 0);
