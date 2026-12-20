@@ -248,7 +248,6 @@ function hideToast() {
 const keys = new Set();
 const inp = { f: false, b: false, l: false, r: false, run: false, jump: false, mf: undefined, ms: undefined };
 let jumpQueued = false;
-let sprintToggle = false;   // touch: 「跑」按钮点按切换
 const joy = { id: null, nx: 0, ny: 0, mag: 0 };   // touch joystick vector, screen space (nx right, ny down), |v| <= 1
 
 function queueJump() {
@@ -316,10 +315,10 @@ function readInput() {
   inp.b = keys.has('KeyS') || keys.has('ArrowDown');
   inp.l = keys.has('KeyA') || keys.has('ArrowLeft');
   inp.r = keys.has('KeyD') || keys.has('ArrowRight');
-  inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (sprintToggle && isTouch);
+  inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (joy.id !== null && joy.mag > 0.12) {
     inp.mf = -joy.ny; inp.ms = joy.nx;            // analog: joystick up = forward
-    if (joy.mag > 0.97) inp.run = true;           // push to the rim = sprint (still works alongside the 跑 toggle)
+    if (joy.mag > 0.97) inp.run = true;           // push the stick to the rim = sprint (touch has no 跑 button)
   } else { inp.mf = undefined; inp.ms = undefined; }
   inp.jump = jumpQueued; jumpQueued = false;
 }
@@ -431,15 +430,8 @@ joyEl.addEventListener('pointerup', endJoy);
 joyEl.addEventListener('pointercancel', endJoy);
 joyEl.addEventListener('lostpointercapture', endJoy);
 
-const btnJump = $('btn-jump'), btnRun = $('btn-run'), btnInteract = $('btn-interact');
+const btnJump = $('btn-jump'), btnInteract = $('btn-interact');
 btnJump.addEventListener('pointerdown', (e) => { e.preventDefault(); queueJump(); });
-btnRun.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  sprintToggle = !sprintToggle;
-  btnRun.classList.toggle('on', sprintToggle);
-  btnRun.setAttribute('aria-pressed', String(sprintToggle));
-  toast(sprintToggle ? 'sprint-on' : 'sprint-off', 1600);
-});
 btnInteract.addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
 $('prompt').addEventListener('pointerdown', (e) => { e.preventDefault(); tryInteract(); });
 $('rotate-dismiss').addEventListener('click', () => document.body.classList.add('allow-portrait'));
@@ -561,8 +553,9 @@ function toggleMute() { audio.unlock(); const m = audio.toggleMute(); refreshMut
 btnMute.addEventListener('click', () => toggleMute());
 
 // 清屏（截图模式）：隐藏全部 2D HUD，只留 3D 画面；清屏时画面拖动 / 滚轮仍可转视角、缩放，但不拾取 / 不跳 / 不互动；
-// 恢复只有两个入口：右下角「显示界面」按钮（#hud-restore）或 U 键
-const btnHideHud = $('btn-hide-hud'), hudRestoreBtn = $('hud-restore');
+// 右上角「▣ 清屏」按钮本身就是一个开关：清屏时在原位置保留（半透明、悬停变亮）并切成「显示界面」态，
+// 点它或按 U 恢复（不再有右下角单独的恢复按钮）；点画面本身不会恢复
+const btnHideHud = $('btn-hide-hud');
 let hudHidden = false;
 function setHudHidden(on) {
   on = !!on;
@@ -570,6 +563,8 @@ function setHudHidden(on) {
   hudHidden = on;
   document.body.classList.toggle('hud-hidden', on);
   btnHideHud.setAttribute('aria-pressed', String(on));
+  btnHideHud.setAttribute('aria-label', on ? '显示界面' : '清屏');
+  btnHideHud.title = on ? '显示界面 (U)' : '清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)';
   if (on) {
     // 进入清屏：清掉按住的移动键 / 排队跳跃 / 摇杆，避免角色在清屏态继续走或跳
     if (fishing.active) fishing.cancel('cancel');
@@ -581,7 +576,6 @@ function setHudHidden(on) {
 }
 function toggleHudHidden() { return setHudHidden(!hudHidden); }
 btnHideHud.addEventListener('click', () => { audio.unlock(); toggleHudHidden(); });
-hudRestoreBtn.addEventListener('click', (e) => { e.preventDefault(); setHudHidden(false); });
 
 // 灯光秀 / 巡游：手动开关入口（右上第二行按钮 + V / P）。night 时灯光秀自动开始（show.js 延迟 2 s）；
 // 白天按「灯光秀」会先切到夜晚再开演；切回黄昏 / 正午时灯光秀自动平滑淡出。
@@ -1161,8 +1155,8 @@ const facilityColor = (kind) => KIND_COLOR[kind] || '#4fe0d0';
 // ---- zoom: only two states, 1× (corner) and mapZoomMax() (enlarged panel + sidebar)
 const MAP_ZOOM_MIN = 1;
 let mapZoom = 1;
-const mapZoomIn = $('map-zoom-in'), mapZoomOut = $('map-zoom-out'), mapZoomBadge = $('map-zoom-badge');
-const mapOpenBtn = $('map-open-btn'), mapCloseBtn = $('map-close'), mapTip = $('map-tip');
+const mapZoomToggle = $('map-zoom-toggle'), mapZoomBadge = $('map-zoom-badge');
+const mapOpenBtn = $('map-open-btn'), mapTip = $('map-tip');
 // mirrors the CSS token --s: clamp(11.3px, 1.9vmin, 16px) and the 1× map size (12.6--s desktop / 9.8--s touch)
 function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.innerHeight) / 100, 11.3, 16); }
 // biggest map that still fits the viewport together with the guide sidebar (width) and 90% of the short side (height)
@@ -1176,6 +1170,19 @@ function mapZoomMax() {
 function isMapZoomed() { return mapZoom > MAP_ZOOM_MIN + 0.001; }
 function isMapOverlayOpen() { return isMapZoomed() || mmList.classList.contains('open'); }
 let mapWasZoomed = false;
+// The zoom toggle is a single button; when the big map opens it stays fixed at the exact spot it had at 1×
+// (pinned via --zx/--zy). Measure the 1× anchor by briefly leaving the zoomed layout (no paint happens in between).
+function pinZoomToggleAnchor() {
+  mapWrap.classList.remove('zoomed');
+  document.body.classList.remove('map-zoomed', 'map-open');
+  mapWrap.style.removeProperty('--zx');
+  mapWrap.style.removeProperty('--zy');
+  const r = mapZoomToggle.getBoundingClientRect();
+  mapWrap.style.setProperty('--zx', r.left.toFixed(1) + 'px');
+  mapWrap.style.setProperty('--zy', r.top.toFixed(1) + 'px');
+  mapWrap.classList.add('zoomed');
+  document.body.classList.add('map-zoomed', 'map-open');
+}
 function applyMapZoom() {
   mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
   const zoomed = isMapZoomed(), wasZoomed = mapWasZoomed;
@@ -1183,10 +1190,14 @@ function applyMapZoom() {
   mapWrap.classList.toggle('zoomed', zoomed);
   document.body.classList.toggle('map-zoomed', zoomed);
   document.body.classList.toggle('map-open', zoomed);
+  if (zoomed) pinZoomToggleAnchor();            // keep the − button at the 1× + spot (also re-pins on resize)
+  else { mapWrap.style.removeProperty('--zx'); mapWrap.style.removeProperty('--zy'); }
   mapOpenBtn.setAttribute('aria-pressed', String(zoomed));
   mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
-  mapZoomIn.disabled = mapZoom >= mapZoomMax() - 0.01;
-  mapZoomOut.disabled = mapZoom <= MAP_ZOOM_MIN + 0.001;
+  // single toggle: + at 1× / − when enlarged (CSS swaps the static glyph spans); label mirrors the next action
+  mapZoomToggle.setAttribute('aria-pressed', String(zoomed));
+  mapZoomToggle.setAttribute('aria-label', zoomed ? '缩小地图' : '放大地图');
+  mapZoomToggle.title = zoomed ? '缩小地图' : '放大地图';
   if (zoomed) {                                   // when enlarged, the sidebar list replaces the popup destination list
     if (mmList.classList.contains('open')) toggleDestList(false);
     updateSideDistances();
@@ -1207,8 +1218,7 @@ function setMapZoom(z) {
   if (opening) { keys.clear(); jumpQueued = false; }
   applyMapZoom();
 }
-mapZoomIn.addEventListener('click', () => setMapZoom(mapZoomMax()));
-mapZoomOut.addEventListener('click', () => setMapZoom(MAP_ZOOM_MIN));
+mapZoomToggle.addEventListener('click', () => setMapZoom(isMapZoomed() ? MAP_ZOOM_MIN : mapZoomMax()));
 mini.addEventListener('wheel', (e) => {
   e.preventDefault(); e.stopPropagation();
   setMapZoom(e.deltaY < 0 ? mapZoomMax() : MAP_ZOOM_MIN);
@@ -1303,6 +1313,9 @@ function toggleDestList(force) {
 mmListBtn.addEventListener('click', () => toggleDestList());
 mmListClose.addEventListener('click', () => toggleDestList(false));
 navCancel.addEventListener('click', () => cancelNav(true));
+// touch: the compact strip has no facility name — it reads arrow + distance only, and the whole strip is a cancel
+// target (bigger hit area than the small × circle). The × handler runs first and clears .on, so no double toast.
+navHud.addEventListener('click', () => { if (isTouch && navHud.classList.contains('on')) cancelNav(true); });
 
 // ---- keyboard focus management for both destination lists (sidebar when zoomed, popup when 1×)
 // roving tabindex: exactly one row per list is tabbable; ↑/↓/Home/End move focus, Enter activates (native button click)
@@ -1392,7 +1405,6 @@ function handleMapEsc() {
   return false;
 }
 mapOpenBtn.addEventListener('click', () => mapFocusShortcut());
-mapCloseBtn.addEventListener('click', () => { if (isMapZoomed()) { sideFocusId = null; setMapZoom(MAP_ZOOM_MIN); mapOpenBtn.focus({ preventScroll: true }); } });
 
 function refreshNavUi() {
   const active = !!nav.target;
@@ -2223,7 +2235,7 @@ window.__park = {
   paradePath(n = 64) { const out = []; for (let i = 0; i < n; i++) { const p = parade.curve.getPointAt(i / n); out.push([+p.x.toFixed(2), +p.z.toFixed(2)]); } return out; },
   npcNearPlayer(r = 3) { return crowd.npcs.filter(n => Math.hypot(n.x - player.pos.x, n.z - player.pos.z) < r).map(n => ({ x: +n.x.toFixed(2), z: +n.z.toFixed(2), kind: n.kind, dwell: +n.dwell.toFixed(1), pauseLeft: +n.pauseLeft.toFixed(1), speed: +n.speed.toFixed(2) })); },
   setCam(yaw, pitch, dist) { cam.yaw = yaw; if (pitch !== undefined) cam.pitch = clamp(pitch, CAM_PITCH_MIN, CAM_PITCH_MAX); if (dist !== undefined) cam.dist = dist; },
-  get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) }, sprint: sprintToggle }; },
+  get touch() { return { isTouch, joy: { active: joy.id !== null, nx: +joy.nx.toFixed(3), ny: +joy.ny.toFixed(3), mag: +joy.mag.toFixed(3) } }; },
   get swimFx() { return swimFx.counts; },
   swim: {
     depth(x, z) { return +waterDepth(x, z).toFixed(3); },

@@ -65,9 +65,9 @@
   - **「跑」= 常跑开关**：开启后**只要摇杆有前进输入**（`fwd > 0.1`，轻推即可，不必推到底）就以 6.6 m/s 奔跑，不再乘摇杆幅度；再点回到步行。开启态按钮加 `.on`（芥末黄高亮 + 外圈光晕）且 `aria-pressed="true"`，首次开启 toast「已开启奔跑：摇杆向前推一点就全速跑，再点一次取消」（取消 toast「已取消奔跑」）。
   - 推到底自动奔跑（`joy.mag > 0.97` → `inp.run = true`）保留，与 `跑` 开关叠加；摇杆向后 / 不动时不触发奔跑（后退仍是步行 3 m/s，静止 0）；键盘 `Shift` 逻辑不受影响。
   - 旧实现的两个问题（用户反馈「跑按钮点不点都没啥用」）：① `character.js` 的 `targetSpeed = Math.min(1, dl) * speed` 把奔跑速度也乘了摇杆幅度——`mag 0.5` 时开跑只有 3.3 m/s（开/关 3.3 vs 1.5），且 `runBlend` 以 `speed > 4.2` 判定，根本看不到奔跑动画；② 多数人推摇杆本来就会推到底，`mag > 0.97` 已经自动 6.6 m/s，再点「跑」完全没变化。现在步行/奔跑都用 `speedScale`：奔跑恒为 1（6.6 m/s），步行模拟量映射 `clamp((mag − 0.12) / 0.38, 0, 1)`（`mag 0.5 → 3.0`、`mag 0.3 → 1.42`），键盘仍是满速。
-- 小地图：右侧 `+ / −` 按钮（44px）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
-- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
-- 小地图：角落小地图**右侧边缘紧贴着一枚竖排 `+ / −` 胶囊**（两枚 44px 按钮，距地图面板外框 0.3`--s`，像地图自带的缩放控件）；点 `+ / −` 或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏列表的大地图）。触屏 1× **不显示「目的地」按钮**（`#mm-list-btn` 收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，仍留在 DOM 里供浏览器翻译；键盘 L 在触屏 1× 直接 no-op，`toggleDestList(true)` 也拒绝打开，#mm-list 弹窗只属于桌面）：目的地入口改为**轻点地图标记直接导航**，或点 `+ / 捏合 / F` 放大到大地图后用侧边栏列表。导航条 `#nav-hud`（宽 20`--s`）在触屏 1× 排在缩放胶囊右边、与小地图垂直居中；屏幕宽 ≤560px（窄竖屏）时改排到小地图下方。桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`）。
+- 小地图：右侧一枚缩放切换按钮（44px，1× 显示 `+`、放大态显示 `−`，见「紧凑布局 + 单按钮切换」）或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏的大地图）；「目的地」按钮 / 轻点地图标记 / 侧边栏列表开始导航，导航条箭头指路并显示实时距离。触屏 1× 布局仍是 `目的地 | + − | 导航条` 一行；桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`，`+ −` 与目的地按钮仍绝对定位在 `.minimap-wrap` 上，位置与改版前逐像素一致）。
+- 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏（触屏下隐藏 `kbd` 键位与 fps，并排成 2×4 紧凑网格）；清屏按钮本身是开关（清屏后原地变「显示界面」）。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
+- 小地图：角落小地图**右侧边缘紧贴着一枚圆形缩放切换按钮**（44px，距地图面板外框 0.3`--s`，像地图自带的缩放控件；1× 显示 `+`、放大后在大地图左下显示 `−`）；点它或双指捏合在两档间切换（角落小地图 ↔ 自带侧边栏列表的大地图）。触屏 1× **不显示「目的地」按钮**（`#mm-list-btn` 收成 0×0 + 透明 + `visibility:hidden` + `pointer-events:none`，仍留在 DOM 里供浏览器翻译；键盘 L 在触屏 1× 直接 no-op，`toggleDestList(true)` 也拒绝打开，#mm-list 弹窗只属于桌面）：目的地入口改为**轻点地图标记直接导航**，或点 `+ / 捏合 / F` 放大到大地图后用侧边栏列表。导航条 `#nav-hud` 在触屏 1× 只显示方向箭头 + 剩余距离（不显示地名，宽 10.2`--s`、高 3.3`--s`，见末尾「手机端导航条精简」），排在缩放胶囊右边、与小地图垂直居中，整条可点取消；屏幕宽 ≤560px（窄竖屏）时改排到小地图下方。桌面专属的 `地图 F` 按钮与 `kbd` 提示在 `body.touch` 下隐藏（`.map-bar` 用 `display: contents`）。
 - 右上按钮：时段 / 巡航 / 声音 / 说明 / 清屏 / 全屏，第二行是 `✦ 灯光秀`（`#btn-show`，V）与 `♪ 巡游`（`#btn-parade`，P）；两行都按 `.btns` 同一套样式与高度（触屏 44px）。触屏下隐藏 `kbd` 键位与 fps。「全屏」按钮（`#btn-fullscreen`）进入 / 退出全屏，见下节「手机浏览器全屏」；「清屏」按钮见「清屏按钮（截图模式）」一节。
 - 竖屏时显示 `#rotate-hint`「请把设备横过来」，可点「继续竖屏」关闭（`body.allow-portrait`）。
 - `body.touch` 由 `main.js` 判定：`(pointer: coarse)` 或 `(hover: none) && maxTouchPoints > 0`。
@@ -137,7 +137,7 @@
 | 区域 | 桌面 | 触屏横屏 |
 |---|---|---|
 | 品牌 block | 左上 | 隐藏（让给返回入口 + 小地图） |
-| 小地图 | 左下（下方按钮栏 `目的地 L / 地图 F / + −`） | **左上**（返回入口下方；legend 隐藏；**右侧紧贴竖排 `+ / −` 胶囊，无「目的地」按钮**，导航条排在胶囊右边） |
+| 小地图 | 左下（下方按钮栏 `目的地 L / 地图 F / 缩放切换 + ↔ −`） | **左上**（返回入口下方；legend 隐藏；**右侧紧贴一枚缩放切换按钮（+ / −），无「目的地」按钮**，导航条排在按钮右边；导航条只显示箭头 + 距离） |
 | 移动 | 键盘 | **左下** 虚拟摇杆 |
 | 视角 | 鼠标 | 画面拖动（灵敏度 ×1.6） |
 | 动作 | `Shift / Space / E` | **右下** 跑 / 跳 / 互动 |
@@ -194,12 +194,12 @@ npm run build
 - **步行导航（`js/mapnav.js`）**：
   - `mapnav.js` 是纯函数模块（不依赖 DOM/Three，可 Node 直接 import）：`mapXY / mapToClient / clientToBacking / clientToMapWorld` 投影；`buildRoute(px,pz,tx,tz)` 在人工步道图（主街 / 喷泉环 / 步道 / 栈道 / 沙滩 / 码头 / 机械区环路 + 各设施入口）上 Dijkstra 寻路；`buildNavTargets(facilities, interactables)` 生成导航目标（去掉 `zone` 远景地标；有互动锚点的设施用锚点作终点，其余用手工入口 `NAV_OVERRIDES`；饮料站 `drinks → (56.8, 16)`、休憩区 `rest → (63.8, 5)` 为手工入口；3 艘摩托艇各自一个目标）。
   - 选中方式：点大地图/小地图上的设施标记（`hitTestMapTarget`，22 CSS px 内取最近）、桌面 1× 点小地图下方「目的地」按钮（或 `L`）弹出 `#mm-list` 列表、或放大后点侧边栏列表项（两套列表共用 `navTargets`，都调 `selectDestination(id)` / `toggleDestination(id)`）。**触屏 1× 不提供 `#mm-list` 弹窗**（没有「目的地」按钮；目的地从放大后的侧边栏列表或直接点地图标记进入，外接键盘 `L` 在触屏 1× 为 no-op，放大态仍聚焦侧栏第一行）。再点已选中的侧边栏项、`#nav-cancel ×`、`#map-nav-clear`（结束导航）都会取消。
-  - 导航条 `#nav-hud`（箭头 + 名称 + 距离 + ×）：1× 时在桌面浮在小地图上方、触屏排在缩放胶囊右侧并与小地图垂直居中（`left: calc(100% + 5.25--s)` 相对 `.minimap-stage`）；放大后浮在大地图顶部居中。**箭头指向**：不用最近的图节点（它在玩家走过节点后还在身后，会导致箭头来回指——踩过），而是 `lookaheadPoint()` 沿「玩家 → 路点」折线取前方 6m 处作为目标（`nav.nextX/nextZ`）；`trimRouteFrom()` 先把在玩家身后、绕路才经过的前导节点剪掉；方位相对**真实相机视线**（`camera.getWorldDirection` 的水平分量，不是 `cam.yaw`），右向量 = `(-fz, fx)`，`atan2(R·V, F·V)` 得 0° 正前、+90° 向右（顺时针，匹配 CSS `rotate()`）。`updateNav()` 在 10Hz HUD tick 里跑：每 0.9s 或离开上次起点 2.5m 重算 `buildRoute`，剪掉 2.2m 内已走过的路点，步行模式下进入 `arriveR` 自动 `completeNav()`（toast「已到达」）。
+  - 导航条 `#nav-hud`（桌面：箭头 + 名称 + 距离 + ×；触屏：只有箭头 + 距离 + ×，名称由 CSS 隐藏，见「手机端导航条精简」）：1× 时在桌面浮在小地图上方、触屏排在缩放胶囊右侧并与小地图垂直居中（`left: calc(100% + 5.25--s)` 相对 `.minimap-stage`）；放大后浮在大地图顶部居中。**箭头指向**：不用最近的图节点（它在玩家走过节点后还在身后，会导致箭头来回指——踩过），而是 `lookaheadPoint()` 沿「玩家 → 路点」折线取前方 6m 处作为目标（`nav.nextX/nextZ`）；`trimRouteFrom()` 先把在玩家身后、绕路才经过的前导节点剪掉；方位相对**真实相机视线**（`camera.getWorldDirection` 的水平分量，不是 `cam.yaw`），右向量 = `(-fz, fx)`，`atan2(R·V, F·V)` 得 0° 正前、+90° 向右（顺时针，匹配 CSS `rotate()`）。`updateNav()` 在 10Hz HUD tick 里跑：每 0.9s 或离开上次起点 2.5m 重算 `buildRoute`，剪掉 2.2m 内已走过的路点，步行模式下进入 `arriveR` 自动 `completeNav()`（toast「已到达」）。
   - 绘制：`drawMinimap` 在玩家与路点/终点间画金色实线折线（深色描边 + `#f2b84b`，宽 6.8/12.8 × `k`），目标设施点加脉冲描边、终点画珊瑚色圆点 + 脉冲环；**只有导航激活时才有动画**。
   - 侧边栏信息卡与导航共用 `nav.target`：放大时显示所选设施的英文名 / 描述 / 实时距离 /「结束导航」。
 - 地图画布保持纯图形：底图只画区域/道路/地标色点，**不写任何汉字**（`drawParkMap` 的 `dot()` 只画圆、不画字；地标名在侧边栏），**不画游客点**（`drawMinimap` 无 crowd dots）和**树木提示点**（`drawParkMap` 已删 trees hint），避免小地图显得乱。
 - 小地图上**不画可互动的脉冲光圈**（曾在 `ctx.interactables` 处画过 7 个一直扩散的黄圈，用户反馈太乱已删）；图例只留 设施 / 摊位 / 地标，互动提示由世界里的 `#prompt` 和 `互动` 键负责。
-- 交互：`#minimap` 设 `pointer-events:auto; touch-action:none`，`wheel` 阻止冒泡（不带动镜头缩放）；Pointer Events 跟踪多指与位移，单指轻点（位移 <10px 且未捏合）用于点选标记。放大时缩放按钮挪到地图左下角（`.minimap-wrap.zoomed .map-zoom-ctl`，距左/下 0.6`--s`），远离右侧侧边栏；放大时「目的地」弹窗按钮和 `#mm-list` 隐藏（侧边栏列表接替）。**触屏 1× 布局**：`.minimap-wrap` 左上（`--map-k: 9.8`）；`#mm-list-btn` 隐藏成 0×0（`opacity:0; visibility:hidden; pointer-events:none`，不用 `display:none`，翻译仍能读到「目的地」文本），`#mm-list` 弹窗在触屏 1× 永不可见（CSS 用 `body.touch .minimap-wrap:not(.zoomed) .mm-list` 兜底 + JS `toggleDestList` / `mapListShortcut` 拒绝打开）；`.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧 `left: calc(100% + 0.3--s)`、`top: 0.55--s`（与地图画布顶对齐），两枚 3.9`--s` 圆形按钮叠成一枚深色竖胶囊（`background: var(--panel); border-radius: 999px`，中间 1px 分隔线，`−` 在 1× 为 `disabled` 但保持 0.5 不透明度可见）；导航条 `.mm-nav` 相对 `.minimap-stage` 定位在 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`，宽 20`--s`，与小地图垂直居中。实测 844×390 / 667×375 / 568×320（`--s` 11.3px）：按钮距面板外框 3.4px（0.30`--s`）、按钮 44.1×44.1px，胶囊底 y=147.0；导航条 (190.8, 86.4, 226×51.7)；568×320 下胶囊底与欢迎 toast 顶（150.7）仍留 3.7px，摇杆顶 169.7。1024×768（`--s` 14.59px）：按钮 56.9px、间距 4.4px（0.30`--s`）。屏幕宽 ≤560px（窄竖屏）时导航条改排到小地图下方（`transform: none`；避免右溢出），缩放胶囊仍在右侧。导航条/侧边栏的距离拆成「数字值节点 + 静态 m 单位」。
+- 交互：`#minimap` 设 `pointer-events:auto; touch-action:none`，`wheel` 阻止冒泡（不带动镜头缩放）；Pointer Events 跟踪多指与位移，单指轻点（位移 <10px 且未捏合）用于点选标记。放大时缩放按钮挪到地图左下角（`.minimap-wrap.zoomed .map-zoom-ctl`，距左/下 0.6`--s`），远离右侧侧边栏；放大时「目的地」弹窗按钮和 `#mm-list` 隐藏（侧边栏列表接替）。**触屏 1× 布局**：`.minimap-wrap` 左上（`--map-k: 9.8`）；`#mm-list-btn` 隐藏成 0×0（`opacity:0; visibility:hidden; pointer-events:none`，不用 `display:none`，翻译仍能读到「目的地」文本），`#mm-list` 弹窗在触屏 1× 永不可见（CSS 用 `body.touch .minimap-wrap:not(.zoomed) .mm-list` 兜底 + JS `toggleDestList` / `mapListShortcut` 拒绝打开）；`.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧 `left: calc(100% + 0.3--s)`、`top: 0.55--s`（与地图画布顶对齐）。**AP 组返工后**这里只剩一枚圆形切换按钮 `#map-zoom-toggle`（见「紧凑布局 + 单按钮切换」；下面这段是当时两枚按钮的历史记录）。导航条 `.mm-nav` 相对 `.minimap-stage` 定位在 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`，宽 20`--s`，与小地图垂直居中。实测 844×390 / 667×375 / 568×320（`--s` 11.3px）：按钮距面板外框 3.4px（0.30`--s`）、按钮 44.1×44.1px，胶囊底 y=147.0；导航条 (190.8, 86.4, 226×51.7)；568×320 下胶囊底与欢迎 toast 顶（150.7）仍留 3.7px，摇杆顶 169.7。1024×768（`--s` 14.59px）：按钮 56.9px、间距 4.4px（0.30`--s`）。屏幕宽 ≤560px（窄竖屏）时导航条改排到小地图下方（`transform: none`；避免右溢出），缩放胶囊仍在右侧。导航条/侧边栏的距离拆成「数字值节点 + 静态 m 单位」。
 - 调试：`__park.mapZoom / mapZoomMax / setMapZoom(z)`、`__park.map.{state, worldToScreen, screenToWorld, facilityScreen, targetScreen}`、`__park.nav.{state, targets(), select(id), cancel()}`；另保留 `selectedFacility / selectFacility(id) / clearSelection() / destScreenPos(id) / facilityScreenPos(id) / pickDestAt / pickFacilityAt(cx, cy)`。`__park.state` 新增 `infoCard`（展开中的设施名）、`infoPinned`、`facilityTip`（胶囊显示中的设施名）；`body` 上会有 `mm-list-open / navigating / info-open / map-zoomed` 状态 class。
 
 ## 设施介绍：小胶囊 + 展开卡（不再常驻挡视线）
@@ -333,7 +333,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - 碰碰车（旧 17.6×11.6m 版，保留作手感基线）：`cars.length === 4`；桌面按住 W 0.8s → 前进 2.43m、速度 5.4 m/s，松手 1s 后速度 0.24 m/s；W+A 0.5s 朝向 +0.72 rad（左转）；S 从静止 → 速度 −3.0 m/s 倒车；与 NPC 车最小中心距 2.00m（接触即反弹计数）。触屏（844×390，`hasTouch`）：点提示条入座，CDP 推摇杆向上 0.6s → 速度 4.13 m/s、前进 1.28m；推向右上 → 朝向 −2.19 rad（右转）；松手摇杆归零、速度衰减；点「互动」下车。闲置自动结束实测 25.03s。桌面/触屏提示条分别为「开碰碰车 · W/S 前进倒车 · A/D 转向 · [E] 下车 · 碰撞 N 次」「推摇杆开车 · 点「互动」下车 · 碰撞 N 次」，帮助弹窗（`H`）同步了碰碰车开法。
 - 音频：风噪窗口对齐 `7.25s–T_LAND+0.1s`（峰值在 8.15s 附近），`audio.js` 里 `DROP_FALL_T / DROP_LAND_T` 常量需与 `rides.js` 的 `T_FALL / T_LAND` 保持一致；`tNow` 越过 `DROP_LAND_T` 时在 `sfx` 总线上补一次低频落地音（sine 96→38Hz + 低通噪声，不直连 destination）。
 
-- 桌面 1× 小地图控件（布局不变）：`<div class="map-bar">` 包住 `#mm-list-btn`（`目的地` + `kbd L`）、`#map-open-btn`（`地图` + `kbd F`，`aria-keyshortcuts="F"`）、`.map-zoom-ctl`（`+ −`，桌面为行内圆形按钮，宽高 2.5`--s`）；`.minimap-cap` 在按钮栏下方。放大态 `.minimap-wrap.zoomed .map-bar { display: contents }`，两个文字按钮隐藏，`.map-zoom-ctl` 绝对定位到 `.minimap-wrap` 左下（`left/bottom: 1.3--s` = 0.7`--s` padding + 0.6`--s` inset，与改版前在画布左下角的位置一致）。触屏 `body.touch .map-bar { display: contents }`：1× 时 `#mm-list-btn` 隐藏成 0×0、`#map-open-btn` `display:none`，`.map-zoom-ctl` 相对 `.minimap-wrap` 定位成右侧竖胶囊（`left: calc(100% + 0.3--s); top: 0.55--s`，胶囊 `background: var(--panel); border: 1px solid var(--line); border-radius: 999px`，两枚按钮之间 1px 分隔线，`:disabled { opacity: 0.5 }`）；放大态 `.minimap-wrap.zoomed .map-zoom-ctl` 规则（更高优先级）把它放回地图内左下角，圆形按钮样式不变。
+- 桌面 1× 小地图控件（布局不变）：`<div class="map-bar">` 包住 `#mm-list-btn`（`目的地` + `kbd L`）、`#map-open-btn`（`地图` + `kbd F`，`aria-keyshortcuts="F"`）、`.map-zoom-ctl`（`+ −`，桌面为行内圆形按钮，宽高 2.5`--s`）；`.minimap-cap` 在按钮栏下方。放大态 `.minimap-wrap.zoomed .map-bar { display: contents }`，两个文字按钮隐藏，`.map-zoom-ctl` 绝对定位到 `.minimap-wrap` 左下（`left/bottom: 1.3--s` = 0.7`--s` padding + 0.6`--s` inset，与改版前在画布左下角的位置一致）。触屏 `body.touch .map-bar { display: contents }`：1× 时 `#mm-list-btn` 隐藏成 0×0、`#map-open-btn` `display:none`，`.map-zoom-ctl` 相对 `.minimap-wrap` 定位在右侧（`left: calc(100% + 0.3--s); top: 0.55--s`）；**AP 组返工后**只是单枚圆形切换按钮，见「紧凑布局 + 单按钮切换」；放大态 `.minimap-wrap.zoomed .map-zoom-ctl` 规则（更高优先级）把它放回地图内左下角，圆形按钮样式不变。
 - 悬停：`findTargetAt(clientX, clientY)` 是点击与悬停共用的命中函数（22 CSS px 内最近标记），`hitTestMapTarget()` 在其上做点击语义（关弹窗 + `toggleDestination`）；悬停只在 `pointerType !== 'touch'` 且没有指针按下/捏合时生效，状态 `mapHover`，提示浮层 `#map-tip` 在 `.minimap-stage` 内、按 `mapXY → 画布像素 → CSS px` 定位并左右夹在 16%–84%，`drawMinimap` 里画奶油色脉冲圈并逐帧跟随缩放。
 - 放大态视觉：`applyMapZoom()` 维护 `body.map-open`（= `isMapZoomed()`）与 `#map-open-btn[aria-pressed]`；`body.map-open` 把 `.brand/.chiprow/.topright/.keys` 压到 `opacity: 0.2`（有 180ms 过渡），触屏摇杆 / 动作键不受影响。侧栏头部改为 `.map-side-title`（标题 + `#map-close`「× 关闭 Esc」按钮，`title`/`aria-label`/`aria-keyshortcuts`，触屏 3.9`--s` 高）。
 - 可访问性：`#mm-list` 改为 `role="dialog"`，行是普通 `<button>`；`.map-dest` / `.mm-item` 选中行加 `.on` + `aria-current="true"`；`focus-visible` 焦点环统一 2px mustard 描边（`.map-dest` / `.mm-item` / `#mm-list-btn` / `#map-open-btn` / `.map-close` / 触屏 1× 缩放胶囊内按钮用 `outline-offset: -3px`），`focus` 也给 mustard 边框。两套列表各自 roving tabindex（`sideFocusId` / `mmFocusId`，`syncRoving()` 在放大、开列表、选目标时同步）。触屏 1× 的 `#mm-list-btn` 为 `visibility:hidden`，不可聚焦 / 不进 Tab 序、`elementFromPoint` 不命中。
@@ -1437,10 +1437,147 @@ return h0 * (1 - b) + hNS * b * corner;
 ## 手机端小地图界面整理（Q 组）
 
 - **隐藏「目的地」按钮**：触屏 1×（`body.touch`）不显示 `#mm-list-btn`——`width/height/min-width/min-height: 0`、`padding: 0; border: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none`（不是 `display:none`，按钮里的「目的地」文本仍可被浏览器翻译）；`#mm-list` 在触屏 1× 由 CSS（`body.touch .minimap-wrap:not(.zoomed) .mm-list`）和 JS 双重兜底，即使被强行加 `.open` 也保持 `opacity: 0; visibility: hidden; pointer-events: none`。目的地入口改为：轻点地图标记直接导航，或放大到大地图后用侧边栏列表；桌面 1× 的 `目的地 L / 地图 F / + −` 按钮栏与 `#mm-list` 弹窗完全不变。
-- **`+ / −` 紧贴地图**：触屏 1× 的 `.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧（`left: calc(100% + 0.3--s)`、`top: calc(0.55--s)` 与画布顶对齐），两枚 3.9`--s` 按钮（手机 44.1px、平板 56.9px）叠成一枚深色竖胶囊（`border-radius: 999px`、中间 1px 分隔线、`−` 在 1× `disabled` 但保留 `opacity: 0.5` 可见），按钮 rect 距面板外框 0.30`--s`（手机 3.4px、平板 4.4px）；`title` / `aria-label` 保留。放大态由 `.minimap-wrap.zoomed .map-zoom-ctl`（更高优先级）放回大地图左下角，圆形按钮样式不变。
-- **触屏 1× 导航条**：`#nav-hud` 在 `.minimap-stage` 内定位 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`，宽 20`--s`、高 51.7px（手机）/66.2px（平板）；屏幕宽 ≤560px（窄竖屏）改排到小地图下方（`transform: none; left: 0; top: calc(100% + 0.8--s); width: 22--s`）。实测 844×390 / 667×375 / 1024×768 / 568×320：导航条不与缩放胶囊、chips、右上按钮、返回入口、摇杆、动作键、toast、fac-tip/infocard 重叠，`scrollWidth === clientWidth`；568×320 下胶囊底 y=147.0、欢迎 toast 顶 y=150.7、摇杆顶 y=169.7。
+- **`+ / −` 紧贴地图（AP 组返工已改为单枚切换按钮）**：触屏 1× 的 `.map-zoom-ctl` 绝对定位在 `.minimap-wrap` 右外侧（`left: calc(100% + 0.3--s)`、`top: calc(0.55--s)` 与画布顶对齐）；现在是一枚 `max(44px, 3.3--s)` 圆形按钮（手机 44px、平板 48.1px），1× 只显示 `+`、放大态只显示 `−`，放大态由 `.minimap-wrap.zoomed .map-zoom-ctl` 放回大地图左下角。详见末尾「紧凑布局 + 单按钮切换（AP 组返工）」。
+- **触屏 1× 导航条（AP 组返工后左缘 = `100% + max(44px, 3.3--s) + 1.45--s`，实测手机 191.9 / 平板 238.8）**：`#nav-hud` 在 `.minimap-stage` 内定位 `left: calc(100% + 5.25--s)`（= 0.55 padding + 0.3 间距 + 3.9 胶囊宽 + 0.5 间距）、`top: 50%; transform: translateY(-50%)`。**改版前**宽 20`--s`、高 51.7px（手机）/66.2px（平板），带设施名；**现在**只显示箭头 + 距离，宽 10.2`--s`、高 37.3px（手机）/48.1px（平板），实测数值与截图见「手机端导航条精简（2026-12）」。屏幕宽 ≤560px（窄竖屏）改排到小地图下方（`transform: none; left: 0; top: calc(100% + 0.8--s); width: 10.2--s`）。导航条不与缩放胶囊、chips、右上按钮、返回入口、摇杆、动作键、toast、fac-tip/infocard 重叠，`scrollWidth === clientWidth`。
 - **实测（Playwright headless Chrome，`hasTouch: true`，844×390 / 667×375 / 1024×768 / 568×320 + 桌面 1440×900）**：
   - 触屏：`#mm-list-btn` rect 0×0、`visibility:hidden`、`opacity:0`、`pointer-events:none`，`elementFromPoint` 不命中；按 `L` 后 `window.__park.mapListOpen === false`、`body.mm-list-open` 不出现、`#mm-list` 保持 hidden/0；程序调用隐藏按钮 `.click()` 也不打开；强行加 `.open` 仍不可见。
   - 缩放：点 `+` 后 `mapOpen === true`、`zoom = mapZoomMax()`（3.01 / 2.89 / 4.68 / 2.44），侧边栏、`#map-close`、侧栏列表行可见且 ≥44px，点侧栏行开始导航（`nav.state.active`，`#nav-hud.on` 在大地图顶部、不压侧栏/关闭/缩放键）；点 `−` 回 1×；双指捏合张开 → 放大、捏合 → 回 1× 均通过；轻点小地图标记开始导航；CDP 触摸推摇杆角色移动 4.3m 后松手停止；`跑` 切换、`跳` 起跳、`互动` 键可命中。
-  - 桌面 1440×900：`body.touch` 不出现；`.map-bar` 仍 flex 一行显示 `目的地 (124×40)`、`地图 (105×40)`、`+ −`（各 40×40）；`L` 开关弹窗（焦点第一行 `.mm-item`、Esc 关闭焦点回 `#mm-list-btn`）；点按钮开弹窗（30 行）、点行开始导航；`F` 开放大地图（焦点 `.map-dest`、`#map-close` 高 36.8px、缩放键在地图内左下）、再按 `F` 收起焦点回 `#map-open-btn`；点 `+` / `−` 两档切换正常。
+  - 桌面 1440×900：`body.touch` 不出现；`.map-bar` 仍 flex 一行显示 `目的地 (124×40)`、`地图 (105×40)`、缩放切换按钮（40×40，AP 组返工后由两枚合为一枚）；`L` 开关弹窗（焦点第一行 `.mm-item`、Esc 关闭焦点回 `#mm-list-btn`）；点按钮开弹窗（30 行）、点行开始导航；`F` 开放大地图（焦点 `.map-dest`、`#map-close` 高 36.8px、缩放键在地图内左下）、再按 `F` 收起焦点回 `#map-open-btn`；点 `+` / `−` 两档切换正常。
   - `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。
+
+## 手机端导航条精简（2026-12）
+
+**问题**：触屏 1× 的 `#nav-hud` 带完整设施名（最长如「海风之眼 · 摩天轮」），固定在 20`--s` 宽、51.7px（手机）/ 66.2px（平板）高，压在左上角视野里遮挡明显。
+
+**做法**（只改 `body.touch`，桌面端样式/布局逐像素不变）：
+
+- **不显示地名**：`body.touch #nav-name { position:absolute; width:0; height:0; overflow:hidden; opacity:0; visibility:hidden; pointer-events:none; }`（不用 `display:none`，名称节点仍留在渲染树里；JS 仍照常写入 `#nav-name`，结构/逻辑不变，侧栏 `#map-nav-name` 仍显示设施名）。触屏 `.nav-text` 改为单列居中 flex，只渲染 `#nav-dist`。
+- **尺寸缩小**：`body.touch .mm-nav` 宽 10.2`--s`（手机 115.3px，平板 148.8px）、`min-height: 3.3--s`（手机 37.3px，平板 48.1px）、内边距 0.25`--s`/0.3`--s`/0.25`--s`/0.7`--s`；箭头 1.45`--s`（16.4px / 21.2px）；距离字号 1.45`--s`（16.4px / 21.2px，≥12px）；`#nav-cancel` 缩成 2.6`--s` 圆钮（29.4px / 37.9px）。触屏时**整条导航条可点取消**（`navHud.addEventListener('click', …)`，仅 `isTouch` 且 `.on` 时调 `cancelNav(true)`；点 `×` 时按钮监听先执行并清掉 `.on`，不会二次触发 toast）。≤560px 窄竖屏排到小地图下方时宽度同步用 10.2`--s`。
+- **逻辑不变**：`updateNav()` / `refreshNavUi()` 照旧实时写箭头 `rotate()` 与距离数字；到达 `completeNav()` 自动结束；`×`、导航条点击、再点同一目的地、侧栏「结束导航」都能取消。放大态（`.minimap-wrap.zoomed`）的导航条同样只有箭头 + 距离，浮在大地图顶部居中、不压侧栏。
+
+**实测**（Playwright headless Chrome，`hasTouch: true`，导航到 `ferris`「海风之眼 · 摩天轮」；脚本 `.agents/navstrip-probe.mjs`，截图 `.agents/shots/navstrip-{before,after}-*.png`）：
+
+| 视口 | 改前 `#nav-hud` (l, t, w×h) | 改后 `#nav-hud` (l, t, w×h) | 高变化 |
+|---|---|---|---|
+| 844×390 触屏 | 190.8, 86.4, 226×51.7 | 190.8, 93.6, 115.3×37.3 | −28% |
+| 667×375 触屏 | 190.8, 86.4, 226×51.7 | 190.8, 93.6, 115.3×37.3 | −28% |
+| 732×412 触屏 | 190.8, 86.4, 226×51.7 | 190.8, 93.6, 115.3×37.3 | −28% |
+| 1024×768 触屏 | 246.1, 111.6, 291.8×66.2 | 246.1, 120.6, 148.8×48.1 | −27% |
+| 1440×900 桌面 | 40.2, 487.5, 297.7×48.4 | 40.2, 487.5, 297.7×48.4 | 不变 |
+
+- 触屏可见文本：改前 `海 风 之 眼 · 摩 天 轮 121 m ×`，改后只剩 `121 m ×`（`#nav-name` `visibility:hidden`、0×0）；距离字号 16.4px（平板 21.2px），箭头 16.4px（平板 21.2px）。
+- 触屏改后：导航条在视口内、无横向溢出（`scrollWidth === clientWidth`）；与 `.minimap-wrap` / `.map-zoom-ctl` / `.chiprow` / 右上每个按钮 / `#backlib` / `#joy` / `.touch-actions` 零重叠；移动后箭头从 `rotate(0deg)` → `rotate(155.1deg)`、距离 121 → 132 m 实时更新；点导航条（距离文字处）与点 `×` 都取消导航（toast「已取消前往…」）；传送到目的地后自动结束（toast「已到达…」）；放大态导航条 122.7×38.1（手机）/157.9×48.7（平板）在大地图顶部居中、不压侧栏。
+- 桌面 1440×900：`body.touch` 不出现，导航条仍显示设施名，rect 与改前一致。
+- `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。
+
+## 紧凑布局 + 单按钮切换（AP 组返工，2026-12）
+
+> **注：本节的 2×4 网格、清屏按钮在网格内、导航条在小地图右侧三项，已被末尾「AP 组再返工（AP3）」取代**；单按钮缩放与清屏/显示同位置开关保留。
+
+按用户反馈「结构更紧凑、地图加减改一个切换开关、清屏与显示同一位置」重做触屏/平板布局，并把清屏合并成开关（桌面端右上按钮组尺寸不变，仅缩放按钮合一）。
+
+- **地图缩放单按钮**：`#map-zoom-in` / `#map-zoom-out` 合并成 `#map-zoom-toggle`（`.map-zoom-ctl` 内只剩一枚按钮；DOM 里是两枚静态字形 span `.mz-in` `+` / `.mz-out` `−`，按 `.minimap-wrap.zoomed` 切 `opacity/visibility`，翻译仍能读到两段文字）。1× 只显示 `+`、放大态只显示 `−`；点击 `setMapZoom(isMapZoomed() ? MAP_ZOOM_MIN : mapZoomMax())`，`applyMapZoom()` 同步 `aria-pressed`、`aria-label` / `title`（放大地图 ↔ 缩小地图）。桌面 1× 按钮栏里为 2.5`--s`（40px）、放大态在地图左下 2.1`--s`（33.6px）；触屏为圆形 `max(44px, 3.3--s)`（手机 44px、平板 48.1px，原两枚胶囊是 46.1×90.1 / 58.9×115.8），仍贴地图右缘 `left: calc(100% + 0.3--s)`、`top: 0.55--s`，放大态在地图左下。滚轮与双指捏合的两档切换代码未动（实测滚轮收起正常）。
+- **清屏 = 同一位置的开关**：右上 `#btn-hide-hud` 不再是纯「清屏」，清屏后留在原位（`.topright` 第一行第 5 格 / 触屏网格第 2 行第 1 格）并显示成「显示界面」：按钮内放两段静态文字 `.hide-i[data-h="off"]`（`▣ 清屏`）/ `[data-h="on"]`（`显示界面`），`body.hud-hidden` 时 CSS 互换（JS 仍不改 textContent，只切 `body.hud-hidden`、`aria-pressed`、`aria-label`、`title`）。清屏态按钮 `opacity: 0.55`、mustard 字/边框（hover / active / focus-visible 时 1）；`#hud-restore` 与右下角恢复按钮、相关 CSS/JS 引用全部删除。CSS 隐藏从 `body.hud-hidden #hud, #hud *` 改为只隐藏 `#hud *` + 把按钮的祖先（`#hud > .topright`、其第一个 `.btns`）与按钮自身/`.hide-lbl` 用更高优先级重新显示，保证按钮不被祖先 `opacity:0` 分组透明吃掉；点画面仍不恢复，`U` 仍切换。按钮预留较宽文案宽度（桌面 `min-width: 8.5--s`、触屏 `5.1--s`），切换「清屏 / 显示界面」时矩形不变、位置不跳。
+- **触屏紧凑布局**：`body.touch .topright` 从两行 flex（第一行 6 枚、第二行 2 枚，宽 329.7 / 422.6）改为 `display:grid; grid-template-columns: repeat(4, auto)`，`.btns { display: contents }` 让 8 枚按钮排成 2×4 网格（时段 / 巡航 / 声音 / 说明 · 清屏 / 全屏 / 灯光秀 / 巡游）；`body.touch #hud .btns button` 统一 `min-height: max(44px, 3.3--s)`（手机 44、平板 48.1，原 44.1 / 56.9）、padding `0.3--s 0.5--s`（≤1080px 横排 0.42`--s`）、字号 `1.0--s`、圆角 `--r-sm`、`justify-content:center`。`.minimap-wrap` 位置不变；缩放按钮和导航条左缘同步收紧（导航条 `left: calc(100% + max(44px, 3.3--s) + 1.45--s)`，实测手机 191.9 / 平板 238.8，与缩放按钮留 0.5`--s` 间隙）。桌面 1440×900 的右上按钮尺寸/位置不变（仅 `#btn-hide-hud` 预留宽度后行宽 +14px）。
+- **实测**（Playwright headless Chrome，脚本 `.agents/ap2-probe.mjs`，`hasTouch: true`，截图 `.agents/shots/ap2-after-*.png` / `ap2-zoomed-*.png` / `ap2-cleared-*.png`；改前截图 `ap2-before-*.png`）：
+
+| 视口 | 右上按钮块 改前 → 改后 (w×h @ l,t) | 缩放控件 改前 → 改后 (w×h @ l,t) | 导航条 (w×h @ l,t) |
+|---|---|---|---|
+| 844×390 触屏 | 329.7×93.8 @500.7,10.2 → 220.6×91.4 @609.9,10.2 | 46.1×90.1 @141.1,56.9 → 44×44 @141.1,56.9 | 115.3×37.3 @191.9,93.6 |
+| 667×375 触屏 | 329.7×93.8 @323.7,10.2 → 220.6×91.4 @432.9,10.2 | 46.1×90.1 → 44×44 @141.1,56.9 | 115.3×37.3 @191.9,93.6 |
+| 732×412 触屏 | 329.7×93.8 @388.7,10.2 → 220.6×91.4 @497.9,10.2 | 46.1×90.1 → 44×44 @141.1,56.9 | 115.3×37.3 @191.9,93.6 |
+| 1024×768 触屏 | 422.6×121.1 @583.9,13.1 → 283.2×100.7 @723.3,13.1 | 58.9×115.8 @181.9,73.2 → 48.1×48.1 @181.9,73.2 | 148.8×48.1 @238.8,120.6 |
+| 1440×900 桌面 | 806.5×102.2（高/位置不变，行宽 +14.4） | 两枚 40×40 → 一枚 40×40 @282.1,763 | 297.7×48.4 @40.2,487.5 |
+
+  - 缩放切换：1× 只显示 `+`（`mz-out` `visibility:hidden`）、label 放大地图 / `aria-pressed=false`；点按钮 → 放大（zoom ×2.89–4.68），只显示 `−`（`mz-in` hidden）、label 缩小地图 / `aria-pressed=true`，按钮在地图内左下、在视口内且不压侧栏、触屏 44×44（平板 48.1）；再点回 1×；小地图滚轮向下回 1×；旧 `#map-zoom-in/out` 已不在 DOM。
+  - 清屏开关：点「▣ 清屏」→ `body.hud-hidden`，`#hud-restore` 不存在，按钮仍可见（清屏态 `opacity 0.55`，触摸/点击后 hover 态 1）且矩形与改前完全一致（844×390：48.8×44 @432.9,57.5；1024×768：62.4×48.1 @723.3,65.6；1440×900：136×46.3 @1107,30.4），文案换成「显示界面」、`aria-label="显示界面"`，其它右上按钮 / 小地图 / chips 全部隐藏；点画面不恢复；点同一按钮恢复且文案回「清屏」；`U` 键两次切换正常。
+  - 零重叠 / 无横溢：导航激活（ferris）下 `.topright`、每枚按钮、`.chiprow`、`.minimap-wrap`、`#map-zoom-toggle`、`#nav-hud`、`#backlib`、`#joy`、`.touch-actions` 两两零重叠，`scrollWidth === clientWidth`；触屏 8 枚右上按钮均 ≥44×44（phone 44 高、tablet 48.1 高）。
+  - `npm run check:games`、`npm run test:run`、`npm run build` 全绿；pageerror 0。
+
+## AP 组再返工（AP3：清屏角落按钮 / 同尺寸动作键 / 非网格右上按钮 / 底部居中导航条，2026-12）
+
+> **注：其中「缩放按钮放大后在地图左下」「跑/跳/互动排成一条直线」「右上 5+2 两行 flex」「桌面 fps」已被末尾「AP 组再返工 AP4」更新**（清屏角落按钮、底部居中导航条、单按钮切换保留）。
+
+用户反馈：单按钮切换保留；清屏按钮放到屏幕右上角；跑/跳/互动三键统一大小；2×4 网格不好；标签导航条挡视线换位置。
+
+- **清屏 / 显示界面开关独立到屏幕最右上角**：`#btn-hide-hud` 从 `.topright .btns` 移出，放进新的独立 `<div class="btns corner-btns">`（位于 `#hud` 内、`.topright` 之后）：`.corner-btns { position:absolute; top: var(--s5); right: var(--s5); z-index:6 }`；触屏 `top: safe+0.9--s; right: safe+1.2--s`。`.topright` 右缘让出 `--hide-w`（桌面 8.5`--s` = 136px；触屏 5.1`--s` = 57.6 / 74.4px）+ 一档间距：桌面 `right: calc(var(--s5) + var(--hide-w) + var(--s2))`、触屏 `right: safe + 1.2--s + var(--hide-w) + 0.3--s`。清屏隐藏规则仍是 `body.hud-hidden #hud *` + 只把 `#hud > .corner-btns` 这个祖先重新显示（不再需要 `.topright` 例外），清屏态按钮原位显示「显示界面」、`opacity 0.55`（hover/active/focus 1）；`U` 仍切换；点画面不恢复。
+- **跑 / 跳 / 互动统一尺寸**：`.tbtn-run, .tbtn-jump, .tbtn-interact { width/height: max(56px, 4.8--s); font-size: 1.5--s; flex:none }` → 手机 56×56（三枚一致，原 4.2/4.8/5.8--s = 47.5/54.2/65.5 且「跑」有 1.3--s 上移）、平板 70×70（原 61.3/70/84.6）；去掉 `跑` 的 `margin-bottom`，三键同一行底对齐、间距 0.9--s 不变；互动键仍保留珊瑚底与 ready 金色脉冲。
+- **不再用 2×4 网格**：触屏 `.topright` 回到两行 flex（`align-items:flex-end`，gap 0.3`--s`）：第一行 = 时段 / 巡航 / 声音 / 说明 / 全屏（5 枚），第二行 = 灯光秀 / 巡游（2 枚，右对齐）；所有触屏 `.btns button` `min-width:44px; min-height: max(44px, 3.3--s); padding 0.3/0.5--s（≤1080 横排 0.42）; font-size 1.0--s`，清屏按钮 `min-width: var(--hide-w)`（清屏/显示切换不跳宽）。实测手机整块 247.7×91.4（2×4 时 220.6×91.4，但更规整、清屏独立）、平板 315.6×100.7；667×375 下按钮组左缘 344.7 > chips 右缘 305.3。
+- **标签导航条移到屏幕底部正中（触屏 1×）**：`body.touch .mm-nav { position: fixed; left: 50%; top: auto; bottom: calc(safe + 1.6--s); transform: translateX(-50%) }`，位于左下摇杆与右下动作键之间、与动作键底边对齐，不再贴在小地图右侧挡视野；`body.touch.info-open #nav-hud` 与 `mm-list-open` 时隐藏；放大态 `.minimap-wrap.zoomed .mm-nav`（更高优先级）仍在大地图顶部居中。桌面端不变（1× 悬停在小地图上方、放大态地图顶部居中）。箭头 / 距离实时更新、整条点击取消、× 取消、到达自动结束都照旧。≤560px 窄竖屏的旧「排到小地图下方」规则删除。
+- **实测**（Playwright headless Chrome，脚本 `.agents/ap3-probe.mjs`，截图 `.agents/shots/ap3-after-*.png` / `ap3-zoomed-*.png` / `ap3-cleared-*.png` / `ap3-navigating-zoomed-*.png`）：
+
+| 视口 | 右上按钮组 (l,t → w×h) | 清屏角落按钮 (l,t w×h) | 跑/跳/互动 (各) | 1× 导航条 (l,t w×h) |
+|---|---|---|---|---|
+| 844×390 触屏 | 521.7,10.2 → 247.7×91.4 | 772.8,10.2 57.6×44 | 56×56 | 364.4,334.6 115.3×37.3 |
+| 667×375 触屏 | 344.7,10.2 → 247.7×91.4 | 595.8,10.2 57.6×44 | 56×56 | 275.9,319.6 115.3×37.3 |
+| 732×412 触屏 | 409.7,10.2 → 247.7×91.4 | 660.8,10.2 57.6×44 | 56×56 | 308.4,356.6 115.3×37.3 |
+| 1024×768 触屏 | 612.1,13.1 → 315.6×100.7 | 932.1,13.1 74.4×48.1 | 70×70 | 437.6,696.5 148.8×48.1 |
+| 1440×900 桌面 | 588.7,30.4 → 675.3×102.2 | 1273.6,30.4 136×46.3 | — | 40.2,487.5 297.7×48.4（不变） |
+
+  - 缩放单按钮：1× 只显示 `+`、label 放大地图；点开大地图只显示 `−`、label 缩小地图，按钮在大地图内左下（触屏 44×44 / 48.1×48.1、桌面 33.6×33.6），不压侧栏；再点回 1×。
+  - 清屏开关：点右上角「▣ 清屏」→ `body.hud-hidden`，同一角落位置按钮保持可见（`opacity 0.55`，高亮 1）、文案变「显示界面」、`aria-label` 同步；所有其它 HUD（其它右上按钮 / chips / 小地图 / 摇杆 / 动作键 / 导航条）隐藏；点画面不恢复；再点同一开关恢复「清屏」；无 `#hud-restore`。
+  - 重叠/溢出：导航激活下 nav × joy / acts / mini / zoom / chips / top / corner 全部零重叠，按钮之间及与 chips 零重叠；`scrollWidth === clientWidth`；触屏 8 枚右上按钮（含角落清屏）均 ≥44×44；跑/跳/互动三枚同尺寸同行对齐；底部导航条中心 = 视口中心（±0.1px）且底边与动作键底边对齐；点导航条 / × 取消、箭头与距离移动后实时更新（`rotate(0deg)`→`rotate(155.1deg)`，121→132 m）、到达 toast「已到达…」；放大态导航条仍在大地图顶部居中、不压侧栏。
+  - 桌面 1440×900：右上组 5+2 行、清屏独立角落，导航条位置/尺寸不变；pageerror 0。
+  - `npm run check:games`、`npm run test:run`（78）、`npm run build` 全绿；帮助 / README / README.en / 本文件已同步。
+
+## AP 组再返工 AP4（缩放按钮固定原锚点 / 弧形动作键 / 去 fps / 右上 5 列网格，2026-12）
+
+> **注：其中「右上 5 列网格（第二行对齐第 4/5 列）」已被末尾「AP5」改为 6 列网格（上 6 下 2 靠右对齐），并删除大地图 `#map-close` 按钮。**
+
+用户反馈：大地图后 `−` 跑到左下太远，要在 1× `+` 附近；导航条位置很好不动；跑/跳/互动恢复原来的弧度；桌面右上帧率显示删掉；右上 8 个按钮排列不整齐。
+
+- **缩放切换按钮两态同一屏幕位置**：`.minimap-wrap.zoomed` 的居中从 `left/top:50% + transform: translate(-50%,-50%)` 改为不产生 transform 的 `left/right/top/bottom:0; margin:auto; width/height:max-content; transform:none`（触屏 rule 同步清掉 top/left/transform；否则 `position:fixed` 会被 transform 祖先当成 relative 容器）。`applyMapZoom()` 进入放大态时调 `pinZoomToggleAnchor()`：临时去掉 `.zoomed` / body 类量出按钮 1× 的 `getBoundingClientRect()` 写入 `.minimap-wrap` 的 `--zx/--zy`，放大态 `.minimap-wrap.zoomed .map-zoom-ctl { position:fixed; left:var(--zx); top:var(--zy); z-index:9 }` 把 `−` 钉在原来的 `+` 位置；`resize` / 全屏（`syncViewportSize → applyMapZoom`）会重新量锚点；退出放大态移除变量。触屏 `max(44px,3.3--s)`（44 / 48.1），桌面按钮基础尺寸统一为 2.5`--s`（40×40，放大态不再缩成 33.6）。实测 1× 与放大态 rect **完全一致**：844 `141.1,56.9 44×44`；1024 `181.9,73.2 48.1×48.1`；1440 `282.1,763 40×40`。放大态大面板仍居中（844：146.4,19.4 551.1×351.1，四边留白 146.4/146.5、19.4/19.5）。
+- **放大态导航条（触屏）与 1× 同一位置**：`body.touch .minimap-wrap.zoomed .mm-nav { position:fixed; left:50%; top:auto; bottom: safe+1.6--s; transform:translateX(-50%); width:10.2--s; ... }` —— 仍在屏幕底部正中（不会与左上钉住的 − 按钮 / 右侧侧栏 / 右上清屏重叠；667×375 放大态原来居中顶部的导航条会压到 − 按钮，已修）。桌面端放大态导航条仍在大地图顶部居中。1× 底部居中导航条本身不变。
+- **跑 / 跳 / 互动恢复弧形**：尺寸仍统一 `max(56px, 4.8--s)`（手机 56×56、平板 70×70），`.tbtn-run { margin-bottom: calc(var(--s) * 1.3) }` 恢复原弧形错落（`跑` 比 `跳` / `互动` 高 14.7px 手机 / 19.0px 平板，`跳` / `互动` 底对齐）；`align-items:flex-end` 与 0.9`--s` 间距不变。
+- **去掉 fps 显示**：`.fps { display: none; }`（桌面与触屏都隐藏；`#fps` / `#fps-num` 元素保留，JS 仍写 `stats.fps`，`window.__park.stats.fps` 调试可读，实测为 number）。
+- **右上按钮工整化（5 列网格）**：`.topright` 改 `display:grid; grid-template-columns: repeat(5, auto); align-items:stretch; gap: var(--s2)`（触屏 gap 0.3`--s`），`.topright .btns { display: contents }`；第一行 5 枚（时段 / 巡航 / 声音 / 说明 / 全屏），第二行 `#btn-show { grid-column: 4 }`、`#btn-parade { grid-column: 5 }` 对齐在第一行最后两列下方并随列等宽（说明 ↔ 灯光秀同宽、全屏 ↔ 巡游同宽），按钮 `justify-content:center`、同高（桌面 46.3px，触屏 44 / 48.1px）。清屏角落按钮 `.corner-btns` 仍在最右上角独立、`--hide-w` 让位不变。实测列宽：844 `47 / 44.2 / 53 / 58 / 48.8`（第二行 `58 / 48.8` 与第 4/5 列同宽同右缘），组 rect 264.4×91.4 @505.1,10.2；667 组 264.4×91.4 @328.1,10.2；1024 `60.1 / 56.5 / 67.8 / 74.3 / 62.4`（第二行 `74.3 / 62.4`），组 338.6×100.7 @589.1,13.1；1440 `120.2 / 113.9 / 132.3 / 134.3 / 120.6`（第二行 `134.3 / 120.6`），组 659.5×102.2 @604.5,30.4。
+- **实测**（Playwright headless Chrome，脚本 `.agents/ap4-probe.mjs`，截图 `.agents/shots/ap4-after-*.png` / `ap4-zoomed-*.png` / `ap4-cleared-*.png` / `ap4-navigating-zoomed-*.png`）：
+
+| 视口 | 1× 缩放按钮 (l,t w×h) | 放大态 − 按钮 (l,t w×h) | 跑/跳/互动 | 右上组 (l,t w×h) | 清屏角落 (l,t w×h) |
+|---|---|---|---|---|---|
+| 844×390 触屏 | 141.1,56.9 44×44 | 141.1,56.9 44×44 | 各 56×56，跑高 14.7 | 505.1,10.2 264.4×91.4 | 772.8,10.2 57.6×44 |
+| 667×375 触屏 | 141.1,56.9 44×44 | 141.1,56.9 44×44 | 各 56×56，跑高 14.7 | 328.1,10.2 264.4×91.4 | 595.8,10.2 57.6×44 |
+| 732×412 触屏 | 141.1,56.9 44×44 | 141.1,56.9 44×44 | 各 56×56，跑高 14.7 | 393.1,10.2 264.4×91.4 | 660.8,10.2 57.6×44 |
+| 1024×768 触屏 | 181.9,73.2 48.1×48.1 | 181.9,73.2 48.1×48.1 | 各 70×70，跑高 19.0 | 589.1,13.1 338.6×100.7 | 932.1,13.1 74.4×48.1 |
+| 1440×900 桌面 | 282.1,763 40×40 | 282.1,763 40×40 | — | 604.5,30.4 659.5×102.2 | 1273.6,30.4 136×46.3 |
+
+  - 1× 与放大态缩放按钮 rect 逐项相等（差 ≤0.6px）；放大态大面板居中且在视口内；− 按钮不与侧栏 / 导航条 / 关闭键 / 清屏 / chips 重叠；导航条 1× 与放大态（触屏）都在底部正中（844 `364.4,334.6 115.3×37.3`），桌面放大态仍在大地图顶部居中（428.3,100.1 300.1×48.4）。
+  - 跑/跳/互动同尺寸且弧形（`跑` 上移、`跳`/`互动` 底对齐）；清屏角落开关同位置同尺寸、清屏态变「显示界面」、其它 HUD 全隐藏、点画面不恢复、点它恢复；fps `display:none` 且 `__park.stats.fps` 为数字。
+  - 右上 7 枚（不含清屏角落）5 列网格：第一行 5 枚同顶同高、第二行 2 枚与第 4/5 列同宽同右缘；触屏 8 枚按钮均 ≥44×44；与 chips / 小地图 / 导航条 / 动作键 / 摇杆 / 清屏角落零重叠；`scrollWidth === clientWidth`；pageerror 0。
+  - `npm run check:games` / `npm run test:run`（78） / `npm run build` 全绿。
+
+## AP 组再改 AP5（右上 6+2 靠右对齐 / 删除大地图 × 关闭按钮，2026-12）
+
+> **注：AP4/AP5 里「跑 / 跳 / 互动」三键与 AP 早期文档里的「跑」常跑开关，已被末尾「AP6」删除跑按钮（只剩 跳 / 互动 两枚同尺寸弧形排布）。**
+
+用户反馈：上面 6 个、下面 2 个，下面两个应该靠最右，不能中间空一个按钮位；大地图右上角 ×（Esc）关闭按钮多余删掉。
+
+- **右上按钮改 6 列网格「上 6 下 2、靠右对齐」**：把 `<div class="btns corner-btns">`（含 `#btn-hide-hud`）移回 `.topright` 内（`.topright .btns { display: contents }`，所以清屏按钮是网格第 1 行第 6 格，仍在屏幕最右上角）。`.topright { display:grid; grid-template-columns: repeat(6, auto); align-items:stretch; gap: var(--s2) }`（触屏 gap 0.3`--s`、`right: safe-right + 1.2--s`），显式定位 `#btn-hide-hud { grid-column:6; grid-row:1 }`、`#btn-show { grid-column:5; grid-row:2 }`、`#btn-parade { grid-column:6; grid-row:2 }` → 第二行「灯光秀 / 巡游」正好在第 5/6 列（「全屏 / 清屏」）下方，与上方等宽、右缘与清屏按钮齐平，不再空一格。清屏隐藏规则把例外祖先改为 `body.hud-hidden #hud > .topright { opacity:1!important; visibility:visible!important }`（其余按钮仍被 `#hud *` 隐藏），清屏态开关原位可见、文案「显示界面」不变。删掉旧的 `.corner-btns` 绝对定位与 `.topright` 右移 `--hide-w` 的规则（`--hide-w` 只留给清屏按钮 `min-width`）。
+  - 实测列（含第 6 格清屏）：844 `509.8 / 560.2 / 607.8 / 664.1 / 711.5 / 772.8`，宽 `47 / 44.2 / 53 / 44 / 58 / 57.6`，组 320.6×91.4 @509.8,10.2；第二行 show `711.5 58×44`（= 全屏）、parade `772.8 57.6×44`（= 清屏），右缘 830.5 = 830.5。
+  - 667：组 320.6×91.4 @332.8,10.2（列 `332.8/383.2/430.8/487.1/534.5/595.8`），第二行 `534.5`、`595.8`，右缘 653.5；与 chips 右缘 305.3 留 27.5px。
+  - 732：组 @397.8,10.2（列 `397.8/448.2/495.8/552.1/599.5/660.8`），第二行 `599.5`、`660.8`，右缘 718.5。
+  - 1024：组 409.7×100.7 @596.8,13.1（列 `596.8/661.3/722.2/794.4/853.4/932.1`，宽 `60.1/56.5/67.8/54.7/74.3/74.4`），第二行 `853.4 74.3`、`932.1 74.4`，右缘 1006.5；chips 右缘 552 → 留 44.8px。
+  - 1440 桌面：组 798.1×102.2 @611.5,30.4（列 `611.5/741.3/864.7/1006.6/1129.8/1273.6`，宽 `120.2/113.9/132.3/113.5/134.3/136`，高 46.3），第二行 show `1129.8 134.3`、parade `1273.6 136`，右缘 1409.6 = 清屏右缘。
+  - 8 枚按钮全部同高（触屏 44 / 48.1，桌面 46.3）；第一行 6 枚同顶、第二行 2 枚同顶且在第一行下方一档 gap；`justify-content:center`。
+- **删除大地图 ×（Esc）关闭按钮**：`index.html` 删 `#map-close`（`.map-side-title` 只留 `<h3>园区导览</h3>`）；`main.js` 删 `mapCloseBtn` 常量与 click 监听（无其它引用）；`style.css` 删 `.map-close` 三条规则与 focus-visible 选择器。其它关闭方式保留：Esc 经 `handleMapEsc()` 先退出侧栏列表焦点、再收起大地图；`F` / `L` / 缩放切换按钮（`#map-zoom-toggle`，放大态为 −）/ 滚轮向下 / 双指捏合回 1× 都照旧；触屏与桌面都删。
+- **验证**（Playwright headless Chrome，脚本 `.agents/ap5-probe.mjs`，截图 `.agents/shots/ap5-after-*.png` / `ap5-zoomed-*.png` / `ap5-cleared-*.png` / `ap5-navigating-zoomed-*.png`）：
+  - 6 个视口（844×390 / 667×375 / 732×412 / 1024×768 触屏 + 1440×900 桌面）全部 PASS：第一行 6 枚（5 主按钮 + 清屏）同顶同高、第二行 2 枚与第 5/6 列同宽同左缘、右缘与清屏右缘差 ≤0.2px；清屏是最右上角格；触屏 8 枚按钮 ≥44×44；无 `#map-close` 元素，放大态 Esc 仍能收起大地图，再点缩放切换可开关两档；清屏态按钮原位可见（opacity 0.55、文案「显示界面」）、其它 HUD 全隐藏、点画面不恢复、点它恢复；1×/放大态缩放按钮 rect 相同（844 `141.1,56.9 44×44`；1024 `181.9,73.2 48.1×48.1`；1440 `282.1,763 40×40`）；导航条底部居中不变、放大态不压侧栏/缩放键/清屏；跑/跳/互动 56/70 弧形；fps 隐藏；`scrollWidth === clientWidth`、pageerror 0。
+  - `npm run check:games` / `npm run test:run`（78） / `npm run build` 全绿；帮助 / README / README.en / 本文件已同步。
+
+## AP 组小改 AP6（删除触屏「跑」按钮，2026-12）
+
+> **注：其中「跳比互动高」已被末尾「AP7」对调为「互动（右）比跳（左）高」。**
+
+用户：没什么大问题了，跑按钮可以删了，没啥用。
+
+- **删除 `#btn-run` / `.tbtn-run`**：`index.html` 删按钮；`style.css` 删除 `.tbtn-run` 规约，动作键共享尺寸选择器改为 `.tbtn-jump, .tbtn-interact { width/height: max(56px, 4.8--s); font-size: 1.5--s; flex:none }`（手机 56×56、平板 70×70），`.tbtn-jump { margin-bottom: 1.3--s }` 让「跳」（左）略高于「互动」（右，底对齐），保持两枚同尺寸的弧形排布；`.tbtn-run.on` 一并删除。
+- **删除 `sprintToggle` 逻辑**：`main.js` 删 `sprintToggle` 变量、`btnRun` 指针监听（`.on` / `aria-pressed` / `sprint-on|off` toast）、`readInput()` 里 `(sprintToggle && isTouch)` 支路；`inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight')`，触屏仍由 `joy.mag > 0.97` 置 `inp.run = true`（推到底自动奔跑 / 游泳快游 / 自行车站起蹬 / 摩托艇加速全照旧）。`__park.touch` 调试对象去掉 `sprint` 字段。
+- **静态文案池 / 帮助 / README 同步**：删 `sprint-on` / `sprint-off` 两个 toast 模板；触屏提示 `bike-touch` / `bike-start-touch` 改成「推到底站起加速」；触屏帮助删掉「跑」条目，横屏提示改「右下按钮跳跃、互动」，自行车 / 游泳说明去掉「点跑键」，摇杆说明保留「推到边缘自动奔跑」；README / README.en / 帮助同步（英文顺带修正 Show UI 位置为右上角）。
+- **实测**（Playwright headless Chrome，脚本 `.agents/ap6-probe.mjs`，截图 `.agents/shots/ap6-after-*.png`）：844×390 / 667×375 / 732×412 / 1024×768 触屏：DOM 无 `#btn-run`、`.touch-actions` 只剩 `#btn-jump` + `#btn-interact` 两枚且同尺寸（56 / 70）、跳在左互动在右且跳比互动高 14.7px（手机）/ 19.0px（平板）、底边/右缘在视口内；推摇杆 `mag 0.5` → 3.0 m/s、推到底 `mag 1.0` → 6.6 m/s（`inp.run` 生效）；点「跳」角色离地、点「互动」在设施旁上下车正常；清屏时两键随 `#hud *` 隐藏；AP5 断言（右上 6+2 靠右、清屏角钮、缩放单钮 1×/放大态同位、导航条底部居中、桌面 fps 隐藏、无 `#map-close`、Esc 收起大地图）继续 PASS；无横溢、零重叠、pageerror 0。`check:games` / `test:run`（78） / `build` 全绿。
+
+## AP 组小改 AP7（右下弧形对调：互动在右且高于跳，2026-12）
+
+用户：互动按钮比跳按钮要高，位置适合玩家点击。
+
+- **CSS**：`.tbtn-jump { margin-bottom: 1.3--s }` 改为 `.tbtn-interact { margin-bottom: calc(var(--s) * 1.3) }`。`.touch-actions` 仍是 `align-items:flex-end` 的右下锚定 flex 行：跳在左、底对齐，互动在右、比跳高 1.3`--s`（手机 14.7px、平板 19.0px），两枚仍同尺寸 `max(56px, 4.8--s)`（56×56 / 70×70）、≥44px；导航条底部居中、清屏隐藏、点击监听均不变。
+- **实测**（Playwright，`.agents/ap7-probe.mjs`，截图 `.agents/shots/ap7-*.png`）：844 跳 `703.8,315.9 56×56` / 互动 `769.9,301.2 56×56`（互动高 14.7px）；667 跳 `526.8,300.9` / 互动 `592.9,286.2`（高 14.7）；732 跳 `591.8,337.9` / 互动 `657.9,323.2`（高 14.7）；1024 跳 `847.5,674.6 70×70` / 互动 `930.6,655.7 70×70`（高 19.0）。互动 top < 跳 top、互动在右、两枚同尺寸且在视口内、不压导航条/摇杆；点跳离地、点互动上/下摩天轮正常；AP5/AP6 其它断言继续 PASS。`check:games` / `test:run`（78） / `build` 全绿。帮助 / README / README.en 已同步。
