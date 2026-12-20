@@ -94,6 +94,9 @@ export function createEnvironment(scene, renderer, T) {
 
   // ---------------- Ocean ----------------
   const oceanMat = new THREE.ShaderMaterial({
+    // transparent water (Plan A: original shader + transparency only): the sheet is blended over the opaque seabed /
+    // reef / fish / swimmer (drawn in the opaque pass before it); depthWrite is off so everything below stays visible.
+    transparent: true, depthWrite: false,
     uniforms: { ...shared, uDeep: { value: new THREE.Color('#0a2d4d') }, uShallow: { value: new THREE.Color('#1c9a9a') } },
     vertexShader: /* glsl */`
       uniform float uTime, uNight;
@@ -171,7 +174,16 @@ export function createEnvironment(scene, renderer, T) {
         float dist = length(cameraPosition - vWorld);
         float f = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
         col = mix(col, uFogColor, clamp(f, 0.0, 1.0));
-        gl_FragColor = vec4(col, 1.0);
+        // --- transparency (the only addition to the original shader): clear shallows (alpha 0.22 → 6.5 m deep 0.72,
+        // still slightly see-through) by real water depth; Fresnel reflections, sun glints and foam turn (near) opaque
+        // like real water; the waterline feathers out onto the sand.
+        float wDepth = vDepth * 0.085;
+        float alpha = mix(0.22, 0.72, smoothstep(0.15, 6.5, wDepth));
+        alpha = max(alpha, fres * 0.96);
+        alpha = max(alpha, clamp(spec * 0.04 + spec2 * 0.8, 0.0, 1.0) * 0.85);
+        alpha = max(alpha, foam * 0.92);
+        alpha *= smoothstep(0.0, 0.35, wDepth + 0.06);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.97));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -183,6 +195,7 @@ export function createEnvironment(scene, renderer, T) {
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.frustumCulled = false; ocean.name = 'ocean';
   ocean.receiveShadow = false;
+  ocean.renderOrder = 1;          // after jellyfish / underwater translucents (0), before shore foam / wake / ripples
   scene.add(ocean);
 
   // ---------------- Terrain: grass inland + sand coast / sea floor on three sides ----------------
@@ -212,8 +225,9 @@ export function createEnvironment(scene, renderer, T) {
       mesh.receiveShadow = true; mesh.name = name;
       scene.add(mesh);
     };
-    // 1) east beach + east seabed (x 50..340, z -180..180) — the original wide Jinwan beach
-    addSand(50, 340, -180, 180, 150, 130, 'terrain-beach');
+    // 1) east beach + east seabed (x 50..340, z -186..186) — the original wide Jinwan beach (extended to the
+    //    playable z bounds so the seabed is always there under the transparent water)
+    addSand(50, 340, -186, 186, 150, 134, 'terrain-beach');
     // 2) north shore strip (z -172..-108) and 3) south shore strip (z 124..176), x -160..50
     addSand(-160, 50, -172, -108, 70, 22, 'terrain-beach-north');
     addSand(-160, 50, 124, 176, 70, 18, 'terrain-beach-south');

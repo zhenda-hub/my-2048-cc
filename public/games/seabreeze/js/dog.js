@@ -105,13 +105,16 @@ export function createDog(scene, col, player) {
       cands.push([player.pos.x - Math.sin(h) * r, player.pos.z - Math.cos(h) * r]);
     }
     for (const [x, z] of cands) if (spotOk(x, z)) return { x, z };
-    // last resort: the player's own spot, resolved out of colliders
+    // last resort: the player's own spot, resolved out of colliders — only if it is dry ground. When the player
+    // swims out at sea there is no valid spot next to them: return null so the dog stays on the shore.
+    if (!spotOk(player.pos.x, player.pos.z)) return null;
     _cand.x = player.pos.x; _cand.z = player.pos.z;
     col.resolve(_cand, 0.32, groundAt(_cand.x, _cand.z, player.pos.y), T.stepUp);
     return { x: _cand.x, z: _cand.z };
   }
   function snap() {
     const s = findSpot();
+    if (!s) { D.vx = 0; D.vz = 0; D.speed = 0; D.moving = false; D.stuckT = 0; return false; }
     D.pos.x = s.x; D.pos.z = s.z;
     D.y = groundAt(s.x, s.z, player.pos.y);
     D.vx = 0; D.vz = 0; D.speed = 0; D.moving = false; D.stuckT = 0; D.idleT = 0;
@@ -119,6 +122,7 @@ export function createDog(scene, col, player) {
     D.snapCount++;
     D.state = 'snap';
     place();
+    return true;
   }
   D.snap = snap;
 

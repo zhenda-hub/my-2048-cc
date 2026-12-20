@@ -1,7 +1,8 @@
 // Third-person player: procedural humanoid rig (1.7 m), kinematic controller with collisions,
 // walk / run / jump / sit poses, and an optional balloon bunch.
 import * as THREE from './vendor/three.module.js';
-import { walkH, isDeepWater, WORLD } from './world.js';
+import { walkH, WORLD, waterDepth } from './world.js';
+import { waveY } from './sea.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 // Root pitch while lying on the back on a sun lounger: -90° lays the whole body flat (front facing up, head
@@ -10,6 +11,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 // being levered up around the feet.
 const LIE_PITCH = -Math.PI / 2;
 const LIE_RECLINE = 0.42;
+// Swimming: the root pitches forward (positive X) to SWIM_PITCH (≈81°, nearly horizontal prone freestyle) while
+// stroking, and SWIM_PITCH_TREAD (≈32°, upright lean, treading water) when there is no move input. The floating
+// height is derived from the current pitch so the head stays a steady ~0.24–0.27 m above the local wave surface
+// through the whole stroke ↔ tread transition (see update()). SWIM_SINK is only the initial/default offset.
+const SWIM_PITCH = 1.42, SWIM_PITCH_TREAD = 0.55;
+const SWIM_SINK = 0.18, SWIM_SINK_IDLE = 1.3;
+// Water depth (m) hysteresis: waist-deep starts swimming, knee-deep stands back up on the seabed.
+const SWIM_ENTER = 0.95, SWIM_EXIT = 0.72;
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
@@ -88,24 +97,37 @@ export function createPlayer(scene, col) {
     radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
     sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
+    swimming: false, swimBlend: 0,               // floating / swimming in the sea (see update + animate)
+    diving: false, diveBlend: 0, diveDepth: 2.9, oxygen: 20, oxygenMax: 20,   // diving under the surface + breath meter (s)
+    fishing: false, fishBlend: 0,               // standing on shore / pier holding the fishing rod (see animate)
+    lastShallow: { x: 0, z: 123.2, heading: Math.PI },   // last dry/shallow spot — cruise / teleport helpers return here
     walkSpeed: 3.0, runSpeed: 6.6, jumpSpeed: 5.6, gravity: 18, stepUp: 0.62,
+    swimEnter: SWIM_ENTER, swimExit: SWIM_EXIT, swimSpeed: 2.0, swimFast: 3.6, swimSink: SWIM_SINK,
+    swimSinkIdle: SWIM_SINK_IDLE, swimPitch: SWIM_PITCH, swimPhase: 0,
   };
   root.rotation.order = 'YXZ';   // heading (Y) first, then the lie-down recline about the local X axis
   // Walkable height at (x,z): terrain function + tops of low furniture / platforms within step-up reach.
   P.groundAt = (x, z, feetY) => Math.max(walkH(x, z), col.groundAt(x, z, feetY === undefined ? P.pos.y : feetY, P.stepUp));
   P.teleport = (x, z, heading) => {
     P.pos.set(x, walkH(x, z), z); P.vel.set(0, 0, 0); P.vy = 0; P.onGround = true; P.speed = 0;
+    P.swimming = false; P.swimBlend = 0; P.diving = false; P.diveBlend = 0; P.oxygen = P.oxygenMax;
     if (heading !== undefined) P.heading = heading;
+    if (walkH(x, z) > -0.3) P.lastShallow = { x, z, heading: P.heading };
     root.position.copy(P.pos); root.rotation.set(0, P.heading, 0);
   };
+  // Drop any swim state immediately (ride / rest / cruise / teleport). Does not move the character.
+  P.clearSwim = () => { P.swimming = false; P.swimBlend = 0; P.diving = false; P.diveBlend = 0; P.oxygen = P.oxygenMax; P.vy = 0; P.onGround = true; };
+  // Space / the touch「跳」key while swimming: toggle diving under the surface (oxygen-limited, auto-surface)
+  P.toggleDive = () => { if (!P.swimming) return false; P.diving = !P.diving; return P.diving; };
+  P.setFishing = (on) => { P.fishing = !!on; };
   P.setSitting = (on) => {
-    P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0;
+    P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0; P.clearSwim();
     if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; P.ridePose = null; P.driveBlend = 0; }
   };
   // Resting on a bench ('sit') or a beach sun lounger ('lie'): the body is parked at the seat anchor and
   // cannot be pushed by movement input or collisions until endResting() is called (main.js handles the input).
   P.setResting = (info) => {
-    P.resting = info; P.sitting = false; P.frozen = false;
+    P.resting = info; P.sitting = false; P.frozen = false; P.clearSwim();
     P.vel.set(0, 0, 0); P.speed = 0; P.vy = 0; P.onGround = true;
     P.pos.set(info.x, info.y, info.z); P.heading = info.heading;
     root.position.copy(P.pos);
@@ -131,11 +153,8 @@ export function createPlayer(scene, col) {
     // world bounds
     _cand.x = Math.min(WORLD.maxX, Math.max(WORLD.minX, _cand.x));
     _cand.z = Math.min(WORLD.maxZ, Math.max(WORLD.minZ, _cand.z));
-    // deep water: slide along the shore instead of entering
-    if (isDeepWater(_cand.x, _cand.z)) {
-      let nx = _cand.x, nz = pz; if (isDeepWater(nx, nz)) { nx = px; nz = _cand.z; if (isDeepWater(nx, nz)) { nx = px; nz = pz; } }
-      _cand.x = nx; _cand.z = nz;
-    }
+    // (no deep-water block any more: walking past the waterline wades in and update() switches to swimming
+    // once the water is waist-deep — see the swimEnter / swimExit hysteresis below)
     P.distanceWalked += Math.hypot(_cand.x - px, _cand.z - pz);
     P.pos.x = _cand.x; P.pos.z = _cand.z;
   }
@@ -159,43 +178,91 @@ export function createPlayer(scene, col) {
     let dx = -sy * fwd + cy * str, dz = -cy * fwd - sy * str;
     const dl = Math.hypot(dx, dz);
     if (dl > 0.01) { dx /= dl; dz /= dl; }
-    const running = !!inp.run && fwd > 0.1 && dl > 0.01;
+    // swimming: no run animation — Shift / the touch「跑」toggle (or rim push) becomes a faster stroke
+    const swm = P.swimming;
+    const running = !!inp.run && fwd > 0.1 && dl > 0.01 && !swm;
     const boost = P.boost > 0 ? 1.28 : 1;
     // Joystick speed curve: deadzone ends at 0.12, full walk speed by 0.5 deflection (so a half push really walks at
     // 3 m/s instead of 1.5); running ignores the analog magnitude (touch「跑」toggle / rim push = full 6.6 m/s).
     const analogScale = Math.min(1, Math.max(0, (dl - 0.12) / 0.38));
     const speedScale = running ? 1 : analog ? analogScale : Math.min(1, dl);
-    const targetSpeed = dl > 0.01 ? speedScale * (running ? P.runSpeed : P.walkSpeed) * boost : 0;
+    const moveSpeed = swm ? (inp.run ? P.swimFast : P.swimSpeed) : (running ? P.runSpeed : P.walkSpeed);
+    const targetSpeed = dl > 0.01 ? speedScale * moveSpeed * boost : 0;
     const tx = dx * targetSpeed, tz = dz * targetSpeed;
-    const k = (dl > 0.01 ? 12 : 14) * dt; const a = Math.min(1, k);
+    const k = (dl > 0.01 ? (swm ? 8 : 12) : (swm ? 6 : 14)) * dt; const a = Math.min(1, k);
     P.vel.x += (tx - P.vel.x) * a; P.vel.z += (tz - P.vel.z) * a;
     if (Math.hypot(P.vel.x, P.vel.z) < 0.05 && dl < 0.01) { P.vel.x = 0; P.vel.z = 0; }
     // integrate horizontal movement with substeps
     const dist = Math.hypot(P.vel.x, P.vel.z) * dt;
     const steps = Math.max(1, Math.ceil(dist / 0.22));
     for (let i = 0; i < steps; i++) moveStep(dt / steps);
-    // vertical (stepping up onto benches / planters / platforms is handled by groundAt + the step-up check)
+    // --- water: wading past waist depth (hysteresis SWIM_ENTER / SWIM_EXIT) starts swimming; coming back into the
+    // shallows stands the character up on the seabed. Islands' sand domes (> -0.12 m all around the rim) are walked
+    // straight out of the water; land / plazas / pier are never deep enough to trigger it. ---
+    const depth = waterDepth(P.pos.x, P.pos.z);
+    if (!P.swimming && depth > P.swimEnter) P.swimming = true;
+    else if (P.swimming && depth < P.swimExit) P.swimming = false;
+    if (!P.swimming) P.diving = false;
+    // vertical: swimming floats on the wave surface (SWIM_SINK below it) instead of standing on the seabed
+    // (stepping up onto benches / planters / platforms is handled by groundAt + the step-up check)
     const gy = P.groundAt(P.pos.x, P.pos.z, P.pos.y);
-    if (P.onGround) {
-      if (inp.jump) { P.vy = P.jumpSpeed; P.onGround = false; }
-      else if (gy < P.pos.y - 0.62) { P.onGround = false; P.vy = 0; }
-      else P.pos.y += (gy - P.pos.y) * Math.min(1, dt * (gy > P.pos.y ? 44 : 16));
-    }
-    if (!P.onGround) {
-      P.vy -= P.gravity * dt; P.pos.y += P.vy * dt;
-      const gy2 = P.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, gy));
-      if (P.pos.y <= gy2 && P.vy <= 0) { P.pos.y = gy2; P.vy = 0; P.onGround = true; }
+    if (P.swimming) {
+      P.onGround = true; P.vy = 0;
+      if (P.diving) {
+        // diving: sink to diveDepth below the surface (but never through the seabed); oxygen runs down and
+        // hitting 0 forces the character back up to the surface (no drowning / death)
+        const seabed = walkH(P.pos.x, P.pos.z), surf = waveY(P.pos.x, P.pos.z, t);
+        const target = Math.max(seabed + 0.45, surf - P.diveDepth);
+        P.pos.y += (target - P.pos.y) * Math.min(1, dt * 2.8);
+        P.oxygen = Math.max(0, P.oxygen - dt);
+        if (P.oxygen <= 0) P.diving = false;
+      } else {
+        // Keep the head a steady height above the local wave surface whatever the body pitch / move state is:
+        // head-centre height above the root = 1.576·cos(pitch) + 0.23·sin(pitch) (torso arch −0.38 rad). That
+        // makes the flat-swim ↔ upright-tread transition settle smoothly without the head ever dipping under water.
+        // Stroking bobs with the kick; treading bobs gently up and down.
+        const act = P.moveBlend;
+        const hp = P.swimPitch;
+        const headRel = 1.576 * Math.cos(hp) + 0.23 * Math.sin(hp);
+        const clearance = 0.27 * act + 0.24 * (1 - act);
+        const bob = 0.02 * Math.sin(P.swimPhase * 2) * act + 0.05 * Math.sin(t * 2.1) * (1 - act);
+        const floatY = waveY(P.pos.x, P.pos.z, t) + clearance - headRel + bob;
+        P.pos.y += (floatY - P.pos.y) * Math.min(1, dt * 8);
+        P.oxygen = Math.min(P.oxygenMax, P.oxygen + dt * 2.5);
+      }
+    } else {
+      P.diving = false; P.oxygen = P.oxygenMax;
+      if (P.onGround) {
+        if (inp.jump) { P.vy = P.jumpSpeed; P.onGround = false; }   // no jumping while swimming (branch above)
+        else if (gy < P.pos.y - 0.62) { P.onGround = false; P.vy = 0; }
+        else P.pos.y += (gy - P.pos.y) * Math.min(1, dt * (gy > P.pos.y ? 44 : 16));
+      }
+      if (!P.onGround) {
+        P.vy -= P.gravity * dt; P.pos.y += P.vy * dt;
+        // diving / dropping into deep water (pier, island jump): break at the surface and start swimming
+        if (P.vy < 0 && depth > P.swimEnter && P.pos.y < waveY(P.pos.x, P.pos.z, t) - P.swimSink) {
+          P.swimming = true; P.onGround = true; P.vy = 0;
+        } else {
+          const gy2 = P.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, gy));
+          if (P.pos.y <= gy2 && P.vy <= 0) { P.pos.y = gy2; P.vy = 0; P.onGround = true; }
+        }
+      }
     }
     P.speed = Math.hypot(P.vel.x, P.vel.z);
-    if (P.speed > 0.35) P.heading = lerpAngle(P.heading, Math.atan2(P.vel.x, P.vel.z), Math.min(1, dt * 11));
+    if (P.speed > 0.35) P.heading = lerpAngle(P.heading, Math.atan2(P.vel.x, P.vel.z), Math.min(1, dt * (P.swimming ? 6 : 11)));
+    // remember the last dry / knee-deep spot so cruise / teleport helpers can put the player back on the shore
+    if (!P.swimming && depth < 0.25 && P.onGround) { P.lastShallow.x = P.pos.x; P.lastShallow.z = P.pos.z; P.lastShallow.heading = P.heading; }
     root.position.copy(P.pos); root.rotation.set(0, P.heading, 0);
     animate(dt, t);
   };
 
   function animate(dt, t) {
     const sp = P.speed;
-    const runT = sp > 4.2 ? Math.min(1, (sp - 4.2) / 1.6) : 0;
+    const runT = (!P.swimming && sp > 4.2) ? Math.min(1, (sp - 4.2) / 1.6) : 0;
     P.runBlend += (runT - P.runBlend) * Math.min(1, dt * 7);
+    P.swimBlend += ((P.swimming ? 1 : 0) - P.swimBlend) * Math.min(1, dt * 6);
+    P.diveBlend += ((P.diving ? 1 : 0) - P.diveBlend) * Math.min(1, dt * 4);
+    P.fishBlend += ((P.fishing ? 1 : 0) - P.fishBlend) * Math.min(1, dt * 10);
     P.moveBlend += ((sp > 0.25 ? 1 : 0) - P.moveBlend) * Math.min(1, dt * 9);
     P.airBlend += ((P.onGround ? 0 : 1) - P.airBlend) * Math.min(1, dt * 10);
     P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
@@ -203,6 +270,9 @@ export function createPlayer(scene, col) {
     P.lieBlend += (((P.resting && P.resting.kind === 'lie') ? 1 : 0) - P.lieBlend) * Math.min(1, dt * 6);
     P.driveBlend += (((P.ridePose === 'jetski' && P.sitting) ? 1 : 0) - P.driveBlend) * Math.min(1, dt * 12);
     P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
+    // swimming stroke clock, decoupled from the walk cycle: a relaxed freestyle tempo — 2.0 m/s → 4.4 rad/s
+    // (1.43 s per full arm cycle), 3.6 m/s → 6.0 rad/s (1.05 s), i.e. slower than the old 0.89 s / 0.64 s
+    if (P.swimming) P.swimPhase += dt * (2.2 + sp * 1.1);
     const sw = Math.sin(P.phase), cw = Math.cos(P.phase);
     const mb = P.moveBlend, rb = P.runBlend, ab = P.airBlend, sb = P.sitBlend;
     const rs = P.restBlend, lb = P.lieBlend;
@@ -217,6 +287,7 @@ export function createPlayer(scene, col) {
     let kneeLx = kneeL * (1 - ab) + jumpKnee * ab + 1.42 * sb;
     let kneeRx = kneeR * (1 - ab) + (jumpKnee - 0.12) * ab + 1.42 * sb;
     let legLz = 0.03 + 0.05 * sb, legRz = -0.03 - 0.05 * sb;
+    let armLy = 0, armRy = 0, foreLy = 0, foreRy = 0;   // shoulder / elbow twist (treading water sculling only)
     let footLx = -0.05 + 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
     let footRx = -0.05 - 0.3 * sw * mb * (1 - ab) - 0.2 * ab;
     // --- arms ---
@@ -297,34 +368,135 @@ export function createPlayer(scene, col) {
       foreRx += (-0.42 - foreRx) * db;
       bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
     }
+    // fishing (fb): standing on the shore / pier holding the rod — both arms reach forward, light elbow bend,
+    // torso leans forward a touch; blended in/out so every other pose is untouched when fb = 0
+    const fb = P.fishBlend;
+    if (fb > 0.001) {
+      armLx += (-0.95 - armLx) * fb; armLz += (0.14 - armLz) * fb; foreLx += (-0.55 - foreLx) * fb;
+      armRx += (-1.15 - armRx) * fb; armRz += (-0.1 - armRz) * fb; foreRx += (-0.5 - foreRx) * fb;
+      bodyRx += 0.04 * fb;
+    }
+    // --- swimming (swb): freestyle crawl on the surface when moving, gentle treading water when still.
+    // Root pitch SWIM_PITCH (≈81°) lays the body prone along the water (0.78× when treading → more upright); the
+    // torso arches back a little so chest and head lift clear of the surface; one arm cycle = underwater pull
+    // (overhead → hip through straight down, high-elbow catch) + over-the-water recovery (hip → out behind the
+    // back → overhead, elbow bent high, hand relaxed); flutter kick at twice the arm rate with slightly bent
+    // knees; the whole body rolls ±0.3 rad with the stroke. Blended last so walk / run / jump / sit / lie /
+    // jetski angles are untouched whenever swb = 0. ---
+    const swb = P.swimBlend;
+    let swimRoll = 0, swimArch = 0;
+    if (swb > 0.001) {
+      const m = (a, b) => a + (b - a) * swb;
+      const TAU = Math.PI * 2;
+      // diving keeps the body prone / paddling even without move input; otherwise moving = crawl, idle = treading
+      const act = P.diving ? Math.max(P.moveBlend, 0.78) : P.moveBlend;
+      const cyc = (v) => ((v % TAU) + TAU) % TAU;
+      // one arm at stroke phase a ∈ [0, 2π): 0..π pull (underwater), π..2π recovery (over the back, out of the water)
+      const armAt = (a) => {
+        if (a < Math.PI) {
+          const p = a / Math.PI;                     // 0 entry overhead → 1 push finished at the hip
+          return {
+            x: -Math.PI + a,                         // shoulder: -π (overhead) → -π/2 (straight down) → 0 (hip)
+            bend: 0.14 + 1.05 * Math.sin(Math.PI * Math.pow(p, 0.72)),   // high-elbow catch, then straightens to push
+            out: 0.16 + 0.3 * Math.sin(Math.PI * Math.pow(p, 0.8)),      // elbow out to the side during the catch
+          };
+        }
+        const q = (a - Math.PI) / Math.PI;           // recovery: hip → out behind the back → overhead
+        return {
+          x: a - Math.PI,
+          bend: 0.12 + 1.4 * Math.sin(Math.PI * Math.pow(q, 0.85)),      // relaxed high elbow, extends into the entry
+          out: 0.55 + 0.12 * Math.sin(Math.PI * q),                      // arm clears the head / hat on the way round
+        };
+      };
+      const u = P.swimPhase;
+      const aL = armAt(cyc(u)), aR = armAt(cyc(u + Math.PI));
+      // treading (act → 0): upright-ish, NO forward drive. Hands scull in front of the chest at waist height:
+      // upper arms stay near the body (slightly forward / out), elbows bent so the forearms sit ~horizontal,
+      // and a small shoulder + elbow twist sweeps the hands side to side like a windscreen wiper (mirrored
+      // left / right with a 0.3 rad lag). Legs do an alternating eggbeater / bicycle kick: one thigh lifts
+      // forward with the knee bent while the other leg pushes down and extends. Frequencies are slow and soft.
+      const wH = 3.0, wL = 5.0;
+      const scL = Math.sin(t * wH), scR = Math.sin(t * wH + 0.3);
+      const scL2 = Math.sin(t * wH + 0.6), scR2 = Math.sin(t * wH + 0.9);
+      armLx = m(armLx, aL.x * act + (-0.46 + 0.07 * scL) * (1 - act));
+      armRx = m(armRx, aR.x * act + (-0.44 + 0.07 * scR) * (1 - act));
+      armLy = m(armLy, 0.50 * scL * (1 - act));             // shoulder twist: forearm sweeps sideways
+      armRy = m(armRy, -0.50 * scR * (1 - act));
+      armLz = m(armLz, aL.out * act + (0.34 + 0.05 * scL) * (1 - act));
+      armRz = m(armRz, -(aR.out * act + (0.34 + 0.05 * scR) * (1 - act)));
+      foreLx = m(foreLx, -aL.bend * act + (-1.22 + 0.12 * scL2) * (1 - act));
+      foreRx = m(foreRx, -aR.bend * act + (-1.20 + 0.12 * scR2) * (1 - act));
+      foreLy = m(foreLy, 0.26 * scL2 * (1 - act));
+      foreRy = m(foreRy, -0.26 * scR2 * (1 - act));
+      // legs: flutter kick while stroking / alternating eggbeater-bicycle kick when treading.
+      // The body root leans forward 0.55 rad, so leg rotation.x = (world thigh angle from straight down) − 0.55:
+      //   lift = 1 (knee up): thigh ~50° forward of vertical (leg.rotation.x −1.42), knee bent ~97° (1.70),
+      //                       shin dropping back-down, foot tucked under the hip, toes dangling;
+      //   lift = 0 (push down): thigh ~10° behind vertical (−0.37), knee almost straight (0.15), foot deep & back.
+      // liftL / liftR are exact antiphase → one knee lifts forward while the other leg pushes down & extends.
+      // wL = 5.0 rad/s → one full cycle per leg every 1.26 s; legs spread ±0.20 rad so they never touch.
+      const kick = Math.sin(u * 2), kick2 = Math.sin(u * 2 - 0.9);
+      const legKickL = 0.26 + 0.18 * kick, legKickR = 0.26 - 0.18 * kick;
+      const kneeKickL = 0.15 + 0.38 * Math.max(0, -kick2), kneeKickR = 0.15 + 0.38 * Math.max(0, kick2);
+      const liftL = 0.5 + 0.5 * Math.sin(t * wL);           // 1 = left knee lifted forward, 0 = left leg pushing down
+      const liftR = 0.5 - 0.5 * Math.sin(t * wL);           // exact antiphase
+      legLx = m(legLx, legKickL * act + (-0.37 - 1.05 * liftL) * (1 - act));
+      legRx = m(legRx, legKickR * act + (-0.37 - 1.05 * liftR) * (1 - act));
+      kneeLx = m(kneeLx, kneeKickL * act + (0.15 + 1.55 * liftL) * (1 - act));
+      kneeRx = m(kneeRx, kneeKickR * act + (0.15 + 1.55 * liftR) * (1 - act));
+      // NOTE: leg.rotation.z > 0 swings the foot toward body-local +x = the character's RIGHT, so outward spread
+      // is negative for the left leg and positive for the right (positive on both sides would cross the legs).
+      legLz = m(legLz, -(0.055 * act + 0.20 * (1 - act))); legRz = m(legRz, 0.055 * act + 0.20 * (1 - act));
+      footLx = m(footLx, 0.42 * act + (0.35 + 0.35 * (1 - liftL)) * (1 - act));
+      footRx = m(footRx, 0.42 * act + (0.35 + 0.35 * (1 - liftR)) * (1 - act));
+      bodyY = m(bodyY, 0.015 * Math.sin(u * 2) * act);
+      bodyRx = m(bodyRx, 0.03 * Math.sin(u * 2) * act);
+      bodyRz = m(bodyRz, 0);
+      torsoY = m(torsoY, 0.07 * Math.sin(u) * act + 0.05 * Math.sin(t * 2.4) * (1 - act));   // shoulder reach / gentle tread sway
+      headX = m(headX, -0.78 + 0.53 * (1 - act));                      // face forward, above the surface
+      swimRoll = (0.3 * Math.sin(u) * act + 0.09 * Math.sin(t * 2.4) * (1 - act)) * swb;
+      swimArch = -0.38;
+      // prone freestyle when stroking, leaning upright (≈32°) when treading; diving tilts the body level / nose-down
+      P.swimPitch = SWIM_PITCH_TREAD + (SWIM_PITCH - SWIM_PITCH_TREAD) * act + 0.02 * Math.sin(u * 2) * act + 0.26 * P.diveBlend;
+    } else {
+      P.swimPitch = SWIM_PITCH;
+    }
     LL.leg.rotation.x = legLx; LR.leg.rotation.x = legRx;
     LL.knee.rotation.x = kneeLx; LR.knee.rotation.x = kneeRx;
     LL.leg.rotation.z = legLz; LR.leg.rotation.z = legRz;
     LL.foot.rotation.x = footLx; LR.foot.rotation.x = footRx;
     AL.arm.rotation.x = armLx; AR.arm.rotation.x = armRx;
     AL.arm.rotation.z = armLz; AR.arm.rotation.z = armRz;
+    AL.arm.rotation.y = armLy; AR.arm.rotation.y = armRy;
     AL.fore.rotation.x = foreLx; AR.fore.rotation.x = foreRx;
+    AL.fore.rotation.y = foreLy; AR.fore.rotation.y = foreRy;
     body.position.y = bodyY;
     body.rotation.x = bodyRx;
     body.rotation.z = bodyRz;
+    body.rotation.y = swimRoll;                 // swimming: roll around the body's long axis with the stroke
     torso.rotation.y = torsoY;
-    torso.rotation.x = LIE_RECLINE * lb;
+    torso.rotation.x = LIE_RECLINE * lb + swimArch * swb;
     head.rotation.x = headX;
-    root.rotation.set(LIE_PITCH * lb, P.heading, 0);
-    if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
+    root.rotation.set(LIE_PITCH * lb + P.swimPitch * swb, P.heading, 0);
+    if (P.hasBalloons) { balloons.rotation.z = Math.sin(t * 1.7) * 0.07 + P.vel.x * 0.02; balloons.rotation.x = Math.sin(t * 1.3 + 1) * 0.06 + P.speed * 0.015 - SWIM_PITCH * swb; balloons.position.y = Math.sin(t * 2.1) * 0.04; }
   }
   // debug / verification: the rig groups + a cheap snapshot of the current limb angles
   P.rig = { AL, AR, LL, LR, torso, head, body, balloons };
   P.pose = () => ({
     armLx: AL.arm.rotation.x, armRx: AR.arm.rotation.x, armLz: AL.arm.rotation.z, armRz: AR.arm.rotation.z,
-    foreLx: AL.fore.rotation.x, foreRx: AR.fore.rotation.x,
+    armLy: AL.arm.rotation.y, armRy: AR.arm.rotation.y,
+    foreLx: AL.fore.rotation.x, foreRx: AR.fore.rotation.x, foreLy: AL.fore.rotation.y, foreRy: AR.fore.rotation.y,
     legLx: LL.leg.rotation.x, legRx: LR.leg.rotation.x,
     kneeLx: LL.knee.rotation.x, kneeRx: LR.knee.rotation.x, legLz: LL.leg.rotation.z, legRz: LR.leg.rotation.z,
     footLx: LL.foot.rotation.x, footRx: LR.foot.rotation.x,
     bodyY: body.position.y, bodyRx: body.rotation.x, bodyRz: body.rotation.z,
     torsoY: torso.rotation.y, torsoRx: torso.rotation.x, headX: head.rotation.x, rootPitch: root.rotation.x,
+    bodyRy: body.rotation.y, swimPitch: P.swimPitch, swimPhase: P.swimPhase,
     runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend,
     restBlend: P.restBlend, lieBlend: P.lieBlend, driveBlend: P.driveBlend, ridePose: P.ridePose, speed: P.speed,
+    swimBlend: P.swimBlend, swimming: P.swimming,
+    diving: P.diving, diveBlend: P.diveBlend, oxygen: P.oxygen, oxygenMax: P.oxygenMax,
+    fishing: P.fishing, fishBlend: P.fishBlend,
   });
   // world-space bounding box of the body rig (balloons excluded) — debug / verification of the lying pose
   P.bbox = () => {

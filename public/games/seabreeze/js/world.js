@@ -2,8 +2,12 @@
 import * as THREE from './vendor/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
+// Playable bounds. North / south seas must extend far enough past the shoreline that the seabed reaches swimming
+// depth (walkH < -0.95, i.e. > 11.2 m offshore at the 0.085 slope) everywhere along the coast — otherwise players
+// hit an invisible wall in knee-deep water while looking at open sea ("看到海却走不过去"). The bounds also enclose
+// all four offshore islands (Tide Song at z ≈ -164, Coral Cay at z ≈ +172).
 export const WORLD = {
-  minX: -131, maxX: 212, minZ: -134, maxZ: 148,   // playable bounds (x up to the offshore islands; north/south beaches to the waterline)
+  minX: -131, maxX: 212, minZ: -178, maxZ: 184,
   waterY: 0,
 };
 
@@ -97,6 +101,10 @@ export function walkH(x, z) {
   return natH(x, z);
 }
 export function isDeepWater(x, z) { return !isOnPier(x, z) && walkH(x, z) < -0.35; }
+// Water depth at (x,z) in metres: 0 on dry land / shallow rim, positive where the seabed (walkH) is below the
+// waterline (waterY = 0). Used by the player's swimming state (character.js) and the shore-climb helper (main.js);
+// the seabed slopes at 0.085 m per metre offshore, so swimming starts ~11 m out from the beach.
+export function waterDepth(x, z) { return Math.max(0, -walkH(x, z)); }
 
 // ---------------------------------------------------------------------------
 // GeoBuilder: collects transformed geometries per material key, merges at the end

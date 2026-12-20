@@ -1,7 +1,7 @@
 // Procedural WebAudio: everything is synthesised at runtime (oscillators + noise buffers + filters + gain envelopes).
 // No audio files, no network. The AudioContext is created lazily and resumed on the first real user gesture.
 export function createAudio() {
-  let ctx = null, master = null, sfx = null, amb = null, music = null;
+  let ctx = null, master = null, sfx = null, amb = null, music = null, uwFilter = null;
   let muted = false, unlocked = false, noiseBuf = null;
   let nextGull = 4, nextBox = 0, nextBeep = 0, step = 0;
   // Every jet ski of the fleet shares the engine loop: ids start with "jetski" (jetski / jetski2 / jetski3 …).
@@ -30,7 +30,10 @@ export function createAudio() {
   function build() {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
     ctx = new AC(); noiseBuf = makeNoise();
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.55;
+    // underwater muffling: a lowpass after master (bypassed at 20 kHz above water); diving slides it down to ~900 Hz
+    uwFilter = ctx.createBiquadFilter(); uwFilter.type = 'lowpass'; uwFilter.frequency.value = 20000; uwFilter.Q.value = 0.4;
+    master.connect(uwFilter); uwFilter.connect(ctx.destination);
     sfx = ctx.createGain(); sfx.gain.value = 1.0; sfx.connect(master);
     amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(master);
     music = ctx.createGain(); music.gain.value = 0.9; music.connect(master);
@@ -83,6 +86,13 @@ export function createAudio() {
     setMuted(v) { muted = !!v; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03); return muted; },
     toggleMute() { return api.setMuted(!muted); },
     setVolume(v) { if (master) master.gain.setTargetAtTime(muted ? 0 : Math.max(0, Math.min(1, v)), ctx.currentTime, 0.03); },
+    // 0 = above water (20 kHz), 1 = fully submerged (~900 Hz)
+    setUnderwater(k) {
+      if (!uwFilter || !ctx) return;
+      const kk = Math.max(0, Math.min(1, k || 0));
+      uwFilter.frequency.setTargetAtTime(20000 * Math.pow(0.045, kk), ctx.currentTime, 0.08);
+    },
+    get underwater() { return uwFilter ? +uwFilter.frequency.value.toFixed(0) : 20000; },
     click() { if (!ok()) return; const t = ctx.currentTime; tone('triangle', 660, 520, t, 0.05, 0.14); },
     ticket() { if (!ok()) return; const t = ctx.currentTime; tone('sine', 1318.5, 1318.5, t, 0.28, 0.16); tone('sine', 1760, 1760, t + 0.07, 0.34, 0.13); tone('triangle', 2637, 2637, t, 0.08, 0.05); },
     coin() { if (!ok()) return; const t = ctx.currentTime; tone('square', 987.8, 987.8, t, 0.07, 0.06); tone('square', 1318.5, 1318.5, t + 0.07, 0.22, 0.06); },
@@ -140,6 +150,101 @@ export function createAudio() {
       const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
       f.type = 'bandpass'; f.frequency.value = strong ? 950 : 600; f.Q.value = 0.8; env(g, t, 0.01, strong ? 0.16 : 0.06, 0.22);
       n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.28);
+    },
+    // --- swimming: soft low-frequency water sounds on the sfx bus (lowpass / low bandpass noise only, no bright
+    // highs, low peaks ≈ 0.06–0.2 so they sit under the music and never feel harsh next to the other one-shots) ---
+    swimEnter() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.32);
+      env(g, t, 0.015, 0.2, 0.34);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.44);
+      tone('sine', 170, 62, t + 0.02, 0.22, 0.16, sfx, 0.012);
+    },
+    swimStroke(fast = false) {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'bandpass'; f.frequency.setValueAtTime(fast ? 640 : 480, t); f.Q.value = 0.6;
+      env(g, t, 0.02, fast ? 0.085 : 0.06, 0.2);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.26);
+      tone('sine', fast ? 240 : 200, 120, t + 0.01, 0.14, 0.045, sfx, 0.02);
+    },
+    // treading water: a quiet sculling wobble (softer than a stroke) on the sfx bus
+    swimTread() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'bandpass'; f.frequency.setValueAtTime(360, t); f.Q.value = 0.55;
+      env(g, t, 0.04, 0.05, 0.3);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.4);
+      tone('sine', 185, 125, t + 0.02, 0.2, 0.03, sfx, 0.03);
+    },
+    // --- fishing: all on the sfx bus, soft water-ish envelopes (no harsh highs) ---
+    fishCast() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'bandpass'; f.frequency.setValueAtTime(520, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.2); f.Q.value = 0.7;
+      env(g, t, 0.03, 0.07, 0.2);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.28);
+      tone('triangle', 420, 640, t + 0.02, 0.14, 0.04, sfx, 0.02);
+    },
+    fishSplash() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.22);
+      env(g, t, 0.012, 0.11, 0.22);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.3);
+      tone('sine', 190, 90, t + 0.01, 0.14, 0.08, sfx, 0.01);
+    },
+    fishBite() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (const [dt0, f0, pk] of [[0, 240, 0.14], [0.16, 200, 0.1], [0.3, 180, 0.08]]) {
+        tone('sine', f0, f0 * 0.55, t + dt0, 0.14, pk, sfx, 0.012);
+        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.8; env(g, t + dt0, 0.01, 0.07, 0.12);
+        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + dt0); n.stop(t + dt0 + 0.18);
+      }
+      tone('triangle', 660, 660, t, 0.08, 0.05, sfx, 0.01);
+    },
+    fishReel() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (let i = 0; i < 4; i++) {
+        tone('triangle', 620 - i * 40, 480 - i * 30, t + i * 0.07, 0.045, 0.055, sfx, 0.006);
+        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        f.type = 'bandpass'; f.frequency.value = 460; f.Q.value = 0.7; env(g, t + i * 0.07, 0.008, 0.04, 0.07);
+        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + i * 0.07); n.stop(t + i * 0.07 + 0.12);
+      }
+    },
+    fishCatch() {
+      if (!ok()) return; const t = ctx.currentTime;
+      [523.3, 659.3, 784.0, 1046.5].forEach((f, i) => tone('sine', f, f, t + i * 0.07, 0.24, 0.1, sfx, 0.012));
+      tone('triangle', 1568, 1568, t + 0.28, 0.3, 0.05, sfx, 0.02);
+    },
+    fishEmpty() {
+      if (!ok()) return; const t = ctx.currentTime;
+      tone('sine', 400, 260, t, 0.14, 0.06, sfx, 0.015);
+    },
+    // diving: low muffled splash-down (on) or rising bubbles (off)
+    dive(on) {
+      if (!ok()) return; const t = ctx.currentTime;
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'lowpass'; f.Q.value = 0.5;
+      f.frequency.setValueAtTime(on ? 900 : 260, t); f.frequency.exponentialRampToValueAtTime(on ? 240 : 1200, t + 0.35);
+      env(g, t, 0.03, 0.13, 0.35);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.42);
+      tone('sine', on ? 200 : 140, on ? 85 : 210, t + 0.02, 0.26, 0.1, sfx, 0.02);
+    },
+    bubble() {
+      if (!ok()) return; const t = ctx.currentTime;
+      const f = 260 + Math.random() * 180;
+      tone('sine', f, f * 1.9, t, 0.09, 0.035, sfx, 0.015);
+    },
+    swimExit() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (const [dt0, f0, g0] of [[0, 700, 0.09], [0.11, 560, 0.06]]) {
+        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        f.type = 'lowpass'; f.frequency.value = f0; env(g, t + dt0, 0.01, g0, 0.14);
+        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + dt0); n.stop(t + dt0 + 0.2);
+      }
     },
     // engine loop state (debug / verification)
     get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
