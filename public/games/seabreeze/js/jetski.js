@@ -5,7 +5,7 @@
 // The navigable sea reaches the two offshore sand islands (world.js ISLANDS); E parks the jet ski at the nearest
 // shoreline (mainland beach or island beach) and drops the player on dry sand.
 import * as THREE from './vendor/three.module.js';
-import { GeoBuilder, shoreX, northShore, southShore, coastI, westPush, walkH, ISLANDS, islandH, islandNorm } from './world.js';
+import { GeoBuilder, shoreX, northShore, southShore, coastI, westPush, walkH, ISLANDS, islandH, islandNorm, ARENA } from './world.js';
 import { waveY } from './sea.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -37,8 +37,7 @@ export function createJetski(ctx, opts = {}) {
   const HOME_H = D.h !== undefined ? D.h : Math.PI / 2;
   // Navigable sea: east + north + south seas around the peninsula (west is mainland), enlarged with the four islands
   // (east to x≈208 off 椰风岛, north to z≈-180 off 听潮岛, south to z≈188 off 珊瑚岛) and a 16–20 m margin to the border.
-  // Outer box + a coast buffer: any point closer than `shoreGap` metres to land (coastI > -shoreGap) is pushed back out to sea.
-  const ARENA = { minX: -150, maxX: 226, minZ: -200, maxZ: 204, shoreGap: 3.2 };
+  // Outer box (world.js ARENA) + a coast buffer: any point closer than `shoreGap` metres to land is pushed back out to sea.
   const WARN_DIST = 14;   // start warning this many metres before the sea border / shoreline clamp
   const MAX_F = 14.0, MAX_R = -4.2, RADIUS = 1.05;
   // Handlebar grips (boat-local): the rider's hands are posed onto these points in character.js.

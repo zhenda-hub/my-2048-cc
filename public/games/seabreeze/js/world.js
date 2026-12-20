@@ -8,6 +8,11 @@ export const WORLD = {
   waterY: 0,
 };
 
+// Jet ski navigable sea (outer box + coast buffer): east + north + south seas around the peninsula (west is mainland),
+// with a 16–20 m margin beyond the four islands. Any point closer than `shoreGap` metres to land is pushed back out
+// to sea. Shared by jetski.js (clamping / warning) and sea.js (the buoy-and-rope boundary fence drawn just outside it).
+export const ARENA = { minX: -150, maxX: 226, minZ: -200, maxZ: 204, shoreGap: 3.2 };
+
 // Reachable offshore islands (L2 rework): elliptical sand domes sitting in the sea east of the beach.
 // Height profile: islandH(x,z) = -0.5 + (h + 0.5) * sqrt(1 - d^2), d = normalized elliptical radius.
 // The rim sits at -0.5 m (below the waterline) so the sand dome slopes into the sea instead of ending in a raised
