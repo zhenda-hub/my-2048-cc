@@ -337,10 +337,18 @@ body.touch #nav-dist { flex: none; }
 body.touch #nav-cancel { width: calc(var(--s) * 3.9); height: calc(var(--s) * 3.9); min-width: calc(var(--s) * 3.9); font-size: calc(var(--s) * 1.7); }
 /* touch 1×: the desktop-only destination popup can never open (JS refuses too) — keep it hidden even if .open is forced */
 body.touch .minimap-wrap:not(.zoomed) .mm-list { opacity: 0; visibility: hidden; pointer-events: none; }
-body.touch #prompt { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 6.6); padding: calc(var(--s) * 0.8) calc(var(--s) * 1.55); pointer-events: none; }
-body.touch #prompt.show { pointer-events: auto; }
+/* touch: all reminders live in the top-centre column (below the top HUD rows) instead of covering the bottom/middle
+   of the view. --pr-drop / --toast-drop / --tip-drop / --jw-drop are computed by layoutTouchTop() in main.js. */
+body.touch #prompt { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--pr-drop, 0px)); bottom: auto; transform: translate(-50%, calc(var(--s) * -0.6)); min-height: calc(var(--s) * 3.9); max-width: min(calc(var(--s) * 34), 72vw); padding: calc(var(--s) * 0.55) calc(var(--s) * 1.4); font-size: calc(var(--s) * 1.2); line-height: 1.3; background: var(--panel); color: var(--cream); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); pointer-events: none; }
+body.touch #prompt.show { transform: translate(-50%, 0); pointer-events: auto; }
 body.touch #prompt::before, body.touch #prompt kbd { display: none; }
-body.touch #toast { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s) * 10.4); }
+body.touch #prompt-text { text-align: center; line-height: 1.3; }
+body.touch #toast { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--toast-drop, 0px)); bottom: auto; }
+body.touch .toast-i { top: 0; bottom: auto; transform: translate(-50%, calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 40), 72vw); }
+body.touch .toast-i.on { transform: translate(-50%, 0); }
+/* touch: the boundary warning and the facility capsule keep their 5.4--s base and are stacked by layoutTouchTop() */
+body.touch #jet-warn { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--jw-drop, 0px)); }
+body.touch #fac-tip, body.touch.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); }
 @media (max-height: 520px) {
   /* keep the chip in the render tree (translated) but out of the way on short touch screens */
   body.touch .chip-time { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; padding: 0; border: 0; }

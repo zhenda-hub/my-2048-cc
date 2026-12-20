@@ -54,7 +54,7 @@
 - 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。骑摩托艇时摇杆 `ny` 向上推 = 油门（模拟量）、向下拉 = 刹车 / 倒车、`nx` 左右 = 转向；左推左转、右推右转。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
 - 设施介绍不再自动常驻：首次走进设施半径只在屏幕上方弹出单行名称胶囊（ⓘ + 设施名，高 ≥ 44px，**被动提示不可点击**，几秒后自动收起）；要打开介绍卡片，轻点场景里的设施（触屏从底部出抽屉，见下）。
-- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点。
+- 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点（触屏提示条在屏幕上方只显示约 3 秒，见「手机端提醒挪到顶部 + 3 秒自动消失」）。
 - 长椅 / 躺椅：靠近长椅或沙滩躺椅点「互动」坐下 / 躺下休息（全部沙滩躺椅都可躺），再点「互动」、按跳或推摇杆起身；休息时仍可拖动画面转视角看天。
   - **「跑」= 常跑开关**：开启后**只要摇杆有前进输入**（`fwd > 0.1`，轻推即可，不必推到底）就以 6.6 m/s 奔跑，不再乘摇杆幅度；再点回到步行。开启态按钮加 `.on`（芥末黄高亮 + 外圈光晕）且 `aria-pressed="true"`，首次开启 toast「已开启奔跑：摇杆向前推一点就全速跑，再点一次取消」（取消 toast「已取消奔跑」）。
   - 推到底自动奔跑（`joy.mag > 0.97` → `inp.run = true`）保留，与 `跑` 开关叠加；摇杆向后 / 不动时不触发奔跑（后退仍是步行 3 m/s，静止 0）；键盘 `Shift` 逻辑不受影响。
@@ -113,7 +113,7 @@
 
 - **自动弹出**：`main.js` 的 boot 在 `#loading` 淡出并移除（`done` 后 900ms）时调用 `openHelp()`；`#help` 加 `.show`、`#btn-help` 置 `aria-expanded="true"`、清空 `keys`/`jumpQueued`、焦点自动落到「开始游玩」（触屏可滚动查看后点它）。`openHelp / closeHelp / toggleHelp` 是唯一出入口（`H`、`? 说明` 按钮、`开始游玩`、`Esc`、打开时的 `Enter`/`Space`）；关闭时若焦点还在弹窗内会 `blur()`。
 - **模态**：`keydown` 第一段专门处理 `isHelpOpen()`，其余游戏键（移动/跳/E/R/F/L/N/C/M）在弹窗打开时不触发，`↑↓←→` / `Space` 不会滚动背后页面。
-- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点 / 设施介绍名称胶囊（首次接近在屏幕上方显示设施名、不可点击、自动收起；轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 清屏（点「▣ 清屏」隐藏全部界面，清屏时仍可拖动转视角；点右下角「显示界面」按钮或外接键盘 U 恢复，点画面本身不恢复）/ 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出；点「开始游玩」关闭说明时自动请求一次全屏，桌面端同样如此，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（按住左键拖动转视角 + 乘坐环视，无指针锁定）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍名称胶囊（不可点）与点击场景设施查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
+- **内容**（`index.html`）：顶部 `.help-lead` 说明「全部免费 + 之后按 H 或点右上 ? 说明再打开、Esc 关闭」；`.help-touch`（`body.touch` 显示）覆盖左下摇杆（推满奔跑）/ 右侧拖动（乘坐环视）/ 跑 / 跳 / 互动 / 长椅·躺椅（点「互动」坐下 / 躺下，再点「互动」、按跳或推摇杆起身）/ 提示条可点（屏幕上方约 3 秒自动消失）/ 设施介绍名称胶囊（首次接近在屏幕上方显示设施名、不可点击、自动收起；轻点场景设施打开介绍卡）/ 小地图（右侧紧贴的 + / − 胶囊与双指捏合两档切换、轻点地图标记或大地图侧边栏列表导航、导航条）/ 右上按钮 / 清屏（点「▣ 清屏」隐藏全部界面，清屏时仍可拖动转视角；点右下角「显示界面」按钮或外接键盘 U 恢复，点画面本身不恢复）/ 全屏（点「⛶ 全屏」进入、全屏后变「⤢ 退出」，Esc/返回也能退出；点「开始游玩」关闭说明时自动请求一次全屏，桌面端同样如此，iPhone 用分享→添加到主屏幕）/ 横屏提示 / 外接键盘 F·L·↑↓·Enter·Esc；`.help-keys`（桌面显示）覆盖 WASD·方向键 / Shift（含铁板鱿鱼加速）/ Space / 鼠标左键·拖动（按住左键拖动转视角 + 乘坐环视，无指针锁定）/ 滚轮 / E（所有游乐设施免费可玩：摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船；气球、小吃、饮料站咖啡 / 果汁免费（饮品摆到旁边沙滩休憩区小桌）；长椅 / 躺椅：按 E 坐下 / 躺下休息，再按 E、Space 或移动键起身）/ 设施介绍名称胶囊（不可点）与点击场景设施查看 / 小地图按钮栏与悬停高亮 / F / L / ↑↓ Home End / Enter / Esc / N / C / M / R / H。两段都提到「H 或右上 ? 说明可再次打开」。
 - **布局**：`.help-card` 是纵向 flex 列（`max-height: 88dvh; overflow: hidden`），内容在 `.help-scroll` 里独立滚动（`overflow-y:auto; touch-action: pan-y; overscroll-behavior: contain`），底部 `.help-foot` 固定不滚，「开始游玩」`#help-close` 在所有视口都留在卡片内且在视口内（触屏 `min-height: 3.9--s` ≥ 44px）；卡片宽 `min(44--s, 94vw)`，各视口无横向溢出。
 
 ## 响应式刻度
@@ -123,7 +123,7 @@
 - HUD 的 `font-size / padding / gap / 圆角 / 小地图 / 摇杆 / 按钮` 全部 `calc(var(--s) * n)`；CSS 里除发丝线（1–3px 边框）、阴影、`clamp` 端点外不写死 px。
 - 触屏最小触摸目标 44px：`.btns button` 和 `#help-close` 的 `min-height: calc(var(--s) * 3.9)`，摇杆 11.5`--s`，动作键 4.2 / 4.8 / 5.8`--s`。
 - 媒体查询只做布局开关：`@media (max-width: 900px)` 隐藏键盘提示；`@media (max-height: 520px)` 在触屏上隐藏时段 chip；`@media (orientation: portrait)` 显示横屏引导。
-- 安全区：`viewport-fit=cover` + `env(safe-area-inset-*)` 用在 `#backlib`、小地图、chiprow、topright、摇杆、动作键、提示条、toast 上。
+- 安全区：`viewport-fit=cover` + `env(safe-area-inset-*)` 用在 `#backlib`、小地图、chiprow、topright、摇杆、动作键、提示条、toast 上；触屏顶部提醒栈（`--pr-drop` / `--toast-drop` / `--tip-drop` / `--jw-drop`）同样以 `env(safe-area-inset-top)` 为基准。
 - 手势：`html, body { overscroll-behavior: none }`，`#scene / #joy / .tbtn { touch-action: none }`，帮助弹窗 `touch-action: pan-y` 仍可滚动。
 
 ### 触屏布局（`body.touch` 覆盖，不改尺寸只挪位置）
@@ -136,7 +136,8 @@
 | 视角 | 鼠标 | 画面拖动（灵敏度 ×1.6） |
 | 动作 | `Shift / Space / E` | **右下** 跑 / 跳 / 互动 |
 | 时段 / 巡航 / 声音 / 说明 | 右上（带 `kbd`） | 右上（无 `kbd`，44px 高） |
-| 提示条 | 底部 `[E] …` | 底部不带 `[E]`，可直接点 |
+| 提示条 | 底部 `[E] …`（常驻） | **顶部居中深色胶囊**（不带 `[E]`，可直接点；每次出现只显示 3 秒后淡出，见「手机端提醒挪到顶部 + 3 秒自动消失」） |
+| toast | 底部居中偏上 | **顶部居中**（提示条下方，避开顶栏；按各自时长自动消失） |
 
 ## 验证（改完必做）
 
@@ -150,7 +151,7 @@ npm run build
 然后用 Playwright（本机 Chrome，`hasTouch: true` 模拟手机/平板）或 CDP 量数据，**不要靠看截图猜**：
 
 1. 视口覆盖：手机横屏 844×390 / 667×375 / 732×412、平板 1024×768 / 1180×820、桌面 1440×900 / 1920×1080 / 2560×1440、竖屏 390×844。
-2. 量 `documentElement.scrollWidth - clientWidth === 0`；HUD 各块 `getBoundingClientRect()` 都在视口内且互不重叠（joystick × minimap、joystick × actions、chiprow × topright、minimap × backlib、prompt × actions、胶囊 / 抽屉 × 其余 HUD 等）。
+2. 量 `documentElement.scrollWidth - clientWidth === 0`；HUD 各块 `getBoundingClientRect()` 都在视口内且互不重叠（joystick × minimap、joystick × actions、chiprow × topright、minimap × backlib、桌面 prompt × actions、触屏 prompt / toast × 顶栏各块、胶囊 / 抽屉 × 其余 HUD 等）。
 3. 量字号：`.chip` 手机 12.4px → 平板 16.05 / 17.14px → 1080p 17.6px（单调）；触屏控件均 ≥ 44px；`#keys`、`#lockhint`、`#fps` 在触屏隐藏，桌面显示。
 4. 触控事件（CDP `Input.dispatchTouchEvent`）：推摇杆 → `player.distanceWalked` 增加、松手停止；拖动画面 → `state.camYaw` 变化；`跳` → `onGround=false`；`跑` → `__park.touch.sprint`、`.on`、`aria-pressed`、toast；传送到摩天轮互动点 → 提示条出现、点提示条或 `互动` 键 → `state.mode === 'riding'`。
    跑按钮实测（844×390 触屏，推摇杆后读 `player.speed`）：off `mag 0.5` → 3.00、`mag 0.8` → 3.00、`mag 0.3` → 1.42、`mag 1.0`（推到底）→ 6.60；点「跑」开启后 `mag 0.5 / 0.3 / 1.0` 均 6.60；开启态静止 0、向后 `mag 0.8` → 3.00（不误跑）；再点关闭 `mag 0.5` → 3.00。桌面 `W` 3.00、`Shift+W` 6.60 不变。按钮 47.5×47.5px（≥44）、`elementFromPoint` 命中自身不被遮挡。
@@ -225,7 +226,7 @@ npm run build
 - **静态节点池**（隐藏项不用 `display:none`，用 `position:absolute; opacity:0; visibility:hidden`；`.on` 回到文档流）：
   - `#zone`：22 个 `.zone-i`（对应 `zoneName()` 的全部返回，含四座小岛 / 环岛外海 / 北岸沙滩 / 南岸沙滩），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
   - `#timeofday`：3 个 `.time-i`，`setTime()` 只切 `.on`。
-  - `#prompt-text`：21 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry / pendulum / bumper / jetski / jetski2 / jetski3 + 触屏 / 桌面乘坐 + 巡航 + `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身）；乘坐态设施名是独立的 `.pr-name` 值节点，只在设施变化时写入。
+  - `#prompt-text`：28 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry / pendulum / bumper / jetski / jetski2 / jetski3 + 触屏 / 桌面乘坐 + 巡航 + `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身 / dog 三条）；**触屏乘坐模板 `ride-touch` 是静态短句「点「互动」下车」（不再带设施名，避免白色长条遮挡）**，桌面 `ride-desk` 仍用独立的 `.pr-name` 值节点，只在设施变化时写入。
   - `#toast`：每个固定文案一个 `.toast-i[data-k]`（自带气泡样式），`toast(key, ms, {name})` 只加 `.on`；`exit / nav-cancel / nav-arrive` 的设施名是独立的 `.toast-name` 值节点。中文原文逐字保留。
   - `#info-kind`：4 个 `.kind-i`（游乐设施 / 摊位 / 服务 / 地标），`showInfo()` 只切 `.on`；`#info-en` 只写英文名本身（不再拼「类别 · 英文名」）。
   - `#btn-mute`：`.mute-lbl > .mute-i[data-m=off|on]` 两个静态文案，`refreshMute()` 只切按钮 `.off`（不再 `textContent=''` 重建）。
@@ -424,7 +425,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - `dog` →「摸摸狗狗（免费）」：狗距玩家 ≤ `interactR = 2.8m`、飞盘不在地上伸手可及处、也不是手里拿着；
   - `dog-pickup` →「捡起飞盘（免费）」：飞盘在地上（`frisbee.state === 'rest'`）且距玩家 ≤ `pickupR = 2.0m`（**优先于摸头**）；
   - `dog-throw` →「扔飞盘（免费）」：飞盘在玩家手里（`state === 'hand'`）且狗在 `interactR` 内（**优先于摸头**）。
-  触屏底部提示条本身可点（`body.touch #prompt.show { pointer-events: auto }`），右下「互动」键同效；提示与按钮的 `game.eCooldown` 仍是 350ms。
+  触屏顶部提示条本身可点（`body.touch #prompt.show { pointer-events: auto }`），右下「互动」键同效；提示与按钮的 `game.eCooldown` 仍是 350ms。
 - **摸头（`dog`）**：`E` → `player.faceToward(dog.x, dog.z, 1.05, 0.2)` —— 玩家在 **0.2s** 内平滑转身（`lerpAngle` + smoothstep）面向宠物犬，并在 1.05s 的摸头动作期间保持面朝狗，摸完朝向就停在面向狗的方向（不会强行转回）；随后 `player.playGesture('pet', 1.05)` 蹲下弯腰伸右手摸头（`bodyY ≈ −0.17`、`bodyRx ≈ 0.29`、`armRx ≈ −0.52`，带轻拍摆动）。狗 `happyT = 1.8s`：坐下（`sit → 0.99`）、眯眼（`eyeL/R.scale.y → 0.34`）、尾巴快摇（`+7Hz / +0.22 rad`）、小跳 + 身体左右晃、耳朵后贴、原地转向玩家；冷却 `petCooldown = 1.0s`，可重复。**摸头不再解锁任何飞盘动作**（旧版「1.8s 窗口内按 E 直接扔」已删除），提示一直是「摸摸狗狗」。音效 `audio.dogHappy()` + `audio.dogBark()`（sfx 总线）。
 - **捡起飞盘（`dog-pickup`，第一步）**：`E` → `dog.pickup()`：`frisbee.state: 'rest' → 'hand'`（飞盘吸在玩家右手 `player.hands()[1]` 上随人移动），玩家做 `player.playGesture('pickup', 0.85)` 弯腰伸手捡起（`bodyRx ≈ 0.66`、`armRx ≈ −0.93`），**不改玩家朝向**（所以接下来扔的方向仍是玩家原本面朝的方向）；狗 `awaitT ≥ 1.2s` 坐下看着摇尾等扔。`toast('dog-pickup')`。
 - **扔飞盘（`dog-throw`，第二步）**：手里有飞盘时 `E` → `dog.throwFrisbee()`：**落点方向 = 玩家当前 `player.heading` 面朝方向**（`findLanding()` 用 `sin/cos(heading)` 取前方，键盘用 WASD / 触屏推摇杆让角色转身后再按互动即可控制方向），距离 **5–8m**（基准 6.6 ± 0.9，夹在 5.0–8.0）；玩家做 `player.playGesture('throw', 0.6)` 引臂 → 前甩 → 回落，0.24s 后飞盘从右手沿抛物线飞出（飞行时间 `0.72 + 距离×0.045 s`，弧高 `1.15 + 距离×0.11 m`，边飞边转）。手里有飞盘但不满足落点 → 返回 `null`：不扔、`toast('dog-no-room')`「前面没地方扔飞盘，换个方向试试」，**飞盘保留在手上**。
@@ -436,7 +437,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
 - **玩家动作（`character.js`）**：新增一次性手势 `P.playGesture(kind, dur)`，在 `animate()` 里叠加在常规姿态之后，自行淡入淡出：`'pet'` 蹲下弯腰伸手摸头、`'pickup'` 弯腰伸手够地捡飞盘、`'throw'` 引臂 → 前甩 → 回落（含躯干扭转）；以及 `P.faceToward(x, z, hold, turn)` 平滑转向指定点（在 `P.update` 里覆盖移动朝向 `P.faceTurn = 0.2s`，之后保持到 `hold` 结束）。`P.pose()` 多了 `gesture` / `gestureP` / `faceT`。
 - **调试**：`__park.dog` 在原有字段之外新增：`mode`（`follow | wait | fetch | return | sit`，由 `act/happyT/awaitT/prevMode` 派生）、`play`（`{ mode, happyT, awaitT, petCool, throwT, petCount, fetchCount, holding, canPickup, pickupCount, throwCount, prompt, squint, landingOk }`）、`frisbee`（场景里的 frisbee Group）、`frisbeeInfo`（`{ state: rest|hand|flying|mouth, x, y, z, landing, flight }`）、`landOk(x,z,refY)` 以及可直接调用的 `pet()` / `pickup()` / `holding()` / `canPickup()` / `throwFrisbee()` / `promptKey()`。`__park.interact()` 在提示为小狗时走同一套 `dogInteract()`。
 - **实测（V 组返工；Playwright 1440×900 桌面 + 844×390 触屏，无头 Chrome `channel:'chrome'`，pageerror / console error 0；截图 `.agents/shots/dog2-*-{desktop,touch}.png`）**：
-  - 出生站定（飞盘距玩家 2.06m，略超 `pickupR 2.0`）：`prompt = "摸摸狗狗（免费）"`、`nearest = 'dog'`；桌面 `#prompt` 264.5×62.4 @ (587.7, 701.6)，与顶栏 / 按钮 / 小地图 / 键位 / toast 求交 **0 命中**；触屏 148×37.1 @ (348, 278.3) 同样 0 命中（摸 / 捡 / 扔完再测仍 0）。
+  - 出生站定（飞盘距玩家 2.06m，略超 `pickupR 2.0`）：`prompt = "摸摸狗狗（免费）"`、`nearest = 'dog'`；桌面 `#prompt` 264.5×62.4 @ (587.7, 701.6)，与顶栏 / 按钮 / 小地图 / 键位 / toast 求交 **0 命中**；触屏提示已改为顶部 3 秒胶囊（约 142×44 @ y≈108 或顶栏空档，见「手机端提醒挪到顶部 + 3 秒自动消失」）；摸 / 捡 / 扔完再测仍 0 命中。
   - **摸头转面向狗**：出生时玩家朝 180°、狗在 −22.8°（差 **157.1°**）；按 E 后 `faceT 0.975 → 0.815`，朝向误差 **70ms 时 107.5° → 140ms 23.4° → 210ms 0.02°（<5°）**，之后在 1.05s 摸头动作期间保持 **0.02°**；`gesture='pet'`、`sit 1`、`squint 0.34`；摸完 `prompt` 仍是「摸摸狗狗（免费）」，冷却后按 E 再次摸头（`petCount 2`、`gesture='pet'`），不再出现任何直接扔飞盘的提示。
   - **捡起**：走到飞盘 1.2m 内 → 提示「捡起飞盘（免费）」；E 后 `frisbee.state = 'hand'`、`gesture='pickup'`、`bodyRx 0.66`、`armRx −0.93`、`holding true`，提示变「扔飞盘（免费）」，玩家朝向不变。
   - **扔飞盘方向 = 玩家朝向**：广场 (0,104) 面朝东（heading 90°）→ 落点 `(6.23, 104)`、距 6.23m、与朝向夹角 **0°**（`dotFacing 1`）；转 90° 面朝北（heading 180°）→ 落点 `(0, 96.68)`、距 7.32m、夹角 **0°**；两次均 `gesture='throw'`，飞盘状态序列 `hand → flying → rest(fetch) → mouth(return) → rest(sit)`，弧顶 2.93 / 3.04m，全程 `inDeepWater false`、`blocked 0`；叼回后狗距玩家 1.33 / 1.30m、飞盘放在脚边（提示回「捡起飞盘（免费）」），`fetchCount` 1→2。
@@ -840,6 +841,26 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
     - 截图（保留在 `.agents/shots/`）：`parade-y-desktop-1440x900-{leader,clown}-{1,2,3}.png`、`parade-y-touch-844x390-{leader,clown}-{1,2,3}.png`（各角色 3 帧特写，约 0.38 s 间隔）。
   - **截图**（保留在 `.agents/shots/`）：`show-desktop-1440x900-{fountain,ferris,stage,help}.png`、`show-touch-844x390-{fountain,ferris,stage,help}.png`、`parade-desktop-1440x900-{float,leader}.png`、`parade-touch-844x390-{float,leader}.png`。
   - **回归**：`npm run check:games`（22 文件 / 23 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿。
+
+## 手机端提醒挪到顶部 + 3 秒自动消失（R 组）
+
+**问题（用户反馈）**：手机端坐上摩托艇后，底部一直挂着一条白色长标签「「海风摩托艇 · 珊瑚号」 · 点「互动」下车」，正好压在屏幕中下部的画面上，很遮挡视线；靠近设施 / 长椅 / 宠物犬的提示条同样常驻底部，toast 也在中下位置。用户要求：这类提醒都挪到顶部、显示约 3 秒后消失。
+
+**根因**：`#prompt`（奶油白票根、`bottom: calc(var(--s) * 6.6)`）与 `#toast`（`bottom: calc(var(--s) * 10.4)`）的触屏 CSS 都钉在底部；`#prompt` 的 `.show` 一直跟着 `game.promptKey`（乘坐 / 靠近目标期间永久为真），所以整段乘坐期间白色标签一直挡在画面中下方；触屏乘坐模板还拼了长设施名，宽度可达 ~304px。
+
+**改法（只改 `body.touch`，桌面保持原样）**：
+- **触屏顶部提醒栈**：`layoutTouchTop()`（`main.js`，每帧按 `topLayoutDirty` / 每 100ms HUD tick 重排）把 `#jet-warn → #prompt → #toast → #fac-tip` 依次放进顶部居中一列。每个元素各自有一个 CSS drop 变量（`--jw-drop / --pr-drop / --toast-drop / --tip-drop`），以 `env(safe-area-inset-top)` + 基准 top 为起点：先与静态顶栏元素（`.topright` 右上按钮两行、`.chiprow` 区域/时段、`#backlib` 返回入口、`.minimap-wrap` 小地图、`.map-zoom-ctl` 缩放胶囊、`#nav-hud` 导航条）求交，水平有交叠就把自身下移到该元素底边 + `0.35--s` 间距，再与已排好的提醒求交，循环 8 次直到无交叠。大地图放大（`body.map-open` / `.minimap-wrap.zoomed`）时全部复位为默认值（被地图面板盖住）。
+- **提示条外观**：触屏 `#prompt` 改成与 `#fac-tip` 一致的深色胶囊（`background: var(--panel)`、`color: var(--cream)`、`border: 1px solid rgba(242,184,75,.6)`、`border-radius: 999px`、`box-shadow: var(--shadow)`），`min-height: 3.9--s`（≥44px），`max-width: min(34--s, 72vw)`，可换行、`text-align: center`；触屏 `#toast` 也改到顶部并用 `--toast-drop` 避让。桌面 `#prompt` 仍是原来的奶油白票根底部条。
+- **3 秒自动消失**：触屏 `promptTouchSig = promptKey + '|' + promptName`，签名变化（刚上艇 / 换了一辆车 / 进入新互动目标 / 目标切换）时 `promptTouchUntil = now + 3000`（`TOUCH_PROMPT_MS = 3000`），HUD tick 用 `now < promptTouchUntil` 决定 `.show`；同一提示持续保持不续期，目标离开（key 变空）后下次重新出现会再显 3 秒。隐藏只切 `.show`（`opacity` / `visibility`，不 `display:none`，翻译可达）；`#prompt` 显示期间仍可点（`body.touch #prompt.show { pointer-events: auto }`），隐藏后由右下「互动」键操作，`btnInteract.classList.toggle('ready', !!game.promptKey)` 仍按 key 脉冲，不受隐藏影响。桌面不启用该计时（提示条仍随 `promptKey` 常驻）。
+- **触屏乘坐文案缩短**：`ride-touch` 从「「<设施名>」 · 点「互动」下车」改为静态短句「点「互动」下车」（设施名已在出发 toast 里；桌面 `ride-desk` 不变）。
+- **帮助弹窗**：触屏 `.help-touch` 的「互动」「宠物犬」两条改成「屏幕上方会弹出简短提示条（约 3 秒后自动消失），也可以直接点它」。
+
+**实测（Playwright `channel:'chrome'` headless，`hasTouch: true` 844×390 / 667×375 / 1024×768 + 桌面 1440×900，pageerror / console error 0；截图 `.agents/shots/sb-touch-riding-onshow.png`、`sb-touch-riding-3s.png`、`sb-touch-near-bench.png`、`sb-desktop-riding.png`）**：
+- 844×390：提示条按宽度落在两处之一 —— 短的（骑乘「点「互动」下车」128.5×44.1，或长椅 / 躺椅 / 宠物犬提示）放进顶栏空档（`.chiprow` 右缘 305 / `.topright` 左缘 500 之间，中心 y=32.2 < 35% 视口 136.5）；较宽的（靠近摩托艇「骑上摩托艇（免费）」155.7px、右缘超过 `.topright` 左缘 499.6）被推到顶栏下方 107.9–151.9（中心 y=129.9 < 136.5）。与右上按钮、小地图、缩放胶囊、导航条、设施胶囊、预警、返回入口求交 **0 重叠**，`scrollWidth === clientWidth`，高 44.1px（≥44），背景 `rgba(13,31,52,0.82)` / 字 `#fff6e0`。
+- 667×375：骑乘 / 靠近目标提示均被推到顶栏下方 107.9–151.9（高 44.1），中心 y=129.9 < 35%（131.3），与顶栏 / 小地图 / 缩放胶囊 / 导航条零重叠；导航条激活时（长椅 + 导航）再被推到导航条下方（y≈142，中心 164）保证零重叠。1024×768：骑乘提示 139.2–196.1（高 56.9），中心 y≈167.7 < 35%（268.8）；长椅 + 导航时中心 y≈211.3 < 268.8。
+- 3 秒消失：提示出现 ~3.0s 后 `opacity 0 / visibility hidden`（`.show` 移除），再等 1.2s 仍隐藏、不续期；此时 `btn-interact` 仍带 `.ready`，点它成功下车（`mode` → `walk`）；同目标持续靠近不重显，切换目标（长椅→躺椅）或重新上艇会重新显示 3 秒；上艇时 toast「摩托艇出发！…」排在提示条下方且与顶栏 / 提示条零重叠。
+- 桌面 1440×900 回归：无 `body.touch`；乘坐提示仍在底部（y 701.6–764）且保留设施名、3.6s 后仍常驻；toast 容器仍在底部；`__park.state.prompt` 与原有调试字段不变。
+- `npm run check:games`（22 文件 / 23 段脚本，OK）、`npm run build`、`npm run test:run` 全绿。
 
 ## 已知取舍
 

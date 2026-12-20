@@ -196,10 +196,12 @@ function toast(key, ms = 2800, vars) {
   if (vars && vars.name !== undefined) { const n = el.querySelector('.toast-name'); if (n && n.textContent !== vars.name) n.textContent = vars.name; }
   el.classList.add('on'); toastCur = el;
   game.toastKey = key; game.toastUntil = performance.now() + ms;
+  topLayoutDirty = true;
 }
 function hideToast() {
   if (toastCur) { toastCur.classList.remove('on'); toastCur = null; }
   game.toastKey = '';
+  topLayoutDirty = true;
 }
 
 // ---------------------------------------------------------------- input
@@ -842,6 +844,12 @@ const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('in
 const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el) => [el.dataset.pr, el]));
 const promptNames = [...hudPromptText.querySelectorAll('.pr-name')];
 let promptShown = '';
+// touch: interaction prompts are flash reminders — each new prompt (or a new ride / target) shows for 3 s and then
+// fades out instead of sitting at the bottom/centre of the view for the whole ride. Same target sustained = no re-arm.
+const TOUCH_PROMPT_MS = 3000;
+let promptTouchSig = '', promptTouchUntil = 0;
+let topLayoutDirty = true;   // touch: re-run layoutTouchTop() on the next frame after any reminder changes
+const toastEl = $('toast');
 const infoTip = $('fac-tip'), infoTipName = $('fac-tip-name'), infoClose = $('info-close');
 // early jet ski boundary warning (top-centre): static label pool (border / shore) + a value node for the remaining
 // distance in whole metres. Only classes flip; the value node is written only when the integer changes.
@@ -855,6 +863,7 @@ function updateJetWarn() {
     jetWarnOn = on;
     jetWarnEl.classList.toggle('on', on);
     document.body.classList.toggle('jet-warn-on', on);
+    topLayoutDirty = true;
     if (!on) {
       if (jetWarnKind && jetWarnPool.get(jetWarnKind)) jetWarnPool.get(jetWarnKind).classList.remove('on');
       jetWarnKind = ''; jetWarnM = -1;
@@ -883,7 +892,7 @@ function infoAllowed() {
 // when a chip wraps into extra lines (e.g. translated zone names) so it never overlaps chips / brand / top-right buttons
 function placeInfoTip() {
   infoTip.style.removeProperty('--tip-drop');
-  if (!infoNote.tipVisible) return;
+  if (!infoNote.tipVisible || isTouch) return;   // touch: layoutTouchTop() places the capsule in the top-centre stack
   const cs = getComputedStyle(infoTip);
   const gap = (parseFloat(cs.minHeight) || 44) * 0.15;
   const top0 = parseFloat(cs.top) || 0;
@@ -911,6 +920,7 @@ function syncInfoUi() {
   else if (!wasShown || !infoNote.tipPlaced || infoNote.tipPlacedFor !== infoNote.tipFac) { infoNote.tipPlaced = true; infoNote.tipPlacedFor = infoNote.tipFac; placeInfoTip(); }
   hudInfo.classList.toggle('show', open);
   document.body.classList.toggle('info-open', open && isTouch);
+  topLayoutDirty = true;
 }
 function showInfo(fac, pinned = false) {
   if (!fac) return;
@@ -1545,6 +1555,62 @@ function collideCam(tx, ty, tz, pos) {
   if (pos.y < floor) pos.y = floor;
 }
 
+// ---------------------------------------------------------------- touch top-centre reminder stack
+// Touch used to keep the interaction prompt (#prompt, cream ticket stub) at the bottom centre for the whole ride and
+// the toast just above it, right across the view. Now every reminder lives in one top-centre column under the top
+// HUD rows: #jet-warn → #prompt → #toast → #fac-tip. Each one gets its own CSS drop variable; a reminder is pushed
+// below the static top HUD (top-right buttons, chips, back link, minimap + zoom capsule, nav strip) and below any
+// reminder already placed above it whenever their horizontal spans intersect. The desktop rules are untouched.
+function layoutTopY(el) {
+  let y = 0, n = el;
+  while (n && n !== document.body) { y += n.offsetTop; n = n.offsetParent; }
+  return y;
+}
+function elShown(el) {
+  if (!el) return false;
+  const cs = getComputedStyle(el);
+  return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05;
+}
+function rectInside(r) { return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }
+function layoutTouchTop() {
+  if (!isTouch) return;
+  // enlarged map open: it owns the screen; keep the reminders at their CSS defaults (hidden under the map panel)
+  if (mapWrap.classList.contains('zoomed') || document.body.classList.contains('map-open')) {
+    for (const [el, prop] of [[jetWarnEl, '--jw-drop'], [hudPrompt, '--pr-drop'], [toastEl, '--toast-drop'], [infoTip, '--tip-drop']]) el.style.removeProperty(prop);
+    return;
+  }
+  const s = (parseFloat(getComputedStyle(hudPrompt).fontSize) || 14.1) / 1.25;   // mirrors --s (font-size is 1.25 * --s)
+  const gap = Math.max(2, s * 0.35);
+  const blockers = [];
+  for (const el of document.querySelectorAll('.topright, .chiprow, .brand, #backlib, .minimap-wrap, .map-zoom-ctl, #nav-hud')) {
+    if (!elShown(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0.5 && r.height > 0.5) blockers.push(rectInside(r));
+  }
+  const place = (el, target, prop, visible) => {
+    target.style.removeProperty(prop);
+    if (!visible || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0.5 || r.height <= 0.5) return;
+    const baseTop = layoutTopY(el);
+    let top = baseTop;
+    for (let pass = 0; pass < 8; pass++) {
+      let moved = false;
+      for (const b of blockers) {
+        if (r.right <= b.left || r.left >= b.right) continue;
+        if (top < b.bottom + gap && top + r.height > b.top - gap) { top = b.bottom + gap; moved = true; }
+      }
+      if (!moved) break;
+    }
+    if (top - baseTop > 0.5) target.style.setProperty(prop, (top - baseTop).toFixed(1) + 'px');
+    blockers.push({ left: r.left, right: r.right, top, bottom: top + r.height });
+  };
+  place(jetWarnEl, jetWarnEl, '--jw-drop', jetWarnEl.classList.contains('on'));
+  place(hudPrompt, hudPrompt, '--pr-drop', hudPrompt.classList.contains('show'));
+  place(toastCur, toastEl, '--toast-drop', !!toastCur && toastCur.classList.contains('on'));
+  place(infoTip, infoTip, '--tip-drop', infoTip.classList.contains('show'));
+}
+
 function frame() {
   requestAnimationFrame(frame);
   const nowT = performance.now();
@@ -1646,6 +1712,13 @@ function frame() {
   if (promptKey && promptName) for (const n of promptNames) if (n.textContent !== promptName) n.textContent = promptName;
   game.promptKey = promptKey;
   game.prompt = promptKey ? promptPool.get(promptKey).textContent : '';
+  if (isTouch) {
+    const sig = promptKey ? promptKey + '|' + promptName : '';
+    if (sig !== promptTouchSig) {
+      promptTouchSig = sig;
+      promptTouchUntil = sig ? now + TOUCH_PROMPT_MS : 0;
+    }
+  }
 
   // --- camera ---
   let smooth = 16;
@@ -1713,7 +1786,12 @@ function frame() {
     }
     const fpsTxt = String(Math.round(game.fpsAvg));
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
-    hudPrompt.classList.toggle('show', !!game.promptKey);
+    // touch: the prompt only shows for 3 s after it changes (desktop keeps it while the prompt key is active)
+    const promptVisible = !!game.promptKey && (!isTouch || now < promptTouchUntil);
+    if (hudPrompt.classList.contains('show') !== promptVisible) {
+      hudPrompt.classList.toggle('show', promptVisible);
+      topLayoutDirty = true;
+    }
     btnInteract.classList.toggle('ready', !!game.promptKey);
     refreshShowUi();
     if (now >= game.toastUntil && toastCur) hideToast();
@@ -1724,7 +1802,9 @@ function frame() {
     if (nav.target) updateNav(elapsed);
     if (mmList.classList.contains('open')) updateListDistances();
     drawMinimap(elapsed);
+    topLayoutDirty = true;
   }
+  if (isTouch && topLayoutDirty) { topLayoutDirty = false; layoutTouchTop(); }
 
   // --- render + stats ---
   renderer.render(scene, camera);
