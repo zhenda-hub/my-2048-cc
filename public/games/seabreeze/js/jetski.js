@@ -103,7 +103,7 @@ export function createJetski(ctx, opts = {}) {
     }
     // chrome-bezelled warm headlight + two small mustard marker lamps on the nose
     gb.cyl('chrome', 0.115, 0.135, 0.1, 0, 0.42, 1.36, { rx: Math.PI / 2, seg: 14 });
-    gb.sphere('glassLamp', 0.085, 0, 0.42, 1.41, { seg: 10 });
+    gb.sphere('headlightLamp', 0.085, 0, 0.42, 1.41, { seg: 10 });
     gb.sphere('_a', 0.045, 0.3, 0.3, 1.12, { seg: 8 }); gb.sphere('_a', 0.045, -0.3, 0.3, 1.12, { seg: 8 });
     // bow tow eye (chrome) + jet nozzle at the stern
     gb.torus('chrome', 0.06, 0.018, 0, 0.36, 1.62, { rs: 5, ts: 10 });
@@ -111,7 +111,7 @@ export function createJetski(ctx, opts = {}) {
     gb.finalize(boat);
   }
   const seat = makeSeat(boat, 0, 1.08, -0.35, 0);
-  const headMat = M.glassLamp;
+  const headMat = M.headlightLamp;
 
   // ---------------------------------------------------------------- wake foam + spray (one instanced pool → 1 draw call)
   // A V-shaped foam trail (two diverging arms + churned centre), a rooster-tail spray while accelerating and a
@@ -569,7 +569,7 @@ export function createJetski(ctx, opts = {}) {
 
   // ---------------------------------------------------------------- ride object
   const ride = {
-    id: RIDE_ID, kind: 'jetski', name: RIDE_NAME, shortName: '海风摩托艇', done: false, seat: null,
+    id: RIDE_ID, kind: 'jetski', name: RIDE_NAME, shortName: '海风摩托艇', done: false, seat: null, group: boat,
     palette: PAL, anchorHome: ANCHOR_HOME,
     stat: '水上摩托 · 最高约 50km/h · 东 / 北 / 南三面海与四座小岛自由驾驶',
     home: { x: HOME_X, z: HOME_Z, heading: HOME_H },

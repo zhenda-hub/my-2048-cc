@@ -1427,6 +1427,30 @@ return h0 * (1 - b) + hNS * b * corner;
 - **截图**（`.agents/shots/`）：`npc-before-fountain-north|fountain-east|beach|street-stalls|carousel-1440x900.png` 与对应 `npc-after-*-1440x900.png`，另 `npc-after-{fountain-north,fountain-east,beach}-844x390.png`。改前可见：NPC 站在喷泉池沿 / 花坛 / 花盆 / 沙滩舞台上、走在旋转木马圆台里；改后全部在障碍外侧的步道 / 沙滩上，环线仍绕喷泉走。
 - **回归**：`npm run check:games`、`npm run build`、`npm run test:run` 全绿。
 
+## 夜间前照灯：摩托艇 / 摩托车车头灯（有人骑才亮，光束 + 地面 / 水面光斑，`js/headlights.js`，`__park.headlights`）
+
+- **两条规则**：
+  1. **无人乘坐时全灭**：3 辆摩托车（南租车点红 `moto1` / 蓝 `moto2` + 北租车点黄 `nmoto1`）与 3 艘摩托艇（东 `jetski` / 北 `jetski2` / 南 `jetski3`）停放时没有光束、没有光斑、没有灯罩光晕、没有 SpotLight，车头灯罩也不发光（`headlightLamp.emissiveIntensity = 0.12`，普通玻璃质感；玩家正在骑某辆时其余停放车辆仍全灭）。
+  2. **玩家上车才亮**：`headlights.update(dt, elapsed, night, player.pos, game.activeRide)` 只把 `game.activeRide`（`ride.riding`）那一辆点亮——`lit` 按 `FADE_RATE = 9/s` 渐入（约 0.2–0.3 s），下车（`exitRide()` 清空 `activeRide`）后下一帧立即全灭（`lit = 0`、对象隐藏、spot 归零、灯罩自发光回收敛到 0.12）。
+- **实现**（`js/headlights.js`，`createHeadlights({scene, vehicles, jetskis, M})`；`main.js` 在 `rides.list` 循环之后调用；`vehicles.js` / `jetski.js` 的 ride 对象新增 `group` 引用，车头灯罩改用独立材质 `headlightLamp`，不再复用整夜常亮的路灯 `glassLamp`）：
+  - **双层体积光锥体**（挂在车体 `group` 灯罩处；摩托 `(0,0.92,0.77)`、艇 `(0,0.42,1.41)`；沿局部 +z、下压 0.085 / 0.075 rad；共用 `AdditiveBlending + DoubleSide + depthWrite:false + fog:false` 的 `ShaderMaterial`）：
+    - 外层（宽、淡）：半径 `0.07→2.05`（摩托）/ `0.07→1.92`（艇），长 13.5 / 12.5 m，`uOpacity` 0.085 / 0.078，`uSharp 1.7`，`uFill 0.10`，色 `(1.0, 0.88, 0.68)`；
+    - 内芯（窄、亮）：半径 `0.05→0.80` / `0.05→0.78`，长 9.5 / 8.5 m，`uOpacity` 0.20 / 0.18，`uSharp 2.6`，`uFill 0.16`，色 `(1.0, 0.94, 0.80)`；
+    - 片元：`edge = pow(smoothstep(0, 0.92, facing), uSharp)` 羽化轮廓、`axial = pow(1−vT, 1.55)·(1−smoothstep(0.82,1,vT))·smoothstep(0,0.04,vT)` 从灯罩起亮并沿长度渐隐收口、`body = uFill + (1−uFill)·edge`（保留一点底光，追尾相机沿光束看时不至于消失，但不再像实心塑料楔子）、`dust = 0.92 + 0.08·sin(17·vT − 0.9t + 1.3·sin(5·vT + 0.21t))` 轻微浮尘流动；总透明度乘 `uNight = k·lit`。
+  - **地面 / 水面光斑**（`headlight-pool`，贴在车头正前方）：自建 XZ 平面（摩托 5.2×11.5 m 从车前 0.9 m 起 / 艇 4.6×10.5 m 从 1.0 m 起），随 `heading` 旋转；高度摩托 `max(0, walkH(x,z)) + 0.06`、艇 `waveY(x,z,t) + 0.10`（贴浪面，不会悬在陆地上方）；片元用横向高斯（随距离变宽：`w = mix(0.52, 1.0, smoothstep(0, 0.5, v))`，`exp(-q²·3.4)` 羽化边）+ 纵向 `smoothstep(0,0.14,v)·pow(1−v,1.35)·(0.62+0.38·smoothstep(0.05,0.32,v))` + 约 3.8 m 处略亮的热斑 `1 + 0.35·exp(-((v−0.26)/0.20)²)` + 世界坐标 value-noise 斑驳 `0.84 + 0.16·noise(vW·1.7 ± t·0.05)`（淡淡的波光/地面纹理感，不再是规整的圆片）；`uOpacity` 摩托 0.34 / 艇 0.30，色 `(1.0, 0.88, 0.68)`。
+  - **灯罩光晕**（Sprite，径向渐变 additive）：大小 0.62 / 0.56，`opacity = 0.62 / 0.58 × k × lit`；小而成点，不再是大光球。
+  - **1 盏池化 `SpotLight`**（无阴影，`0xffe2b0`、强度 `74·k·lit`、距离 26、夹角 0.5、半影 0.9、衰减 1.6）：位置 = 被骑车辆的灯罩世界坐标，目标 = 车头前方 6.5 m 的地面 / 水面高度，让 `MeshStandard` 路面与水面真正被照亮；未骑时 `visible=false / intensity 0`。
+  - **昼夜**：`night ≤ 0.03` 整组暗（正午与黄昏都是 `night 0`，和灯塔光束一致只在「夜色」档亮）；渐变系数 `k = clamp((night − 0.03)/0.35, 0, 1)`。`night ≤ 0.03` 时连 `headlightLamp` 也回到 0.12 的暗玻璃。
+  - 调试接口：`__park.headlights` → `{ night, occupied, visibleCount, spotCount, spotIntensity, beamOpacity:{motoOuter,motoInner,jetskiOuter,jetskiInner}, poolOpacity, haloOpacity, lensEmissive, rigs:[{id,type,occupied,lit,visible,lamp,pool,heading}], spots:[{on,rig,intensity,pos}] }`；`__park.setHeadlights(false)` 临时关掉整套（同帧 A/B 像素对比用）。
+- **实测**（Playwright headless Chrome，1440×900 + 844×390，脚本 `.agents/scripts/hl-probe2.mjs`，preview 端口 5993）：
+  - **无人时夜晚全灭**：`night 0.997`，`occupied null / visibleCount 0 / spotCount 0 / poolOpacity 0 / haloOpacity 0 / lensEmissive 0.12`，6 组 `visible:false`（截图 `hl2-night-parked-off-1440x900.png`：车位上的摩托 / 自行车灯罩都是暗玻璃）。
+  - **上车才亮**：`moto1` 上车后 `occupied 'moto1' / visibleCount 1 / spotCount 1 / spotIntensity 74 / lensEmissive 4.52`，`moto2` 仍 `occupied:false / visible:false / lit:0`；`nmoto1` 上车 `occupied 'nmoto1' / visibleCount 1`；`jetski` 上车 `occupied 'jetski' / visibleCount 1 / spot 74`；`moto1` 光斑中心落在车前 6.65 m（`start 0.9 + len/2`），`W+D` 转向后 `heading 2.857` 光斑仍在正前（align 1.000）；下车（`teleport` 触发 `exitRide`）后 `mode walk / visibleCount 0 / spotCount 0 / lensEmissive 0.12`（立即熄灭）。
+  - **同视角 A/A2/B 像素对比**（`setHeadlights(false)`）：摩托追尾被头灯单独提亮 **9,168 px（0.71%），均值 +39.8 luma**；摩托艇追尾 **16,715 px（1.29%），均值 +40.9 luma**。侧视 / 俯视截图可见柔边双锥光束（亮芯 + 淡外晕）、地面 / 水面羽化光斑与真实被照亮的路面（`hl2-night-moto-side` / `hl2-night-moto-top` / `hl2-night-jetski-side` / `hl2-night-jetski-top-1440x900.png`）。
+  - **正午 / 黄昏**：骑行中 `night 0.01` → `visibleCount 0 / spotCount 0 / pool 0 / halo 0 / lensEmissive 0.12`；黄昏同样全 0。
+  - **性能**（东滩摩托艇追尾视角，骑艇）：draw call 162（关）→ 168（开）**+6**（2 锥 + 1 光斑 + 1 光晕 + 其它被照亮的场景绘制），fps 127–136（基线 130 左右，基本不变）；无人时 0 额外 draw call；触屏 844×390 无人全灭、`moto2` / `jetski2` 上车点亮正常；pageerror 0。
+  - **截图**（`.agents/shots/`）：`hl2-night-parked-off-1440x900.png`、`hl2-night-moto-chase-1440x900.png`、`hl2-night-moto-chase-clean-1440x900.png`、`hl2-night-moto-chase-on2-1440x900.png`、`hl2-night-moto-chase-off-1440x900.png`、`hl2-night-moto-side-1440x900.png`、`hl2-night-moto-top-1440x900.png`、`hl2-night-nmoto1-chase-1440x900.png`、`hl2-night-jetski-chase-1440x900.png`、`hl2-night-jetski-chase-clean-1440x900.png`、`hl2-night-jetski-chase-on2-1440x900.png`、`hl2-night-jetski-chase-off-1440x900.png`、`hl2-night-jetski-side-1440x900.png`、`hl2-night-jetski-top-1440x900.png`、`hl2-night-moto-chase-844x390.png`、`hl2-night-jetski2-chase-844x390.png`、`hl2-noon-jetski-chase-1440x900.png`（v1 的 `hl-*` 图也保留未删）。
+- **帮助同步**：`index.html` 桌面 / 触屏帮助的「摩托艇」「自行车 / 摩托车」段落写明「夜里骑上后车头灯才会亮起、向正前方投出光束，照亮前方约 8–15 m 的海面 / 路面（无人乘坐时不开灯 / 车灯全灭）」。
+
 ## 已知取舍
 
 - 触屏不提供镜头距离缩放（小地图有双指捏合）；镜头距离用默认 7.2 m。
