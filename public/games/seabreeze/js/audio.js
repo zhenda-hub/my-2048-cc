@@ -42,7 +42,8 @@ export function createAudio() {
   // Drop tower timeline, kept in sync with rides.js: free fall starts at 7.3 s and the carriage hits the catch at 8.95 s.
   const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
   const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null,
-    motoOsc: null, motoOsc2: null, motoFilter: null, motoGain: null, bikeNoise: null, bikeFilter: null, bikeGain: null, nextBikeTick: 0 };
+    motoOsc: null, motoOsc2: null, motoFilter: null, motoGain: null, bikeNoise: null, bikeFilter: null, bikeGain: null, nextBikeTick: 0,
+    };
 
   // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest. Played near / riding the carousel + ferris wheel.
   const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
