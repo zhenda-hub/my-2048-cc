@@ -548,8 +548,18 @@ export function createParade({ scene, onStart, onStop }) {
 
   function rigSample() { return rig ? JSON.parse(JSON.stringify(rig)) : null; }
 
+  // audio source point: the middle of the procession (leader → float centre ≈ 11.8 m behind the leader along the route).
+  // Reused object (no per-frame allocation); read by main.js to compute the player distance for the music proximity fade.
+  const _ap = { x: 0, z: 0 };
+  function audioPos() {
+    const s = ((par.s - FLOAT_OFF / 2) % total + total) % total, u = s / total;
+    curve.getPointAt(u, _p);
+    _ap.x = _p.x; _ap.z = _p.z;
+    return _ap;
+  }
+
   return {
-    PARADE, curve, routePoints: ROUTE_PTS, update, start, stop, toggle, state, rigSample,
+    PARADE, curve, routePoints: ROUTE_PTS, update, start, stop, toggle, state, rigSample, audioPos,
     get running() { return par.running; }, get s() { return par.s; }, get level() { return par.level; },
     get t() { return par.t; }, get wait() { return par.wait; }, get routeLength() { return total; }, get speed() { return speed; },
     group: floatGroup, flags, balloons, drum, juggle, im,

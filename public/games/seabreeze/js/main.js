@@ -104,6 +104,9 @@ const vehicles = createVehicles(ctx, rides);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
+// Light show audio anchors: stage / fountain / ferris wheel / main-street midpoint. The show music is heard when the
+// player is near ANY main show area (the nearest anchor distance drives the proximity fade; radii live in audio.js).
+const SHOW_AUDIO_ANCHORS = [[73, -62], [2, -45], [-62, 6], [0, 50]];
 // night light show (72 s loop, auto when the time of day is night) + the parade procession (one lap every ~90 s)
 const show = createLightShow({
   scene, fx, rides,
@@ -1939,7 +1942,15 @@ function frame() {
   sea.update(dt, elapsed, night, noon);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
-  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, bikeSpeed: game.activeRide && game.activeRide.kind === 'bike' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
+  // music proximity: nearest light-show anchor / the moving parade group (radii + falloff live in audio.js)
+  let showDist = 1e9;
+  for (let i = 0; i < SHOW_AUDIO_ANCHORS.length; i++) {
+    const an = SHOW_AUDIO_ANCHORS[i], ddx = player.pos.x - an[0], ddz = player.pos.z - an[1], dd = Math.hypot(ddx, ddz);
+    if (dd < showDist) showDist = dd;
+  }
+  let paradeDist = 1e9;
+  if (parade.running || parade.level > 0.01) { const ap = parade.audioPos(); paradeDist = Math.hypot(player.pos.x - ap.x, player.pos.z - ap.z); }
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, bikeSpeed: game.activeRide && game.activeRide.kind === 'bike' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showDist, paradeDist, showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
@@ -2203,6 +2214,7 @@ window.__park = {
   showStop() { show.stop(true); return show.want; },
   showToggle() { toggleShow(); return show.want; },
   get parade() { return parade.state(); },
+  get paradeAudioPos() { const p = parade.audioPos(); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2) }; },   // music source point (group midpoint along the route)
   paradeStart() { parade.start(true); return parade.running; },
   paradeStop() { parade.stop(true); return parade.running; },
   paradeToggle() { toggleParade(); return parade.running; },

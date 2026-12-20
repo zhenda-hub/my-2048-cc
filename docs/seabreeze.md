@@ -882,7 +882,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   3. **海滨舞台**（`(73, -62)`，`ry 0.15`）：4 束 additive 圆锥追光（2 束慢速扫、2 束快速交叉扫 + 终章频闪）、2 盏 `SpotLight`（只在 `intensity > 0.5` 时 `visible`，强度 `level·(110+120·beat)`、距离 30）、1 个 14 点灯带 `Points`（后桁 5 + 前檐 9，颜色追逐，`opacity = level·(0.4+0.6·beat)`）。
   4. **主街串灯 / 全园灯泡**：在 `fx.bulbs` 全部灯泡位置上叠 1 个 additive `Points`（`show-street-bulbs`，每点按 `x·0.028 + z·0.036 − t·0.42` 的色相做沿街追逐，`opacity = level·(0.45+0.45·beat)`）；原有 `bulb-glow` 与 9 盏 `nightLights` 也按 `1 + 0.3·level·beat` / `1 + 0.12·level·beat` 轻微呼吸（`level = 0` 时系数恒 1）。
   5. **灯塔光束**（`rides.lighthouseBeam`）：`show.js` 每帧写入 `showLevel / beat / showColor`；`rides.js` 改为按 `dt` 累积旋转（`0.55 + 0.6·showLevel` rad/s），`beamMat.opacity = (0.14 + showLevel·(0.16 + 0.26·beat))·night`，颜色 `base(#fff0c0) → showColor`；`showLevel = 0` 时与旧实现一致（0.55 rad/s、0.14·night、#fff0c0）。
-- **音乐**（`audio.js`，全部走 `music` 总线，不直连 destination）：`main.js` 把 `showLevel / showT / showActive` 放进 `audio.update` 的 `pos`；`music` 总线增益取 `max(原有木马/摩天轮音量, 0.62·showLevel)`。`showT` 每 0.25 s 一步（120 BPM 八分音符）：三角波旋律（`SHOW_MEL` 32 步）+ 低音（`SHOW_BASS`）+ 每 4 s 换一次的双音铺底（`SHOW_CHORD`）+ 每拍软底鼓（sine 118→46 Hz）+ 反拍高通 hi-hat（噪声 gain 0.022·level）；每步增益都乘 `showLevel`，随淡出平滑消失。开演瞬间 `audio.showStart()` 在 `sfx` 总线播一串四音上行提示（C-E-G-C）。
+- **音乐**（`audio.js`，全部走 `music` 总线，不直连 destination）：`main.js` 把 `showLevel / showT / showActive` 放进 `audio.update` 的 `pos`；`music` 总线固定增益 1.0，灯光秀走子增益 `showGain = 0.62·showLevel·showProx`（见「音乐按距离衰减」一节；`showProx` 按玩家到 4 个声源锚点的最近距离衰减）。`showT` 每 0.25 s 一步（120 BPM 八分音符）：三角波旋律（`SHOW_MEL` 32 步）+ 低音（`SHOW_BASS`）+ 每 4 s 换一次的双音铺底（`SHOW_CHORD`）+ 每拍软底鼓（sine 118→46 Hz）+ 反拍高通 hi-hat（噪声 gain 0.022·level）；每步增益都乘 `showLevel`，随淡出平滑消失。开演瞬间 `audio.showStart()` 在 `sfx` 总线播一串四音上行提示（C-E-G-C）。
 - **不打断玩法**：灯光秀不碰玩家 / 相机 / 交互状态机，乘坐、开摩托艇、导航、地图、清屏全部照常；清屏（`body.hud-hidden`）下 `V / P` 与其它键一样被拦截（只剩 `U` 恢复）。帮助弹窗打开时同样被模态吞掉；地图打开时 `V / P` 仍可用（和 `N` 同级）。
 - **toast（静态池，翻译兼容）**：`#toast .toast-i[data-k="show-start"]`「夜间灯光秀开始了！喷泉、摩天轮轮缘灯、舞台光束与主街串灯随音乐律动」（3.4 s）、`show-stop`「灯光秀已停止 · 按 V 或点「灯光秀」可重新开始」（2.2 s）。`body.show-on` 与 `#btn-show.on` 同步。
 - **性能**：灯光秀新增 draw call = 1（轮缘 Points）+ 1（串灯 Points）+ 4（舞台光束）+ 1（舞台灯带）= **7**，外加演出期间最多 2 盏 `SpotLight`（`visible=false` 时不计入前向灯循环）；每帧只写 uniform / 颜色数组（72 + ~灯泡数 + 14 个颜色），几何与材质只建一次。无头 Chrome 1440×900 实测 fps **142**（开 / 关一致）。
@@ -899,7 +899,7 @@ HUD 是 DOM 文本；3D 世界里的匾额、摊位招牌、站牌、导航牌�
   - **小丑杂耍**：3 球标准 cascade —— 每 `JUG_SLOT = 0.3 s` 抛一次（3.33 次/秒），球 `j` 在抛掷槽 `n ≡ j (mod 3)` 出手；偶数槽右→左、奇数槽左→右；飞行 `JUG_FLIGHT = 0.6 s`（`x/z` 在手之间线性插值 + 轻前拱 0.18·scale，`y` 叠加抛物线 `4s(1-s)·0.5·scale`），之后 `0.3 s` 被另一只手接住（静止 + 小下沉 0.06·scale）；起抛点 / 落点直接取 `armL/armR` 的世界手位（随蹦跳与抖臂移动），所以接→抛连续、不瞬移。小丑双臂改为前伸外张（`armLx/Rx = -1.55 ± 0.12·sin(10.5t)`、`armLz = -0.32`、`armRz = +0.32`，手心间距 ≈0.886 m）。
 - **动画其余**：地面高度始终取 `walkH(x,z)`；花车随路线切线转向（`floatGroup.rotation.y = atan2(tan.x, tan.z)`）并带轻微上下浮动 / 侧倾，星徽自转且 `emissiveIntensity` 随 `level` 与灯光秀 `showLevel` 提亮，花车灯点 `opacity = level·(0.55 + 0.25·sin² + 0.35·showLevel)`。
 - **与玩家**：巡游成员**不写入碰撞、也不进入 `crowd.npcs`**，玩家可从队伍中间直接穿过、不会卡住；反之巡游也不会被玩家挡住。
-- **音乐**（`music` 总线）：`pos.paradeLevel / paradeT / paradeRunning` 驱动，`music` 增益 `max(…, 0.58·paradeLevel)`；`paradeT` 每 **0.2 s** 一步（150 BPM）：每拍软底鼓（sine 112→48 Hz）、反拍带通噪声军鼓（1900 Hz）、每两步三角波号角旋律（`PARADE_MEL` 16 步）+ 轻微 sawtooth 边音、每 1.6 s 低音；所有增益乘 `paradeLevel`，停止时随淡出消失。开走瞬间的 `paradeFanfare()` 在 `sfx` 总线。
+- **音乐**（`music` 总线）：`pos.paradeLevel / paradeT / paradeRunning` 驱动，子增益 `paradeGain = 0.58·paradeLevel·paradeProx`（`paradeProx` 按玩家到巡游队伍中点的距离衰减，见「音乐按距离衰减」一节）；`paradeT` 每 **0.2 s** 一步（150 BPM）：每拍软底鼓（sine 112→48 Hz）、反拍带通噪声军鼓（1900 Hz）、每两步三角波号角旋律（`PARADE_MEL` 16 步）+ 轻微 sawtooth 边音、每 1.6 s 低音；所有增益乘 `paradeLevel`，停止时随淡出消失。开走瞬间的 `paradeFanfare()` 在 `sfx` 总线。
 - **性能**：行走角色 7 个 InstancedMesh + 道具 7 个 draw call（旗 ×2 实例、气球 ×3 实例、杂耍球 ×3 实例、鼓 / 礼帽 / 小丑帽 / 指挥棒各 1 个网格）+ 花车 1 个合并顶点色网格 + 星徽 1 + 灯点 1 = **17** 个；停止且淡出后整组 `visible = false`（0 draw call）。
 - **帮助 / 发现性**：右上第二行按钮始终可见；`.keys` 键位面板补 `V 灯光秀 · P 巡游`；`#help` 的 `.help-touch` 与 `.help-keys` 各补「灯光秀」「巡游」条目；开始 toast 提示。帮助弹窗 1440×900 桌面 / 844×390 触屏实测：内容变长后 `.help-card` 仍无横向溢出（`scrollWidth == clientWidth`）、「开始游玩」按钮仍在视口内（内容在 `.help-scroll` 内滚动）。
 - **调试接口**（`window.__park`）：
@@ -1335,6 +1335,56 @@ return h0 * (1 - b) + hNS * b * corner;
   - 下车：恢复 `out 1 / fold 0 / 杆尖 (0.22, 0.02, −0.33)`；
   - 穿插净距（停放 / 骑行 / 下车后，全部为正）：腿 8.88 / 0.30–0.36 / 0.73 m、踏板+曲柄扫掠 0.026 m、后轮环 0.133 m、链条 0.083 / 0.052 m、后下叉 0.117 / 0.047 m。
   - 截图：`veh-kickstand-parked-left.png`（黄车侧撑放下支地）、`veh-kickstand-riding-left.png`（骑行中侧撑向后水平收起）、`veh-kickstand-riding.png`（追尾视角）。
+
+## 音乐按距离衰减（音乐盒 / 灯光秀 / 巡游）
+
+**用户反馈**：「这个游戏从开始一直有背景乐……」→ 后续澄清是**巡游的声音**（自动每 ~90 s 一趟，之前全园区等音量）；最终要求：**所有音乐都要离近了才听得见，走远了就听不见；音乐盒不删，也改成按距离听**。
+
+### 1. 游戏里的音乐来源（全游戏只有 `audio.js` 创建 WebAudio 节点）
+
+| # | 音乐源 | 内容 | 触发 | 总线 / 子增益 | 声源位置 | 衰减半径 |
+|---|---|---|---|---|---|---|
+| 1 | **音乐盒 MELODY**（A 小调五声音阶 24 音循环，sine + 八度三角波，0.34 s/音） | 靠近 / 乘坐旋转木马或摩天轮 | `music → boxGain`（`0.75·prox` 木马旁 / `0.9` 乘坐木马、`0.6·prox` 摩天轮旁 / `0.8` 乘坐摩天轮） | 旋转木马中心 `(-48, 47)`、摩天轮中心 `(-62, 6)`（取较大者） | 木马 **R0 10 m / R1 26 m**，摩天轮 **10 / 34 m** |
+| 2 | **夜间灯光秀 `showSeq`**（120 BPM，步长 0.25 s：`SHOW_MEL` 三角波旋律 + 八度 sine、`SHOW_CHORD` 每 4 s 双音铺底、`SHOW_BASS`、每拍 sine 118→46 Hz 底鼓、反拍 highpass 5.2 kHz hi-hat） | 夜晚约 2 s 自动开演，或 `V` / 「✦ 灯光秀」 | `music → showGain` = `0.62·showL·showProx` | 取 4 个声源锚点的**最近**：海滨舞台 `(73, −62)`、喷泉 `(2, −45)`、摩天轮 `(−62, 6)`、主街中点 `(0, 50)` | **R0 18 m / R1 60 m** |
+| 3 | **巡游 `paradeSeq`**（150 BPM，步长 0.2 s：拍 sine 112→48 Hz 底鼓、反拍 bandpass 1.9 kHz 军鼓噪声、`PARADE_MEL` 三角 + 轻 sawtooth 号角、每 1.6 s 三角 98 Hz 低音） | `P` / 「♪ 巡游」或自动（载入 8 s 后首趟，80 s 一圈 + 10 s 休，约每 90 s 一趟） | `music → paradeGain` = `0.58·paradeL·paradeProx` | **跟随队伍**：`parade.audioPos`（闭合路线曲线 `u = (s − FLOAT_OFF/2)/routeLength`，领队后约 11.8 m 的队伍中点） | **R0 14 m / R1 46 m** |
+| 4 | 开演提示 `showStart()` / 巡游号角 `paradeFanfare()` | sfx 总线一次性提示音 | 灯光秀 `onChange(true)` / 巡游 `onStart` | `sfx`，但振幅 × 对应 `showProx` / `paradeProx`（`prox ≤ 0.02` 直接不发声） | 同 #2 / #3 | 同 #2 / #3 |
+| — | 环境音 `amb`（海浪 + 风常驻、海鸥每 7–16 s 随机）、乘坐/设施循环音与所有一次性音效（`sfx`） | 非音乐 | — | `amb 0.5` / `sfx 1.0`，**全局，不按距离**（保持不变） | — | — |
+
+> 注：`audio.js` 之前的音乐盒是 X 组之前的**原始提交 `7f1b171`（2026-12-19）** 就有的；旧的 `musicVol` 把「木马/摩天轮距离 + show + parade」取 max 写成 `music.gain`，且 music box 的排音条件只看 `musicVol > 0.02`（所以灯光秀/巡游期间也会顺带排音乐盒音符）——现在三者彻底拆成独立子增益、各自按自己的距离调度。
+
+### 2. 实现
+- **总线**：`master(0.55, 静音→0) → sfx(1.0) / amb(0.5) / music(1.0, 固定不再每帧写)`；`music` 下三个子增益 `showGain / paradeGain / boxGain`，每个后面串一个 lowpass（`cutoff = 1500 + 18500·prox`，远处渐暗；`prox=1` 时 20 kHz 直通）。`sfx / amb / 静音路由完全不变`（X 组的 `uwFilter` 仍在 `master → destination` 之间）。
+- **衰减函数**（`MUSIC_RADII` + `prox(d, r0, r1)`，都在 `audio.js` 顶部）：`d ≤ R0 → 1`；`R0 < d < R1 → (1 − (d−R0)/(R1−R0))²`；`d ≥ R1 → 0`。水平距离（XZ）。
+- **停止排音符**：调度条件加 `showProx / paradeProx / boxProx > 0.02`（`PROX_MIN`），超出即不排任何音符；走近回来时按 `showT / paradeT` 对齐（原有 `k > step + 12` 跳积压逻辑），不会补放。
+- **平滑**：所有子增益与 lowpass 用 `setTargetAtTime(..., 0.25)`，走近/走远渐入渐出无爆音；`music.gain` 固定 1.0，`prox = 1` 时输出与改前逐 dB 一致。
+- `main.js`：`SHOW_AUDIO_ANCHORS = [[73,-62],[2,-45],[-62,6],[0,50]]`；每帧算 `showDist`（到 4 锚点最小距离）与 `paradeDist`（到 `parade.audioPos()`，仅巡游运行时，否则 1e9），连同 `ferrisDist / carouselDist` 一起传给 `audio.update`。
+- `parade.js`：新增 `audioPos()`（复用 `_p` / `_ap`，零分配）；`main.js` 的 `__park.paradeAudioPos` 暴露当前声源点。
+- 调试：`__park.audio.musicState` → `{ showP, paradeP, boxP, showDist, paradeDist, showGain, paradeGain, boxGain, showLP, paradeLP, boxLP, musicGain, showStep, paradeStep, boxStep }`；`__park.audio.musicRadii` → 半径表。
+- 帮助 `index.html`：`M` 条目恢复「八音盒（旋转木马 / 摩天轮）」并说明「音乐（八音盒、夜间灯光秀、巡游）都按距离远近衰减：走近渐入、离远就听不见」；`V / P` 条目补「声音按距离衰减 / 巡游鼓乐跟着队伍走」。
+
+### 3. 实测（Playwright headless Chrome 1440×900，`createGain` 挂钩给 `master / sfx / amb / music / showGain / paradeGain / boxGain` 各接 `AnalyserNode(2048)`，20 ms 采样；脚本 `.agents/sb-music/prox.mjs`（gitignored，不进仓库）；100 ms `paradeStop()` 守卫压住自动巡游；`pageerror 0`）
+- **出生点静止**（2.5 s）：`music / show / parade / box` peak 全 `0 (−∞)`（`showDist 73.2`），`amb` −22.7 dB 正常。
+- **音乐盒**：
+  - 旋转木马旁（玩家 `(-48, 58.4)`，距中心 11.4 m）：`boxP 0.833`、`boxGain 0.588`、`box` 总线 peak **0.1185（−18.5 dB）**（= `music` peak，show/parade 0）；靠得更近 `(-48, 50.2)`：`boxP 0.907 / boxGain 0.677 / peak −17.6 dB`。
+  - 摩天轮旁 `(-62, 19.4)`（距中心 13.4 m）：`boxP 0.737 / boxGain 0.456 / peak −21.5 dB`。
+  - **乘坐旋转木马**（`mode='riding', ride='carousel'`）：`boxP 1 / boxGain 0.885 / peak 0.1709（−15.3 dB）`。
+  - 远处 `(0, 123)`：`boxP 0 / boxGain 0`、`box` peak `2e-5（−96 dB，淡出残尾）`、`boxStep` 冻结（23 → 23，无音符调度）。
+  - 由远走近（x=−48，z 95→52，距中心 48→5 m）：`boxP 0 → 0 → 0.035 → 0.473 → 0.907`、`boxGain 0 → 0 → 0.025 → 0.34 → 0.67`、`boxLP 1500 → 18040 Hz` 单调；瞬移到近处后 1.4 s 每 60 ms 采 `boxGain`：`0.236 → 0.344 → 0.414 → … → 0.679` 单调平滑（无阶跃 / 无爆音）。
+- **灯光秀**（`N` 切夜晚，`show.level > 0.3`）：
+  - 4 个锚点探针 `showP = 1`：舞台 `showGain 0.385（刚切点还在爬升）/ peak −17.5 dB`、喷泉 `0.615 / −17.3 dB`、摩天轮 `0.620 / −16.7 dB`（此处顺带听到音乐盒 −18.8 dB）、主街中点 `0.620 / −16.8 dB`；舞台停留 2 s：`show` peak 0.128（−17.8 dB）、`showSeq.step +7`。
+  - 远处：码头 `(160, 20)`（`showDist 119.6`）、大门 `(0, 120)`（`70`）、椰风岛 `(188, 84)`（`185.9`）：`showP 0 / showGain 0`（码头 1.6 s 后残 0.001）、`show` 与 `music` peak 均 `0 (−∞)`、`showSeq.step` 冻结（delta 0）。
+  - 夜 → 主街中点方向（z 110→68，`showDist 60→18`）：`showP 0 → 0.128 → 0.51 → 1`、`showGain 0 → 0.069 → 0.284 → 0.577`、`showLP 1500 → 19997 Hz`；从远处瞬移到 z=68 后 `showGain` 每 60 ms：`0.140 → 0.244 → 0.322 → … → 0.618` 单调平滑。
+  - `showStop()` 淡出后 `show / music` peak `0 (−∞)`。
+- **巡游**（`paradeStart()`，`level > 0.5`）：
+  - 队伍中点旁 3 m：`paradeP 1 / paradeGain 0.516–0.580`、`parade`/`music` peak **0.0862（−21.3 dB）**、`paradeSeq.step +4`；`show` 0。
+  - 20 m：`paradeP 0.684 / gain 0.391 / peak −22.1 dB`；30 m：`paradeP 0.265 / gain 0.150 / peak −26.1 dB`（单调衰减）。
+  - 距离扫描（跟随声源、每档停 0.8 s）：`60 m → 0 / gain 0 / LP 1501`、`50 m → 0 / 0`、`40 m → 0.090 / 0.041 / 2806 Hz`、`30 m → 0.375 / 0.192 / 7632 Hz`、`20 m → 0.853 / 0.452 / 15933 Hz`、`12 m → 1 / 0.575 / 19837 Hz`。
+  - 60 m 外 1.8 s：`parade` / `music` peak `0 (−∞)`、`paradeStep` 冻结；`paradeStop()` 淡出后 peak `0`。
+- **两源并存互不干扰**：灯光秀开 + 巡游开（巡游在入口广场附近）——玩家站舞台 `(73, −62)`：`showP 1 / showGain 0.614`、`show` peak 0.1335（−17.5 dB）、`showStep +6`；`paradeP 0 / paradeGain 0`、`paradeStep` 冻结、`parade` peak `0`。玩家贴近巡游（广场）：`paradeP 1 / paradeGain 0.580 / peak −19.1 dB`，`showP 0.208 / showGain 0.115 / show peak −29.6 dB`（广场离主街中点锚点 41 m，灯光秀确实按距离压到约 1/5 音量；离任一锚点 > 60 m 时为 0，见上「远处」）。
+- **号角按距离**：`audio.showStart()` 在舞台旁 `sfx` peak **0.1111（−19.1 dB）**、在大门 `(0,120)` `0（−∞）`；`audio.paradeFanfare()` 巡游旁 3 m `0.1089（−19.3 dB）`、60 m 外 `0（−∞）`。
+- **不变量**：`M` 静音 `master.gain 0`、采样全 0，恢复 0.55；`sfx` 乘坐旋转木马 `rideStart` peak **0.1196（−18.4 dB）** 与改前一致；`amb` 海浪 −22.7 dB 不变。
+- `npm run check:games`（23 文件 / 24 段脚本）、`npm run build`、`npm run test:run`（78 passed）全绿；联动验证走 preview 端口 5942（worktree 的 `dist`）。
+
 
 ## 已知取舍
 
