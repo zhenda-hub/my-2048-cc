@@ -15,6 +15,7 @@ import { createLightShow } from './show.js';
 import { createParade } from './parade.js';
 import { createAudio } from './audio.js';
 import { BUMP_NAME } from './jetski.js';
+import { createVehicles, VEHICLE_BUMP_NAME } from './vehicles.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -94,6 +95,8 @@ buildPark(ctx);
 const sea = createSea(ctx);   // L1 sea dressing (static parts merge into B; animated parts update in frame())
 ctx.sea = sea;
 const rides = buildRides(ctx);
+// front-court rental vehicles (3 bicycles + 2 motorcycles) — static parking zone merges into B, rides go into `rides`
+const vehicles = createVehicles(ctx, rides);
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
@@ -151,6 +154,12 @@ const audio = createAudio();
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene);
 const player = createPlayer(scene, col);
+// rental bikes: wire player sync + feedback (collisions name what was hit; the sea / park edge gets its own notice)
+for (const v of vehicles.list) {
+  v.setPlayer(player);
+  v.onBump((tag, impact, name) => { if (game.mode === 'riding' && game.activeRide === v) { toast('bike-hit', 1600, { name: name || VEHICLE_BUMP_NAME[tag] || '障碍物' }); audio.bikeBump(true); } });
+  v.onEdge((kind) => { if (game.mode === 'riding' && game.activeRide === v) { toast(kind === 'water' ? 'bike-water' : 'bike-bound', 1700); audio.bikeBump(false); } });
+}
 // jet ski fleet: wire player sync + feedback for every boat (real objects name what was hit; borders get their own notice)
 for (const j of rides.jetskiFleet || []) {
   j.setPlayer(player);
@@ -224,8 +233,13 @@ window.addEventListener('keydown', (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
     return;                                  // character & map shortcuts paused while the instructions are open
   }
-  if (hudHidden) {                           // 清屏态：只留镜头操作（拖拽 / 滚轮），角色动作键与其它快捷键全部不生效，仅 U 恢复界面
+  if (hudHidden) {                           // 清屏态：只留镜头操作（拖拽 / 滚轮），角色动作键与其它快捷键全部不生效，仅 U 恢复界面；
+    // 例外：骑着自行车 / 摩托车截图时仍可用 W/S/A/D 继续骑（其余动作键、E、R 仍被拦下）
     if (c === 'KeyU') { e.preventDefault(); toggleHudHidden(); }
+    else if (game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) {
+      if (c.startsWith('Arrow')) e.preventDefault();
+      keys.add(c);
+    }
     else if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault();
     return;
   }
@@ -568,6 +582,8 @@ function setTime(idx) {
 function cycleTime() { setTime(game.timeIdx + 1); }
 function setNight(v) { setTime(v > 0.5 ? 1 : 0); }   // legacy hook kept for the self-test API
 function resetToSpawn() { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); returnJetskisHome(); setCruise(false); player.teleport(0, 123.2, Math.PI); cam.yaw = 0; cam.pitch = 0.13; cam.dist = 9.0; toast('spawn'); }
+// get off a rental bike (if riding one) and leave it parked where it stopped — used before cruise / teleport / other rides
+function dismountBike() { if (game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike') { exitRide(); return true; } return false; }
 
 // ---------------------------------------------------------------- interactions
 const _v = new THREE.Vector3();
@@ -600,6 +616,8 @@ function findNearestInteractable() {
 }
 function boardRide(ride) {
   if (player.resting) player.endResting();
+  // boarding another ride while on a rental bike: get off the bike first (it stays parked where it is)
+  if (game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike' && game.activeRide !== ride) exitRide();
   game.mode = 'riding'; game.activeRide = ride;
   rideLook.yaw = 0; rideLook.pitch = 0;
   audio.unlock(); audio.rideStart(ride.id);
@@ -607,7 +625,8 @@ function boardRide(ride) {
   seat.add(player.root);
   player.root.position.set(0, -0.9, 0); player.root.rotation.set(0, 0, 0);
   player.setSitting(true);
-  player.setRidePose(ride.id === 'jetski' ? 'jetski' : null);   // hands on the handlebar while driving the jet ski
+  // hands on the handlebar while driving the jet ski / bicycle / motorcycle
+  player.setRidePose(ride.ridePose || (ride.id === 'jetski' ? 'jetski' : null));
   if (navigator.vibrate) { /* no-op on desktop */ }
 }
 function exitRide() {
@@ -667,6 +686,7 @@ function addDrinkToTable(type) {
 function interactPromptKey(it) {
   if (!it) return '';
   if (it.id === 'dog') return dog.promptKey();   // 'dog' (pat) / 'dog-pickup' (take the disc off the ground) / 'dog-throw' (throw it)
+  if (it.kind === 'vehicle') return it.id;       // one prompt template per vehicle (bike1..bike3 / moto1..moto2)
   if (it.id.startsWith('bench')) return 'bench';
   if (it.id.startsWith('lounge')) return 'lounge';
   return it.id;
@@ -769,6 +789,7 @@ function tryInteract() {
       else if (it.id === 'pendulum') toast('pendulum', 2600);
       else if (it.id === 'bumper') toast(isTouch ? 'bumper-touch' : 'bumper', 3200);
       else if (ride.kind === 'jetski') toast('jetski', 3200);
+      else if (ride.kind === 'bike') toast(ride.isMoto ? (isTouch ? 'moto-start-touch' : 'moto-start') : (isTouch ? 'bike-start-touch' : 'bike-start'), 3400);
     }
   }
 }
@@ -798,7 +819,8 @@ const cruiseCurve = new THREE.CatmullRomCurve3([
 let cruiseT = 0;
 function setCruise(on) {
   if (on) {
-    if (game.mode === 'riding') return;
+    if (game.mode === 'riding' && !(game.activeRide && game.activeRide.kind === 'bike')) return;
+    dismountBike();   // cruising while on a rental bike: get off first, the bike stays parked where it is
     if (player.resting) standUp();   // end any bench / lounger rest before leaving walk mode
     game.mode = 'cruise'; player.frozen = true; cruiseT = 0.02; audio.click(); toast('cruise');
   } else if (game.mode === 'cruise') {
@@ -1040,6 +1062,9 @@ const NAV_GROUPS = [['ride', '游乐设施'], ['landmark', '地标'], ['service'
 const navTargets = buildNavTargets(ctx.facilities, ctx.interactables);
 const navById = new Map(navTargets.map((t) => [t.id, t]));
 const facById = new Map(ctx.facilities.map((f) => [f.id, f]));
+// rental points get their own coral badge on the map / lists (see vehicles.js — two 租车点)
+const RENTAL_COLOR = '#ff8a5c';
+const targetColor = (t) => (t.icon === 'rental' ? RENTAL_COLOR : facilityColor(t.kind));
 const nav = { target: null, endpoint: null, arriveR: 0, waypoints: null, routeFrom: null, routeAt: 0, geomDist: 0, nextX: 0, nextZ: 0, arrowDeg: 0 };
 const navHud = $('nav-hud'), navArrow = $('nav-arrow'), navNameEl = $('nav-name'), navDistHud = $('nav-dist'), navDistNum = $('nav-dist-num'), navCancel = $('nav-cancel');
 const mmListBtn = $('mm-list-btn'), mmList = $('mm-list'), mmListRows = $('mm-list-rows'), mmListClose = $('mm-list-close');
@@ -1058,7 +1083,7 @@ const sideRows = new Map();        // id -> { btn, kmNum, t }
     for (const t of items) {
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'map-dest'; btn.dataset.id = t.id; btn.tabIndex = -1;
-      const dot = document.createElement('i'); dot.style.background = facilityColor(t.kind);
+      const dot = document.createElement('i'); dot.style.background = targetColor(t);
       const nm = document.createElement('span'); nm.className = 'map-dest-name'; nm.textContent = t.name;
       const km = document.createElement('span'); km.className = 'map-dest-km';
       const kmNum = document.createElement('b'); kmNum.className = 'km-num';
@@ -1078,7 +1103,7 @@ const sideRows = new Map();        // id -> { btn, kmNum, t }
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'mm-item'; btn.dataset.id = t.id; btn.tabIndex = -1;
     btn.setAttribute('aria-current', 'false');
-    const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = facilityColor(t.kind);
+    const dot = document.createElement('i'); dot.className = 'mm-dot'; dot.style.background = targetColor(t);
     const name = document.createElement('span'); name.className = 'mm-item-name'; name.textContent = t.name;
     const dist = document.createElement('span'); dist.className = 'mm-item-dist';
     const distNum = document.createElement('b'); distNum.className = 'mm-item-num';
@@ -1469,8 +1494,9 @@ function drawMinimap(t) {
     mctx.strokeStyle = '#f2b84b'; mctx.lineWidth = 6.8 * k; trace(); mctx.stroke();
     mctx.restore();
   }
-  // navigable facility markers (the wide zone dot is not a destination)
+  // navigable facility markers (the wide zone dot is not a destination); rental points draw as a bigger bike badge below
   for (const ft of navTargets) {
+    if (ft.icon === 'rental') continue;
     const p = mapXY(ft.x, ft.z);
     mctx.fillStyle = facilityColor(ft.kind);
     mctx.beginPath(); mctx.arc(p.X, p.Z, 8.4 * k, 0, 7); mctx.fill();
@@ -1479,6 +1505,25 @@ function drawMinimap(t) {
       const on = 0.5 + 0.5 * Math.sin(t * 5);
       mctx.strokeStyle = `rgba(242,184,75,${0.75 + 0.25 * on})`; mctx.lineWidth = 4.4 * k;
       mctx.beginPath(); mctx.arc(p.X, p.Z, (14.8 + on * 2.4) * k, 0, 7); mctx.stroke();
+    }
+  }
+  // rental-point badges (租车点（南）/（北）): coral disc + white bicycle glyph so both bays stand out on the minimap
+  for (const ft of navTargets) {
+    if (ft.icon !== 'rental') continue;
+    const p = mapXY(ft.x, ft.z), rr = 15 * k;
+    mctx.fillStyle = 'rgba(16,38,63,0.95)'; mctx.beginPath(); mctx.arc(p.X, p.Z, rr + 3.2 * k, 0, 7); mctx.fill();
+    mctx.fillStyle = RENTAL_COLOR; mctx.beginPath(); mctx.arc(p.X, p.Z, rr, 0, 7); mctx.fill();
+    mctx.strokeStyle = '#fff6e0'; mctx.lineWidth = 2.6 * k; mctx.lineCap = 'round'; mctx.lineJoin = 'round';
+    mctx.beginPath();
+    mctx.arc(p.X - rr * 0.36, p.Z + rr * 0.16, rr * 0.28, 0, 7);
+    mctx.moveTo(p.X + rr * 0.08, p.Z + rr * 0.16); mctx.arc(p.X + rr * 0.36, p.Z + rr * 0.16, rr * 0.28, 0, 7);
+    mctx.moveTo(p.X - rr * 0.36, p.Z + rr * 0.16); mctx.lineTo(p.X - rr * 0.08, p.Z - rr * 0.26); mctx.lineTo(p.X + rr * 0.2, p.Z - rr * 0.26); mctx.lineTo(p.X + rr * 0.36, p.Z + rr * 0.16);
+    mctx.moveTo(p.X + rr * 0.2, p.Z - rr * 0.26); mctx.lineTo(p.X - rr * 0.36, p.Z + rr * 0.16);
+    mctx.stroke();
+    if (nav.target && nav.target.id === ft.id) {
+      const on = 0.5 + 0.5 * Math.sin(t * 5);
+      mctx.strokeStyle = `rgba(242,184,75,${0.75 + 0.25 * on})`; mctx.lineWidth = 4.4 * k;
+      mctx.beginPath(); mctx.arc(p.X, p.Z, rr + (5 + on * 2.4) * k, 0, 7); mctx.stroke();
     }
   }
   // hovered marker (desktop mouse): cream highlight ring + name tooltip anchored above the dot
@@ -1605,14 +1650,16 @@ function frame() {
       }
     }
   }
-  // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind)
-  dog.update(dt, elapsed, game.mode);
+  // the pet dog trails the player (waits in place while riding / cruising; snaps back if left behind).
+  // While the player cycles / rides a motorcycle it keeps following like on foot — snap() catches it up if left behind.
+  const dogMode = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike' ? 'walk' : game.mode;
+  dog.update(dt, elapsed, dogMode);
   env.update(dt, player.pos, night, noon);
   fountain.update(dt, elapsed, night, show.visual);
   sea.update(dt, elapsed, night, noon);
   if (wasGround === false && player.onGround) audio.land();
   wasGround = player.onGround;
-  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
+  audio.update(dt, { rideId: game.mode === 'riding' && game.activeRide ? game.activeRide.id : null, coasterSpeed: rides.coaster.speedNow || 0, dropT: game.activeRide && game.activeRide.id === 'drop' ? game.activeRide.tNow || 0 : 0, jetskiSpeed: game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide.speedNow : 0, bikeSpeed: game.activeRide && game.activeRide.kind === 'bike' ? game.activeRide.speedNow : 0, ferrisDist: Math.hypot(player.pos.x + 62, player.pos.z - 6), carouselDist: Math.hypot(player.pos.x + 48, player.pos.z - 47), showLevel: show.level, showT: show.t, showActive: show.want, paradeLevel: parade.level, paradeT: parade.t, paradeRunning: parade.running });
 
   // --- prompt / interaction target (static template pool → toggle .on, never rewrite whole sentences) ---
   const restingNow = !!player.resting;
@@ -1625,6 +1672,7 @@ function frame() {
       const r = game.activeRide;
       if (r.id === 'carousel') promptKey = 'carousel-touch';
       else if (r.id === 'bumper') promptKey = 'bumper-touch';
+      else if (r.kind === 'bike') promptKey = r.isMoto ? 'moto-touch' : 'bike-touch';
       else { promptKey = 'ride-touch'; promptName = r.name; }
     } else if (game.mode === 'walk' && game.nearest) {
       promptKey = interactPromptKey(game.nearest);
@@ -1633,6 +1681,7 @@ function frame() {
     const r = game.activeRide;
     if (r.id === 'carousel') promptKey = 'carousel-desk';
     else if (r.id === 'bumper') promptKey = 'bumper-desk';
+    else if (r.kind === 'bike') promptKey = r.isMoto ? 'moto-desk' : 'bike-desk';
     else { promptKey = 'ride-desk'; promptName = r.name; }
   } else if (game.mode === 'walk' && game.nearest) {
     promptKey = interactPromptKey(game.nearest);
@@ -1664,7 +1713,7 @@ function frame() {
     }
     // drop 16: tight enough to ride the 35 m/s fall 1:1-ish (≈2.2 m / 0.06 s lag) yet smooth through the catch;
     // pendulum 18: stays on the gondola's arc (up to 19 m/s at the bottom) without whipping
-    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : game.activeRide.id === 'jetski' ? 7 : 4.5;
+    smooth = game.activeRide.id === 'coaster' ? 9 : game.activeRide.id === 'drop' ? 16 : game.activeRide.id === 'bumper' ? 8 : game.activeRide.id === 'pendulum' ? 18 : game.activeRide.id === 'jetski' ? 7 : game.activeRide.kind === 'bike' ? 8 : 4.5;
   } else if (game.mode === 'cruise') {
     cruiseT = (cruiseT + dt / 66) % 1;
     cruiseCurve.getPointAt(cruiseT, _desiredPos);
@@ -1698,7 +1747,8 @@ function frame() {
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
   const dropDive = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'drop' ? (game.activeRide.dive || 0) : 0;
   const jetFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? clamp(game.activeRide.speedNow / 14, 0, 1) * 6 : 0;
-  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive + jetFov;
+  const bikeFov = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'bike' ? clamp(game.activeRide.speedNow / (game.activeRide.isMoto ? 14.5 : 7.2), 0, 1) * (game.activeRide.isMoto ? 8 : 4) : 0;
+  const wantFov = game.mode === 'riding' && game.activeRide && game.activeRide.id === 'coaster' ? 70 : game.mode === 'cruise' ? 54 : 58 + 10 * dropDive + jetFov + bikeFov;
   if (Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * (dropDive > 0 ? 8 : 3)); camera.updateProjectionMatrix(); }
 
   // --- HUD (throttled to ~10 Hz) ---
@@ -1755,6 +1805,10 @@ window.__park = {
   get jetski() { return rides.jetski ? rides.jetski.state : null; },
   get jetskis() { return (rides.jetskiFleet || []).map((j) => j.state); },
   get jetskiFleet() { return rides.jetskiFleet || []; },
+  get vehicles() { return vehicles.states; },
+  get vehicleFleet() { return vehicles.list; },
+  get vehicleZones() { return vehicles.zones; },
+  returnVehiclesHome() { vehicles.returnHomeAll(); },
   mapArrowAngle() { return mapArrowAngle(); },
   facilities: ctx.facilities, interactables: ctx.interactables,
   get signAudit() { return signTextAudit; },   // every canvas sign-text draw: text/sub/canvas/box/glyph bounds

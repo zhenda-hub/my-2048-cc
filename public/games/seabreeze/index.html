@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>海风湾游乐园 · 第三人称 3D 漫游</title>
-  <meta name="description" content="第三人称 3D 海滨游乐园自由漫游：电脑 WASD 行走、手机横屏摇杆游玩，乘坐摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船和摩托艇；切到夜晚看喷泉与摩天轮灯光秀，还有定时巡游花车队伍，可自动巡航绕园一周。">
+  <meta name="description" content="第三人称 3D 海滨游乐园自由漫游：电脑 WASD 行走、手机横屏摇杆游玩，乘坐摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车、摆渡船和摩托艇；切到夜晚看喷泉与摩天轮灯光秀，还有定时巡游花车队伍，可自动巡航绕园一周；入口前庭左侧还停着自行车与摩托车可以自由骑行。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2310263f' stroke='%23f2b84b' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23e2604c'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -124,6 +124,19 @@
       <span class="pr-i" data-pr="dog">摸摸狗狗（免费）</span>
       <span class="pr-i" data-pr="dog-pickup">捡起飞盘（免费）</span>
       <span class="pr-i" data-pr="dog-throw">扔飞盘（免费）</span>
+      <span class="pr-i" data-pr="bike1">骑上自行车</span>
+      <span class="pr-i" data-pr="bike2">骑上自行车</span>
+      <span class="pr-i" data-pr="bike3">骑上自行车</span>
+      <span class="pr-i" data-pr="moto1">骑上摩托车</span>
+      <span class="pr-i" data-pr="moto2">骑上摩托车</span>
+      <span class="pr-i" data-pr="nbike1">骑上自行车</span>
+      <span class="pr-i" data-pr="nbike2">骑上自行车</span>
+      <span class="pr-i" data-pr="nbike3">骑上自行车</span>
+      <span class="pr-i" data-pr="nmoto1">骑上摩托车</span>
+      <span class="pr-i" data-pr="bike-desk">骑自行车 · W/S 前进刹车 · A/D 转向 · 按住 Shift 站起加速 · 下车 · 环视</span>
+      <span class="pr-i" data-pr="moto-desk">骑摩托车 · W/S 油门刹车 · A/D 转向 · 下车 · 拖动鼠标环视</span>
+      <span class="pr-i" data-pr="bike-touch">推摇杆骑车 · 点「跑」站起加速 · 点「互动」下车</span>
+      <span class="pr-i" data-pr="moto-touch">推摇杆骑车 · 点「互动」下车</span>
     </span></div>
     <div id="toast" role="status" aria-live="polite">
       <span class="toast-i" data-k="sprint-on">已开启奔跑：摇杆向前推一点就全速跑，再点一次取消</span>
@@ -164,6 +177,13 @@
       <span class="toast-i" data-k="dog-fetch">飞盘飞出去啦 · 狗狗冲上去追了</span>
       <span class="toast-i" data-k="dog-back">狗狗把飞盘叼回来了，抬头等你摸摸它</span>
       <span class="toast-i" data-k="dog-no-room">前面没地方扔飞盘，换个方向试试</span>
+      <span class="toast-i" data-k="bike-start">自行车出发！W/S 前进与刹车 · A/D 转向 · 按住 Shift 站起加速 · 按 E 停车</span>
+      <span class="toast-i" data-k="bike-start-touch">自行车出发！推摇杆骑行 · 点「跑」或推到底站起加速 · 点「互动」停车</span>
+      <span class="toast-i" data-k="moto-start">摩托车出发！W/S 油门与刹车 · A/D 转向 · 按 E 停车</span>
+      <span class="toast-i" data-k="moto-start-touch">摩托车出发！推左下摇杆骑行 · 点「互动」停车</span>
+      <span class="toast-i" data-k="bike-hit">撞到「<span class="toast-name"></span>」了，慢一点</span>
+      <span class="toast-i" data-k="bike-water">前面是海边了，掉头吧</span>
+      <span class="toast-i" data-k="bike-bound">前面是园区边界，掉头吧</span>
       <span class="toast-i" data-k="welcome">欢迎来到海风湾游乐园！全场设施免费畅玩，无需购票——直接去坐摩天轮、过山车吧</span>
       <span class="toast-i" data-k="fs-unsupported">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span>
       <span class="toast-i" data-k="show-start">夜间灯光秀开始了！喷泉、摩天轮轮缘灯、舞台光束与主街串灯随音乐律动</span>
@@ -220,7 +240,7 @@
       <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>移动</span></div>
       <div><kbd>Shift</kbd><span>奔跑</span><kbd>Space</kbd><span>跳跃</span></div>
       <div><kbd>鼠标</kbd><span>转视角</span><kbd>滚轮</kbd><span>缩放</span></div>
-      <div><kbd>E</kbd><span>互动 / 上下设施</span><kbd>R</kbd><span>回入口</span></div>
+      <div><kbd>E</kbd><span>互动 / 上下设施 · 自行车与摩托车</span><kbd>R</kbd><span>回入口</span></div>
       <div class="keys-map"><kbd>F</kbd><span>地图</span><kbd>L</kbd><span>目的地</span><kbd>↑↓</kbd><span>选择</span><kbd>Enter</kbd><span>前往</span><kbd>Esc</kbd><span>关闭</span><kbd>U</kbd><span>清屏</span><kbd>V</kbd><span>灯光秀</span><kbd>P</kbd><span>巡游</span></div>
     </aside>
 
@@ -268,6 +288,7 @@
           <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面端同样如此）。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>
           <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁点「互动」骑上摩托艇：左下摇杆向上推加速、向下拉减速 / 倒车、左右推转向，松手滑行减速；可开到三面海上的椰风岛、海鸥岛、听潮岛、珊瑚岛，再点「互动」在最近的沙滩或岛岸下艇，站在岸边再点「互动」回到艇上；快开到海域边界或岸边浅滩时，屏幕上方会提前出现警示并显示剩余距离（地图上的虚线是海区边界）</p>
+          <div><kbd>自行车 / 摩托车</kbd></div><p>园区有两个「租车点 · 免费骑行」：一个在入口前庭左侧（大门左边，地图下方）的木栅栏车位，停着 3 辆自行车和 2 辆摩托车（红 / 蓝）；另一个在北侧观景台步道旁（地图上方），停着 3 辆自行车和 1 辆摩托车（黄）。小地图和大地图上两个租车点都有橙色自行车徽标，也可以在目的地列表里选「租车点（南）/（北）」导航过去。走近最近的车上会出现「骑上自行车」或「骑上摩托车」提示，点提示条或右下「互动」键上车。骑行时左下摇杆向上推 = 前进 / 加速，向下拉 = 刹车 / 倒车，左右推 = 转向（摩托车加速快、速度可达自行车两倍并带侧倾）；松手滑行减速。自行车有两种骑法：坐着平稳骑约 7 m/s；点右下「跑」键（或把摇杆推到底）会站起来加速蹬，约 10 m/s（比步行奔跑快、比摩托车慢），松开「跑」键或摇杆推回一半就坐回车座。可拖动画面环视，撞到围栏 / 建筑 / 设施会被挡住，开到海边或园区边界会停下并提示，不会骑进海里；再点「互动」下车，车会停在你身边，等红灯 / 逛完回来再点「互动」继续骑。骑别的设施、巡航或传送时会自动下车，车留在原地；小狗会一路跟着你跑</p>
           <div><kbd>灯光秀</kbd></div><p>把时段切到夜晚，约 2 秒后夜间灯光秀自动开始：喷泉随节拍变色、摩天轮轮缘灯追逐、海滨舞台光束与频闪、主街串灯和灯塔光束联动，并响起节日音乐，约 72 秒一轮循环。右上第二行「✦ 灯光秀」按钮或外接键盘 V 可随时开关 / 重看（白天按会先切到夜晚）；切回黄昏或正午时平滑结束并恢复原样</p>
           <div><kbd>巡游</kbd></div><p>巡游队伍（领队、旗手、气球、鼓手、小丑、舞者与花车）约每 90 秒从入口广场出发：沿主街南下 → 绕中央花园喷泉环 → 沿主街返回，全程约 80 秒；右上第二行「♪ 巡游」按钮或外接键盘 P 可立即开始 / 停止。队伍不阻挡角色，可从中间穿行</p>
           <div><kbd>F</kbd> <kbd>L</kbd></div><p>外接键盘：F 放大 / 收起园区导览大地图；L 开关目的地列表（放大时聚焦侧边栏列表第一行）</p>
@@ -286,6 +307,7 @@
         <div><kbd>E</kbd> 宠物犬</div><p>走到宠物犬旁按 <kbd>E</kbd>：角色会先平滑转身面向小狗再蹲下摸头（狗狗坐下眯眼、摇尾、开心蹦跳，1 秒后可再摸）。飞盘在地上且距你 2m 内时，提示为「捡起飞盘（免费）」，按 <kbd>E</kbd> 弯腰把飞盘捡到手里；手里有飞盘时提示为「扔飞盘（免费）」，按 <kbd>E</kbd> 做抛掷动作，沿<b>角色面朝的方向</b>把飞盘抛物线扔到前方 5–8 m 的可行走陆地（先走两步 / 转向再按 E 就能选方向；若面朝海或建筑会自动往两侧找，实在没地方会提示换方向并保留飞盘在手上），狗狗追过去叼起、跑回你脚边放下，坐下来摇尾等你再摸；乘坐设施 / 巡航 / 开摩托艇时不触发，手里的飞盘会放到脚边、飞着的会落地</p>
         <div><kbd>E</kbd> 长椅 / 躺椅</div><p>长椅 / 躺椅：靠近长椅或沙滩躺椅按 E 坐下 / 躺下休息，再按 E、按 Space 或按移动键起身；休息时仍可拖动鼠标转视角看天</p>
         <div><kbd>设施介绍</kbd></div><p>第一次走到设施附近会在屏幕上方显示「ⓘ 设施名」名称提示（几秒后自动收起）；直接单击场景里的设施可打开完整介绍卡片，× 关闭或 8 秒后自动收起</p>
+        <div><kbd>自行车 / 摩托车</kbd></div><p>园区有两个「租车点 · 免费骑行」：南门（入口前庭西侧、大门左边）有 3 辆自行车（珊瑚红 / 青绿 / 芥末黄）和 2 辆摩托车（红 / 蓝）；北侧观景台步道旁（地图上方）有 3 辆自行车（蓝 / 橙 / 绿）和 1 辆黄色摩托车。两个租车点在小地图 / 大地图 / 导览图上都有橙色自行车的租车点标记，也进了小地图的目的地列表（「租车点（南）」「租车点（北）」，可点选导航）。走近最近的一辆按 <kbd>E</kbd> 上车（自行车约 26 km/h、转向灵活；摩托车约 52 km/h、加速快带侧倾）。骑行时 <kbd>W</kbd> 前进、<kbd>S</kbd> 刹车 / 倒车、<kbd>A</kbd> / <kbd>D</kbd> 转向（或方向键），松手滑行减速，拖动鼠标环视；自行车有两种骑法：默认坐在车座上平稳蹬（约 7.2 m/s），<b>按住 <kbd>Shift</kbd></b> 会站起来蹬、踏频更快并带轻微左右摆动，速度提到约 10 m/s（比奔跑 6.6 m/s 快、比摩托车慢），松开 <kbd>Shift</kbd> 坐回车座并缓回到 7.2 m/s；沿园区地面骑，撞到围栏 / 建筑 / 设施会被挡住并反弹，开到海边或园区边界会自动停下并提示，不会进水；再按 <kbd>E</kbd> 下车回到车旁，车停在原地，再按 <kbd>E</kbd> 可继续骑另一辆。进入其它乘坐 / 巡航 / 传送时会自动下车并把车留在原地</p>
         <div><kbd>摩托艇</kbd></div><p>金湾沙滩水线旁可骑海风摩托艇：W 油门、S 刹车/倒车、A 左转、D 右转，松手滑行减速，拖动鼠标环视；三面环海都可以开：东海的椰风岛 / 海鸥岛、北海的听潮岛、南海的珊瑚岛，按 E 在最近的沙滩或岛岸下艇，再按 E 原地回到艇上；接近海域边界或岸边浅滩时屏幕上方会提前预警并显示剩余距离，地图外框的虚线就是海区边界</p>
         <div><kbd>小地图</kbd></div><p>地图下方按钮栏：目的地（L）/ 地图（F，放大到带侧边栏的大地图）/ + −，或在小地图上滚轮；鼠标悬停标记会高亮并显示名称；点设施标记、目的地按钮或侧边栏列表开始导航：地图画出步行路线，导航条箭头按相对镜头朝向指路并显示实时距离，到达自动结束</p>
         <div><kbd>F</kbd></div><p>放大园区导览大地图，焦点直接落到侧边栏目的地列表（优先当前选中项，否则第一行）；再按 F 收起并把焦点还给「地图」按钮。打开地图时会清空按住的移动键</p>
@@ -304,7 +326,7 @@
         <div><kbd>全屏</kbd></div><p>右上角「⛶ 全屏」按钮进入 / 退出全屏（隐藏浏览器地址栏与标签栏，画面按窗口尺寸重排）；全屏时按钮显示「⤢ 退出」，按 Esc 同样退出全屏；点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面与触屏相同）</p>
       </div>
       <h3>推荐路线</h3>
-      <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩；气球小铺就在前庭，宠物犬也在广场等你摸头、捡飞盘来扔）→ 市集主街逛摊位（海风小吃等）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩（木栈道旁的海风饮料站，咖啡 / 鲜榨果汁免费，买完会摆到旁边沙滩休憩区的小桌上；还可骑海风摩托艇出海，去往椰风岛、海鸥岛、听潮岛、珊瑚岛）→ 海风码头乘摆渡船环灯塔。</p>
+      <p class="help-route">正门拱门 → 入口广场（免票入园，直接开玩；大门左边的前庭有「租车点 · 免费骑行」（3 辆自行车 + 2 辆摩托车），北侧观景台步道旁还有第二个租车点（3 辆自行车 + 1 辆摩托车），骑上车就能逛园；气球小铺也在前庭，宠物犬在广场等你摸头、捡飞盘来扔）→ 市集主街逛摊位（海风小吃等）→ 中央花园喷泉 → 机械游乐区（摩天轮、过山车、跳楼机、大摆锤、旋转木马、碰碰车）→ 滨海步道与金湾沙滩（木栈道旁的海风饮料站，咖啡 / 鲜榨果汁免费，买完会摆到旁边沙滩休憩区的小桌上；还可骑海风摩托艇出海，去往椰风岛、海鸥岛、听潮岛、珊瑚岛）→ 海风码头乘摆渡船环灯塔。</p>
       </div>
       <div class="help-foot"><button id="help-close" type="button">开始游玩</button></div>
     </div>

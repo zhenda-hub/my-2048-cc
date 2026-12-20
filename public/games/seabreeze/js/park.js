@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.js';
 import { GeoBuilder, walkH, natH, shoreX, northShore, southShore, ISLANDS } from './world.js';
 import { rng, drawSignText } from './textures.js';
+import { RENTAL_MARKS } from './vehicles.js';
 
 // ============================ shared furniture ============================
 export function lamp(B, col, fx, x, z, o = {}) {
@@ -1115,6 +1116,19 @@ export function drawParkMap(c, size, opts = {}) {
     x.save(); x.translate(X(m.x), Z(m.z)); x.rotate(-m.ry);
     x.fillStyle = '#b8482f'; x.fillRect(-3.0 * sc, -2.1 * sc, 6.0 * sc, 4.2 * sc);
     x.restore();
+  }
+  // rental points (south forecourt + north lookout path): coral badge with a little bicycle glyph
+  for (const m of RENTAL_MARKS) {
+    const px = X(m.x), pz = Z(m.z), rr = Math.max(8, 3.9 * sc);
+    x.fillStyle = '#10263f'; x.beginPath(); x.arc(px, pz, rr + 2.4, 0, 7); x.fill();
+    x.fillStyle = '#ff8a5c'; x.beginPath(); x.arc(px, pz, rr, 0, 7); x.fill();
+    x.strokeStyle = '#fff6e0'; x.lineWidth = Math.max(1.6, rr * 0.24); x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath();
+    x.arc(px - rr * 0.36, pz + rr * 0.16, rr * 0.28, 0, 7);
+    x.moveTo(px + rr * 0.08, pz + rr * 0.16); x.arc(px + rr * 0.36, pz + rr * 0.16, rr * 0.28, 0, 7);
+    x.moveTo(px - rr * 0.36, pz + rr * 0.16); x.lineTo(px - rr * 0.08, pz - rr * 0.26); x.lineTo(px + rr * 0.2, pz - rr * 0.26); x.lineTo(px + rr * 0.36, pz + rr * 0.16);
+    x.moveTo(px + rr * 0.2, pz - rr * 0.26); x.lineTo(px - rr * 0.36, pz + rr * 0.16);
+    x.stroke();
   }
   // border
   x.strokeStyle = opts.border || '#1f3556'; x.lineWidth = Math.max(2, size * 0.012); x.strokeRect(1, 1, size - 2, size - 2);

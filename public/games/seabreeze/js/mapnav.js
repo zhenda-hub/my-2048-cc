@@ -42,6 +42,7 @@ export function clientToMapWorld(clientX, clientY, rect, size = MAP_SIZE) {
 const RAW_NODES = [
   // entrance, forecourt & plaza
   ['p_spawn', 0, 122], ['p_steps', 0, 114], ['p_gate', 0, 103.5], ['p_plaza_e', 10, 102.35], ['p_plaza_n', 0, 96.2],
+  ['fc_west', -31.8, 122.2],   // west forecourt in front of the south rental bay
   // main street (x = 0 is clear between the two stall rows)
   ['m92', 0, 92], ['m80', 0, 80], ['m68', 0, 68], ['m56', 0, 56], ['m44', 0, 44], ['m32', 0, 32], ['m20', 0, 20], ['m8', 0, 8], ['m_m4', 0, -4], ['m15', 0, -15],
   // east-west garden path at z = -18 + gate openings
@@ -79,7 +80,7 @@ const RAW_NODES = [
 
 const RAW_EDGES = [
   // entrance + main street
-  ['p_spawn', 'p_steps'], ['p_steps', 'p_gate'], ['p_spawn', 'south_beach'], ['p_gate', 'p_plaza_e'], ['p_gate', 'p_plaza_n'], ['p_plaza_n', 'm92'],
+  ['p_spawn', 'p_steps'], ['p_steps', 'p_gate'], ['p_spawn', 'south_beach'], ['p_spawn', 'fc_west'], ['p_gate', 'p_plaza_e'], ['p_gate', 'p_plaza_n'], ['p_plaza_n', 'm92'],
   ['m92', 'm80'], ['m80', 'm68'], ['m68', 'm56'], ['m56', 'm44'], ['m44', 'm32'], ['m32', 'm20'], ['m20', 'm8'], ['m8', 'm_m4'], ['m_m4', 'm15'],
   ['m15', 'g_cross_mid'], ['g_cross_mid', 'g_cross_w'], ['g_cross_mid', 'g_cross_e'], ['g_cross_mid', 'fs'],
   // fountain ring
@@ -189,6 +190,8 @@ const NAV_OVERRIDES = {
   bumper: { x: -102, z: 9.6, arrive: 5.0 },
   drinks: { x: 56.8, z: 16, arrive: 4.5 },
   rest: { x: 63.8, z: 5.0, arrive: 4.0 },
+  'rental-south': { x: -31.8, z: 121.4, arrive: 3.2 },   // forecourt in front of the south rental bay
+  'rental-north': { x: 3.4, z: -100.6, arrive: 3.0 },    // north lookout path beside the north rental bay
 };
 
 // Resolve a facility to its navigation endpoint + arrival radius.
