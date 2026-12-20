@@ -18,6 +18,8 @@
 
 每局顶栏点 **🤖** 交给机器人，再点一次（变成 🛑）交回手动。2048 机器人破 2048 后不会停，会继续冲 4096 / 8192 / 16384。
 
+**海风湾游乐园 3D** 的完整玩法与设计说明见 [public/games/seabreeze/README.md](public/games/seabreeze/README.md)（[English](public/games/seabreeze/README.en.md)）。
+
 ## 机器人是怎么做到的
 
 **2048** — 16bit 行表预计算走子 + expectimax（概率剪枝 `1e-4`、置换表、30ms 时间预算的迭代加深）+ 经典启发式（空格 270 / 合并机会 700 / 单调性 47 / 总和惩罚 11）。细节见 [docs/2048-bot.md](docs/2048-bot.md)。

@@ -18,6 +18,8 @@ Play online: <https://zhenda-hub.github.io/my-2048-cc/>
 
 Hit **🤖** in a game's top bar to hand over to the bot; hit it again (🛑) to take back control. The 2048 bot does not stop at 2048 — it keeps going for 4096 / 8192 / 16384.
 
+For the full player's guide and design notes on **Sea Breeze Bay 3D**, see [public/games/seabreeze/README.en.md](public/games/seabreeze/README.en.md) ([中文](public/games/seabreeze/README.md)).
+
 ## How the bots work
 
 **2048** — 16-bit row lookup tables for moves + expectimax (probability pruning at `1e-4`, transposition table, iterative deepening inside a 30 ms budget) with the classic heuristic (empty cells 270 / merge chances 700 / monotonicity 47 / sum penalty 11). Details: [docs/2048-bot.md](docs/2048-bot.md).
