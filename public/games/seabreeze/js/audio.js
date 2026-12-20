@@ -30,8 +30,10 @@ export function createAudio() {
   // Every jet ski of the fleet shares the engine loop: ids start with "jetski" (jetski / jetski2 / jetski3 …).
   const isJetski = (id) => typeof id === 'string' && id.indexOf('jetski') === 0;
   // Front-court rental vehicles: bicycles 'bike1..' (bell + chain whirr) and motorcycles 'moto1..' (soft low engine).
-  const isBike = (id) => typeof id === 'string' && id.indexOf('bike') === 0;
-  const isMoto = (id) => typeof id === 'string' && id.indexOf('moto') === 0;
+  // Both rental points use the same fleet: south 'bike1..3 / moto1..2', north 'nbike1..3 / nmoto1'. The old
+  // startsWith('bike'/'moto') check missed the north 'n'-prefixed ids -> nmoto1 was silent and nbike* never rang.
+  const isBike = (id) => typeof id === 'string' && /^(?:n)?bike\d*$/.test(id);
+  const isMoto = (id) => typeof id === 'string' && /^(?:n)?moto\d*$/.test(id);
   // Drop tower timeline, kept in sync with rides.js: free fall starts at 7.3 s and the carriage hits the catch at 8.95 s.
   const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
   const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null,
@@ -97,12 +99,14 @@ export function createAudio() {
     jf.type = 'lowpass'; jf.frequency.value = 210; jf.Q.value = 0.7; jg.gain.value = 0;
     jo.connect(jf); jo2.connect(jg2); jg2.connect(jf); jf.connect(jg); jg.connect(sfx); jo.start(); jo2.start();
     state.jetskiOsc = jo; state.jetskiOsc2 = jo2; state.jetskiFilter = jf; state.jetskiGain = jg;
-    // motorcycle engine (front-court rentals): same soft recipe as the jet ski but lower and quieter — triangle main
-    // tone + a 0.25-gain detuned sawtooth growl through a low lowpass (Q 0.7, cutoff ≤ 420 Hz), fundamental 42–104 Hz.
+    // motorcycle engine (front-court rentals): same soft recipe as the jet ski but a bit lower — triangle main
+    // tone + a 0.25-gain detuned sawtooth growl through a low lowpass (Q 0.7, cutoff ≤ 520 Hz), fundamental 52–112 Hz.
+    // (Was 42–104 Hz / cutoff 150–410 Hz / gain 0.014–0.064: idle peak sat at −37 dBFS on sfx, 11 dB under the surf
+    //  bed, and 42 Hz + 150 Hz lowpass is below what laptop/phone speakers reproduce -> "riding the moto has no sound".)
     const mo = ctx.createOscillator(), mo2 = ctx.createOscillator(), mg2 = ctx.createGain(), mf = ctx.createBiquadFilter(), mg = ctx.createGain();
-    mo.type = 'triangle'; mo.frequency.value = 42; mo.detune.value = -4;
-    mo2.type = 'sawtooth'; mo2.frequency.value = 42; mo2.detune.value = 6; mg2.gain.value = 0.25;
-    mf.type = 'lowpass'; mf.frequency.value = 150; mf.Q.value = 0.7; mg.gain.value = 0;
+    mo.type = 'triangle'; mo.frequency.value = 52; mo.detune.value = -4;
+    mo2.type = 'sawtooth'; mo2.frequency.value = 52; mo2.detune.value = 6; mg2.gain.value = 0.25;
+    mf.type = 'lowpass'; mf.frequency.value = 220; mf.Q.value = 0.7; mg.gain.value = 0;
     mo.connect(mf); mo2.connect(mg2); mg2.connect(mf); mf.connect(mg); mg.connect(sfx); mo.start(); mo2.start();
     state.motoOsc = mo; state.motoOsc2 = mo2; state.motoFilter = mf; state.motoGain = mg;
     // bicycle chain whirr: pink noise through a gentle bandpass, silent until a bike is ridden (volume follows speed)
@@ -186,9 +190,9 @@ export function createAudio() {
       }
       else if (isBike(id)) api.bikeBell();
       else if (isMoto(id)) {
-        // motorcycle engine catching: a short low triangle rev (mirrors the soft jet ski start, lower and quieter)
-        tone('triangle', 36, 86, t, 0.3, 0.1, sfx, 0.06);
-        tone('sine', 72, 172, t + 0.02, 0.22, 0.03, sfx, 0.05);
+        // motorcycle engine catching: a short low triangle rev (mirrors the soft jet ski start, lower and softer)
+        tone('triangle', 44, 100, t, 0.3, 0.1, sfx, 0.06);
+        tone('sine', 88, 200, t + 0.02, 0.22, 0.03, sfx, 0.05);
       }
     },
     rideStop() {
@@ -473,14 +477,16 @@ export function createAudio() {
         if (state.jetskiOsc2) state.jetskiOsc2.frequency.setTargetAtTime(f, t, 0.12);
         state.jetskiFilter.frequency.setTargetAtTime(210 + sp * 440, t, 0.12);
       } else if (state.jetskiGain) state.jetskiGain.gain.setTargetAtTime(0, t, 0.1);
-      // motorcycle engine loop (front-court rentals): level / pitch follow the bike speed; low, soft, never shrill
+      // motorcycle engine loop (front-court rentals): level / pitch follow the bike speed; low, soft, never shrill.
+      // Idle 0.024 @ 52 Hz / cutoff 220 -> full throttle 0.086 @ 112 Hz / cutoff 520: audible over the surf bed
+      // (~−30 → −19 dBFS sfx peak) yet still lower and softer than the jet ski (58–128 Hz, cutoff 210–650, 0.020–0.090).
       if (on && isMoto(state.rideId) && state.motoGain) {
         const sp = Math.min(1, (pos.bikeSpeed || 0) / 14.5);
-        const fm = 42 + sp * 62;
-        state.motoGain.gain.setTargetAtTime(0.014 + sp * 0.05, t, 0.1);
+        const fm = 52 + sp * 60;
+        state.motoGain.gain.setTargetAtTime(0.024 + sp * 0.062, t, 0.1);
         state.motoOsc.frequency.setTargetAtTime(fm, t, 0.12);
         if (state.motoOsc2) state.motoOsc2.frequency.setTargetAtTime(fm, t, 0.12);
-        state.motoFilter.frequency.setTargetAtTime(150 + sp * 260, t, 0.12);
+        state.motoFilter.frequency.setTargetAtTime(220 + sp * 300, t, 0.12);
       } else if (state.motoGain) state.motoGain.gain.setTargetAtTime(0, t, 0.1);
       // bicycle chain whirr + soft sprocket ticks while rolling (quiet, filtered)
       if (on && isBike(state.rideId) && state.bikeGain) {
