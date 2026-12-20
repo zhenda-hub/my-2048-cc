@@ -15,7 +15,7 @@
 | `js/islands.js` | 四座可登小岛的主题化布置（`buildIslands(ctx)`，`sea.js` 在沙穹之后调用，全部合批进 `B` 静态几何）：草坪贴合 `islandH()`、凉亭 / 观鸟台 / 灯塔亭 / 花棚、真实休息点（`pushRestPoint`）、石板 / 木板小径、棕榈、花坛、路灯（夜亮）、双语岛名牌、救生圈、彩旗、礁石；`__park.islandFeatures` 暴露各岛设施坐标 |
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
 | `js/vehicles.js` | 两个租车点（南：前庭西侧 `bike1..3 / moto1..2`；北：观景台步道旁 `nbike1..3 / nmoto1`，共 9 辆）：低多边形造型、地面驾驶物理、`col.resolve` 碰撞 / 水边 / 园区边界阻挡、追尾相机、上下车落点、停车区静态装饰、两处租车点设施与地图标记 `RENTAL_MARKS`；`__park.vehicles / vehicleZones` |
-| `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
+| `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频（`npc.js` 的 152 个游客路线在加载时按 `col` 碰撞体 + 干地重算，见「游客 NPC 寻路遵守障碍 / 水域」） |
 | `js/swimfx.js` | 游泳水面特效：固定池涟漪环（14）+ 水花水滴（InstancedMesh 24）+ 潜水气泡（InstancedMesh 24），`createSwimFx(scene)` → `{ ripple, splash, bubble, update, counts }`，`__park.swimFx` 暴露计数 |
 | `js/reef.js` | 水下生态：静态珊瑚 / 海葵 / 海星 / 贝壳 / 砗磲 / 海胆 / 礁石并入 `ctx.B`（0 额外 draw call）+ 鱼群（1 个 InstancedMesh 168 条、12 群、靠近受惊散开）+ 随浪摇摆海草（InstancedMesh 220 片）+ 漂浮水母（InstancedMesh 16 只，夜间微光）；`__park.reef / reefFish() / reefSchool()` |
 | `js/fishing.js` | 钓鱼：鱼竿 / 鱼线 / 浮标 / 跃出水面的渔获模型 + 抛竿→等待→咬钩→收线→渔获状态机与 10 种鱼图鉴（`FISH_SPECIES`、`rollSpecies()`）；`__park.fishing` 调试接口 |
@@ -1385,6 +1385,46 @@ return h0 * (1 - b) + hNS * b * corner;
 - **不变量**：`M` 静音 `master.gain 0`、采样全 0，恢复 0.55；`sfx` 乘坐旋转木马 `rideStart` peak **0.1196（−18.4 dB）** 与改前一致；`amb` 海浪 −22.7 dB 不变。
 - `npm run check:games`（23 文件 / 24 段脚本）、`npm run build`、`npm run test:run`（78 passed）全绿；联动验证走 preview 端口 5942（worktree 的 `dist`）。
 
+
+## 游客 NPC 寻路遵守障碍 / 水域（`js/npc.js` + `main.js`）
+
+**症状**：游客直接穿过海风喷泉水池、走进售货亭 / 摊位 / 长椅 / 花坛 / 游乐设施。根因是 `createCrowd` 的手工路线只是意图点，采样时只做线性插值，**从不查碰撞**，而点位的摆放本身也有多处压在障碍上（喷泉环 r 15.9–17.3 与座椅 / 花坛重叠、摩天轮平台与钟楼花钟前、摊位前 `x=±8` 正好在花盆里、沙滩舞台 / 救生站 / 旋转木马 / 碰碰车 / 巡游路线之外的机械区环路等）。
+
+**排查**（Playwright headless Chrome，`__park.crowd.npcs` 10 Hz 采样 30 s = 300 帧 × 152 个 NPC，按 `world.js` 同一套圆 / OBB 数学、身体半径 0.26 判穿透，读 `__park.col.items`）：命中 **17 类碰撞体、4,385 个 NPC·帧次**（同一 NPC 同时压两个碰撞体算两次）：
+
+| 碰撞体 tag | 位置 | NPC·帧次 | NPC 数 | 说明 |
+|---|---|---|---|---|
+| `planter` | 主街 `x=±7.9` 花盆、花园花岛 | 1655 | 12 | 5 个摊位浏览站位 + 花园 / 步道环线穿越 |
+| `fountain` | `(2,-45)` r 8.55 | 669 | 6 | 最远进到池心 8.37 m（花园 8 条环线的弦 + 半径 15.9/16.6/17.3 与座椅/花坛错位后的路线） |
+| `carousel` | `(-48,47)` r 10.4 | 344 | 3 | 机械区横穿车道 |
+| `bench` | 主街 / 花园 / 广场 / 观景台 | 319 | 9 | 花园环线弦线切长椅、主街长椅浏览 |
+| `ferris-platform` | 摩天轮站台 | 307 | 2 | 摩天轮排队站位与侧环线压在站台上 |
+| `clock` | 花钟 `(19,-98)` r 5.2 | 300 | 1 | 看钟的游客站在花钟圆心旁 |
+| `stall` | 摊位 | 296 | 4 | 前庭气球摊 / 步道小吃摊的环线和站姿 |
+| `gate` / `booth` | 正门柱 / 游客中心 | 135 / 122 | 2 / 3 | 广场环线 `z=99/108` 与入口柱、游客中心重叠 |
+| `stage` | 沙滩舞台 | 65 | 2 | 沙滩闲站游客直接站在舞台上 |
+| `flowerbed` | 花园花坛 | 60 | 3 | 花园外环线 r 17.3 穿过花坛 |
+| `lifeguard` | 救生站 | 38 | 2 | 沙滩斜穿路线 |
+| `bin` / `fence` / `flag` / `tree` / `sign` / `lamp` | 垃圾桶 / 围栏 / 旗杆 / 树 / 牌 / 路灯 | 21 / 20 / 15 / 15 / 2 / 2 | 共 10 | 半径 0.24–0.4 的小碰撞体被路线擦过 |
+
+水域与边界：原路线最东只到沙滩 `x=86`（岸线 `shoreX(z) ≥ 99.5`）、码头 `x≤152.5`（`z 19.2/20.7` 在栈桥内）、最远 `z=-102.2 / 124`，全部在 `WORLD` 内、不在水里——**没有下海 / 出界**（Brute-force 采样同样 0）。巡游队伍（`parade.js` 独立路线）与宠物犬（`dog.js` 已用 `col.resolve` + `isDeepWater`）不在本次问题范围内，复核无穿透。
+
+**改法**（统一在 `npc.js`，`main.js` 只多传一个 `col`：`createCrowd(scene, col)`）：
+
+1. **路线一律在加载时重算**（`createCrowd` 内的一次性 `routeAll`，之后每帧采样不变）：
+   - 可行走网格：全部路线包围盒外扩 8 m，1 m 网格；格心须 `walkH(x,z) >= 0`（干地 / 广场 / 栈道 / 码头，**不下水**）且在 `WORLD` 内；对 `col.items`（静态碰撞体，含初始停放的车辆，与 `world.js` 同一套圆 / OBB 判定）做 **0.34 m 净空**判定。
+   - 每段原始 intent（车道 `a→b`、环线相邻点、站姿点）先 `nearestFree` 吸附到最近的可站立点（站姿点被吸到障碍外缘，**朝向不变**），再尝试直线；直线被挡（精确胶囊 / OBB / 干地检测，段内 0.25 m 采样 `walkH`）才用 8 邻域 A*（不切角、障碍邻格 1.7× 代价让它走步道中间），最后拉直（string-pull，同样用精确检测），得到的新折线**每一段都 0.34 m 净空**。
+   - 结果：环线绕开花坛 / 长椅 / 花盆 / 喷泉，车道绕过旋转木马 / 站台 / 摊位 / 舞台等；摊位浏览者从花盆里被挪到花盆旁仍面朝摊位，摩天轮 / 过山车 / 跳楼机 / 码头排队点与看钟游客各自挪出障碍物边缘。
+   - 开销：只在加载时算一次，没有阻挡的段直接直线通过（不跑 A*）；实测页面启动从 ~1.11 s 到 ~1.25 s（**+0.14 s**），每帧成本不变（仍是 152 个 NPC 的折线采样 + 9 辆可移动车辆（`veh-*`）圆的小循环）。
+2. **动态碰撞体**（可骑走的自行车 / 摩托车 `veh-*`）：运行时对停着的车做圆推离（`r + 0.3`），玩家把车停在 NPC 路线上也不会穿过去。
+3. 路线数据结构统一成 `n.route`（折线）+ `n.seglen / n.total`，`kind` 仍保留 `loop / lane / stand` 仅作调试分类；`sample()` 对 `lane` 按原逻辑沿折线往返、`loop` 环形、`stand` 固定点，朝向平滑（`dt*6`）、停留（dwell）逻辑原样保留。`world.js` 的 `Colliders.resolve` 没改，玩家 / 车辆 / 狗行为不变。
+
+**验收**（Playwright headless Chrome，桌面 1440×900 + 触屏 844×390；脚本 `.agents/npc-verify.mjs` / `.agents/npc-scan.mjs`（gitignored），preview 5987）：
+
+- **穿透**：改后 35 s × 10 Hz（桌面 53,048 / 触屏 53,200 NPC·样本）对全部静态碰撞体（半径 0.26 与 0.34 两档）**命中 0 / 0**；对 152 条新路线按 0.1 m 步长扫描 **151,820 个采样点命中 0**；水里 0、越界 0；离喷泉池心最近 **9.07 m**（= 8.55 + 0.34 净空 + 步长）。改前同脚本 30 s 为 4,385 命中 / 17 类。
+- **仍正常走动 / 不卡死 / 不抖动**：116 个行走 NPC 的位置（loop 45 / lane 71）35 s 内每人移动 **21.7–57.7 m（均值 44.8 m，最慢的 0.62 m/s 漫步者理论 21.7 m）**，0 个卡死；相邻 100 ms 位移最大 **0.203 m**（无瞬移）；方向抖动专项（`.agents/npc-jitter.mjs`，12 s × 10 Hz 逐 NPC 统计换向与最大步长）没有在拐角来回抖的 NPC（较高的换向计数只是直线上的坐标符号噪声，路径长度与 `speed × 时间` 吻合）；36 个站姿 NPC 位移 0（被挪出障碍物后原地站住）。pageerror 0、console error 0。
+- **截图**（`.agents/shots/`）：`npc-before-fountain-north|fountain-east|beach|street-stalls|carousel-1440x900.png` 与对应 `npc-after-*-1440x900.png`，另 `npc-after-{fountain-north,fountain-east,beach}-844x390.png`。改前可见：NPC 站在喷泉池沿 / 花坛 / 花盆 / 沙滩舞台上、走在旋转木马圆台里；改后全部在障碍外侧的步道 / 沙滩上，环线仍绕喷泉走。
+- **回归**：`npm run check:games`、`npm run build`、`npm run test:run` 全绿。
 
 ## 已知取舍
 

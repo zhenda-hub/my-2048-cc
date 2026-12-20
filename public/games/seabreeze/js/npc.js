@@ -1,10 +1,11 @@
-// Instanced visitor crowd (~80 NPCs): walking loops, ping-pong lanes and queue standers.
+// Instanced visitor crowd (152 NPCs): walking loops, ping-pong lanes and queue standers.
+// Every route is re-routed at load time around the static colliders (`col`) and off the water (see the routing block below).
 // Six InstancedMeshes (legs, arms, torso, head, cap) -> 6 draw calls for the whole crowd.
 import * as THREE from './vendor/three.module.js';
-import { walkH, natH } from './world.js';
+import { walkH, WORLD } from './world.js';
 import { rng } from './textures.js';
 
-export function createCrowd(scene) {
+export function createCrowd(scene, col = null) {
   const rand = rng(4242);
   const SHIRTS = [0xe2604c, 0x2f8f8a, 0xf2b84b, 0x22395f, 0xf4ead6, 0xd98fb0, 0x7fb069, 0x8e6cc9, 0xff8c42, 0x4aa3df, 0xf6e3c5, 0xc0392b];
   const PANTS = [0x2b3350, 0x4a4f5a, 0x8a7a62, 0x1f3556, 0xd9d2c2, 0x3d5a80];
@@ -55,6 +56,197 @@ export function createCrowd(scene) {
   // stall browsers (standing at counters)
   for (const [sx, sz] of [[8.0, 80.5], [8.0, 64.2], [-8.0, 70], [-8.0, 46.5], [8.0, 34.2], [-8.0, 22.5], [8.0, 10.5], [-8.0, -1.0]]) stand(sx, sz, sx > 0 ? Math.PI / 2 : -Math.PI / 2);
 
+  // --- obstacle / water aware routing ---------------------------------------------------
+  // The loops / lanes / stand spots above are only intents: as authored several of them run straight through the
+  // fountain basin, flower beds, benches, planters, stalls, the carousel / ferris platform, the clock and the
+  // stage. Before the crowd is built each intent is re-routed on a 1 m walkability grid (static colliders in `col`
+  // + dry land only, `walkH >= 0`) with 8-way A*, then string-pulled with an exact collider check, so every
+  // segment the visitors walk keeps the body radius ROUTE_R clear. Stand spots inside an obstacle (stall browsers
+  // behind a planter, queue spots inside a ride platform, the clock idler) snap to the nearest free spot and keep
+  // their heading. Cost: load-time only; the per-frame sampler just walks the resulting polyline like before.
+  const ROUTE_R = 0.34;
+  const statics = col ? col.items.filter((it) => !it.disabled) : [];
+  // spatial hash of the static colliders for point / segment queries
+  const HG = 8, hgrid = new Map();
+  const hkey = (cx, cz) => cx * 10007 + cz;
+  for (const it of statics) {
+    const rr = it.t === 1 ? it.r : Math.hypot(it.hx, it.hz);
+    for (let cx = Math.floor((it.x - rr) / HG); cx <= Math.floor((it.x + rr) / HG); cx++)
+      for (let cz = Math.floor((it.z - rr) / HG); cz <= Math.floor((it.z + rr) / HG); cz++) {
+        const k = hkey(cx, cz); let a = hgrid.get(k); if (!a) { a = []; hgrid.set(k, a); } a.push(it);
+      }
+  }
+  let qstamp = 0;
+  function nearItems(x0, z0, x1, z1, R) {
+    const stamp = ++qstamp, out = [];
+    const c0 = Math.floor((Math.min(x0, x1) - R) / HG), c1 = Math.floor((Math.max(x0, x1) + R) / HG);
+    const d0 = Math.floor((Math.min(z0, z1) - R) / HG), d1 = Math.floor((Math.max(z0, z1) + R) / HG);
+    for (let cx = c0; cx <= c1; cx++) for (let cz = d0; cz <= d1; cz++) {
+      const a = hgrid.get(hkey(cx, cz)); if (!a) continue;
+      for (const it of a) { if (it._nq === stamp) continue; it._nq = stamp; out.push(it); }
+    }
+    return out;
+  }
+  // same collider geometry as world.js Colliders (circle / OBB, ry = Object3D.rotation.y)
+  function ptHit(it, x, z, R) {
+    if (it.t === 1) { const dx = x - it.x, dz = z - it.z, rr = it.r + R; return dx * dx + dz * dz < rr * rr; }
+    const dx = x - it.x, dz = z - it.z, lx = dx * it.c - dz * it.s, lz = dx * it.s + dz * it.c;
+    const ex = Math.abs(lx) - it.hx, ez = Math.abs(lz) - it.hz;
+    if (ex >= R || ez >= R) return false;
+    if (ex <= 0 || ez <= 0) return true;
+    return ex * ex + ez * ez < R * R;
+  }
+  function segAABB(ax, az, bx, bz, hx, hz) {
+    let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
+    if (Math.abs(dx) < 1e-9) { if (ax < -hx || ax > hx) return false; }
+    else { const inv = 1 / dx; let lo = (-hx - ax) * inv, hi = (hx - ax) * inv; if (lo > hi) { const t = lo; lo = hi; hi = t; } if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 > t1) return false; }
+    if (Math.abs(dz) < 1e-9) { if (az < -hz || az > hz) return false; }
+    else { const inv = 1 / dz; let lo = (-hz - az) * inv, hi = (hz - az) * inv; if (lo > hi) { const t = lo; lo = hi; hi = t; } if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 > t1) return false; }
+    return true;
+  }
+  function segHit(it, ax, az, bx, bz, R) {
+    if (it.t === 1) {
+      const vx = bx - ax, vz = bz - az, wx = it.x - ax, wz = it.z - az, l2 = vx * vx + vz * vz;
+      let t = l2 > 1e-9 ? (wx * vx + wz * vz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const dx = ax + vx * t - it.x, dz = az + vz * t - it.z, rr = it.r + R;
+      return dx * dx + dz * dz < rr * rr;
+    }
+    const a0x = ax - it.x, a0z = az - it.z, b0x = bx - it.x, b0z = bz - it.z;
+    const lax = a0x * it.c - a0z * it.s, laz = a0x * it.s + a0z * it.c;
+    const lbx = b0x * it.c - b0z * it.s, lbz = b0x * it.s + b0z * it.c;
+    return segAABB(lax, laz, lbx, lbz, it.hx + R, it.hz + R);
+  }
+  function dryAt(x, z) { return x >= WORLD.minX + 2 && x <= WORLD.maxX - 2 && z >= WORLD.minZ + 2 && z <= WORLD.maxZ - 2 && walkH(x, z) >= 0; }
+  function freeAt(x, z) {
+    if (!dryAt(x, z)) return false;
+    const a = nearItems(x, z, x, z, ROUTE_R);
+    for (let i = 0; i < a.length; i++) if (ptHit(a[i], x, z, ROUTE_R)) return false;
+    return true;
+  }
+  function segClear(ax, az, bx, bz) {
+    const a = nearItems(ax, az, bx, bz, ROUTE_R);
+    for (let i = 0; i < a.length; i++) if (segHit(a[i], ax, az, bx, bz, ROUTE_R)) return false;
+    const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(l / 0.25));
+    for (let i = 1; i < n; i++) { const f = i / n; if (!dryAt(ax + (bx - ax) * f, az + (bz - az) * f)) return false; }
+    return true;
+  }
+  function nearestFree(x, z) {
+    if (freeAt(x, z)) return [x, z];
+    for (let r = 0.25; r <= 6; r += 0.25) {
+      let best = null, bd = Infinity; const steps = Math.max(8, Math.ceil(r * 8));
+      for (let k = 0; k < steps; k++) {
+        const a = k / steps * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (!freeAt(px, pz)) continue;
+        const d = (px - x) * (px - x) + (pz - z) * (pz - z);
+        if (d < bd) { bd = d; best = [px, pz]; }
+      }
+      if (best) return best;
+    }
+    return [x, z];
+  }
+  // walkability grid over the route bounding box (+8 m)
+  const CELL = 1;
+  let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
+  for (const n of npcs) {
+    const pts = n.kind === 'loop' ? n.pts : n.kind === 'lane' ? [n.a, n.b] : [[n.x, n.z]];
+    for (const p of pts) { if (p[0] < gx0) gx0 = p[0]; if (p[0] > gx1) gx1 = p[0]; if (p[1] < gz0) gz0 = p[1]; if (p[1] > gz1) gz1 = p[1]; }
+  }
+  gx0 = Math.floor(gx0 - 8); gx1 = Math.ceil(gx1 + 8); gz0 = Math.floor(gz0 - 8); gz1 = Math.ceil(gz1 + 8);
+  const GW = Math.round((gx1 - gx0) / CELL) + 1, GH = Math.round((gz1 - gz0) / CELL) + 1;
+  const gfree = new Uint8Array(GW * GH), gpen = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) gfree[j * GW + i] = freeAt(gx0 + i * CELL, gz0 + j * CELL) ? 1 : 0;
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    let near = 0;
+    for (let dj = -1; dj <= 1 && !near; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= GW || jj >= GH || !gfree[jj * GW + ii]) { near = 1; break; } }
+    gpen[j * GW + i] = near ? 1.7 : 1;   // mild penalty next to obstacles: keep to the middle of walks / plazas
+  }
+  const cellCX = (i) => gx0 + i * CELL, cellCZ = (j) => gz0 + j * CELL;
+  // nearest free grid cell to (x,z); when fx/fz is given prefer one that is in a clear straight line from it
+  function nearestCell(x, z, fx, fz) {
+    const ci = Math.round((x - gx0) / CELL), cj = Math.round((z - gz0) / CELL);
+    for (let pass = 0; pass < 2; pass++) {
+      let best = -1, bd = Infinity;
+      for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) {
+        const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= GW || j >= GH) continue;
+        const k = j * GW + i; if (!gfree[k]) continue;
+        const cx = cellCX(i), cz = cellCZ(j), d = (cx - x) * (cx - x) + (cz - z) * (cz - z);
+        if (d >= bd) continue;
+        if (pass === 0 && fx !== undefined && !segClear(fx, fz, cx, cz)) continue;
+        bd = d; best = k;
+      }
+      if (best >= 0 || fx === undefined) return best;
+    }
+    return -1;
+  }
+  function astar(ax, az, bx, bz) {
+    const sk = nearestCell(ax, az, ax, az), tk = nearestCell(bx, bz, bx, bz);
+    if (sk < 0 || tk < 0) return null;
+    const ti = tk % GW, tj = (tk / GW) | 0;
+    const h = (k) => { const i = k % GW, j = (k / GW) | 0, dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + 0.4142 * Math.min(dx, dz); };
+    const g = new Float32Array(GW * GH).fill(Infinity), f = new Float32Array(GW * GH).fill(Infinity);
+    const came = new Int32Array(GW * GH).fill(-1), state = new Uint8Array(GW * GH);
+    const heap = [];
+    const hpush = (k) => { heap.push(k); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (f[heap[p]] <= f[heap[i]]) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; } };
+    const hpop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && f[heap[l]] < f[heap[m]]) m = l; if (r < heap.length && f[heap[r]] < f[heap[m]]) m = r; if (m === i) break; const t = heap[m]; heap[m] = heap[i]; heap[i] = t; i = m; } } return top; };
+    g[sk] = 0; f[sk] = h(sk); hpush(sk);
+    while (heap.length) {
+      const k = hpop(); if (state[k] === 2) continue; state[k] = 2;
+      if (k === tk) { const out = []; let c = k; while (c !== -1) { out.push([cellCX(c % GW), cellCZ((c / GW) | 0)]); c = came[c]; } out.reverse(); return out; }
+      const i = k % GW, j = (k / GW) | 0, cx = cellCX(i), cz = cellCZ(j);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= GW || nj >= GH) continue;
+        const nk = nj * GW + ni; if (!gfree[nk] || state[nk] === 2) continue;
+        if (di && dj && (!gfree[j * GW + ni] || !gfree[nj * GW + i])) continue;   // no corner cutting
+        const nx = cellCX(ni), nz = cellCZ(nj);
+        if (!segClear(cx, cz, nx, nz)) continue;
+        const ng = g[k] + (di && dj ? 1.4142 : 1) * gpen[nk];
+        if (ng < g[nk]) { g[nk] = ng; f[nk] = ng + h(nk); came[nk] = k; hpush(nk); }
+      }
+    }
+    return null;
+  }
+  function simplifyPath(pts) {
+    const out = [pts[0]]; let i = 0;
+    while (i < pts.length - 1) {
+      let j = pts.length - 1;
+      while (j > i + 1 && !segClear(pts[i][0], pts[i][1], pts[j][0], pts[j][1])) j--;
+      out.push(pts[j]); i = j;
+    }
+    return out;
+  }
+  function routePath(a, b) {
+    const A = nearestFree(a[0], a[1]), B = nearestFree(b[0], b[1]);
+    if (Math.hypot(A[0] - B[0], A[1] - B[1]) < 1e-4) return [A];
+    if (segClear(A[0], A[1], B[0], B[1])) return [A, B];
+    const cells = astar(A[0], A[1], B[0], B[1]);
+    if (!cells || !cells.length) return [A, B];
+    const seq = [A, ...cells, B], out = [seq[0]];
+    for (let i = 1; i < seq.length; i++) { const p = seq[i], q = out[out.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4) out.push(p); }
+    return simplifyPath(out);
+  }
+  for (const n of npcs) {
+    if (n.kind === 'stand') { n.route = [nearestFree(n.x, n.z)]; n.closed = false; }
+    else if (n.kind === 'lane') { n.route = routePath(n.a, n.b); n.closed = false; }
+    else {
+      const src = n.pts, r = [];
+      for (let k = 0; k < src.length; k++) {
+        const seg = routePath(src[k], src[(k + 1) % src.length]);
+        for (let q = (k === 0 ? 0 : 1); q < seg.length; q++) r.push(seg[q]);
+      }
+      if (r.length > 1 && Math.hypot(r[r.length - 1][0] - r[0][0], r[r.length - 1][1] - r[0][1]) < 1e-3) r.pop();
+      if (r.length < 2) { n.route = [r[0] || nearestFree(n.pts[0][0], n.pts[0][1])]; n.closed = false; }
+      else { n.route = r; n.closed = true; }
+    }
+    const R = n.route, L = []; let tot = 0;
+    const segs = n.closed ? R.length : R.length - 1;
+    for (let k = 0; k < segs; k++) { const a = R[k], b = R[(k + 1) % R.length]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); L.push(l); tot += l; }
+    if (tot < 0.05) { n.route = [R[0]]; n.closed = false; n.seglen = []; n.total = 0; n.kind = 'stand'; n.speed = 0; }
+    else { n.seglen = L; n.total = tot; }
+  }
+  // moving colliders (parked rental bikes / motorcycles) are only checked at run time — see sample()
+  const dyn = col ? col.items.filter((it) => it.tag && it.tag.indexOf('veh-') === 0) : [];
+
   const N = npcs.length;
   // geometry (pivot at joint for limbs)
   const gLeg = new THREE.BoxGeometry(0.15, 0.86, 0.16); gLeg.translate(0, -0.43, 0);
@@ -79,10 +271,6 @@ export function createCrowd(scene) {
     im.head.setColorAt(i, colTmp.setHex(n.skin));
     im.cap.setColorAt(i, colTmp.setHex(n.cap ?? n.skin));
     n.hasCap = n.cap != null;
-    // precompute segment lengths
-    if (n.kind === 'loop') { n.seglen = []; let tot = 0; for (let k = 0; k < n.pts.length; k++) { const a = n.pts[k], b = n.pts[(k + 1) % n.pts.length]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); n.seglen.push(l); tot += l; } n.total = tot; }
-    else if (n.kind === 'lane') n.total = Math.hypot(n.b[0] - n.a[0], n.b[1] - n.a[1]);
-    else n.total = 0;
   });
   Object.values(im).forEach(m => { m.instanceColor.needsUpdate = true; });
 
@@ -97,22 +285,34 @@ export function createCrowd(scene) {
   const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
   function sample(n, dt) {
     let x = 0, z = 0, hx = 0, hz = 0, move = 1;
-    if (n.kind === 'stand') { x = n.x; z = n.z; hx = Math.sin(n.heading); hz = Math.cos(n.heading); move = 0; }
+    const R = n.route, L = n.seglen;
+    if (n.kind === 'stand' || n.total <= 0) { x = R[0][0]; z = R[0][1]; hx = Math.sin(n.heading); hz = Math.cos(n.heading); move = 0; }
     else if (n.kind === 'lane') {
-      const d = (n.s += n.speed * dt * n.dir);
-      let t = ((d % (2 * n.total)) + 2 * n.total) % (2 * n.total);
-      let f;
-      if (t < n.total) { f = t / n.total; hx = n.b[0] - n.a[0]; hz = n.b[1] - n.a[1]; }
-      else { f = 1 - (t - n.total) / n.total; hx = n.a[0] - n.b[0]; hz = n.a[1] - n.b[1]; }
-      x = n.a[0] + (n.b[0] - n.a[0]) * f; z = n.a[1] + (n.b[1] - n.a[1]) * f;
+      n.s += n.speed * dt * n.dir;
+      const P = 2 * n.total;
+      const t = ((n.s % P) + P) % P;
+      let s, sg = 1;
+      if (t <= n.total) s = t; else { s = P - t; sg = -1; }
+      let k = 0; while (s > L[k] && k < L.length - 1) { s -= L[k]; k++; }
+      const a = R[k], b = R[k + 1], f = L[k] > 1e-6 ? s / L[k] : 0;
+      x = a[0] + (b[0] - a[0]) * f; z = a[1] + (b[1] - a[1]) * f; hx = (b[0] - a[0]) * sg; hz = (b[1] - a[1]) * sg;
     } else {
       n.s += n.speed * dt * n.dir;
       let s = ((n.s % n.total) + n.total) % n.total;
-      let k = 0; while (s > n.seglen[k] && k < n.seglen.length - 1) { s -= n.seglen[k]; k++; }
-      const a = n.pts[k], b = n.pts[(k + 1) % n.pts.length], f = s / (n.seglen[k] || 1);
+      let k = 0; while (s > L[k] && k < L.length - 1) { s -= L[k]; k++; }
+      const a = R[k], b = R[(k + 1) % R.length], f = L[k] > 1e-6 ? s / L[k] : 0;
       x = a[0] + (b[0] - a[0]) * f; z = a[1] + (b[1] - a[1]) * f; hx = b[0] - a[0]; hz = b[1] - a[1];
     }
+    if (move && dyn.length) {
+      // a bike / motorcycle parked on top of a route: slide the visitor out of it (routes themselves stay clear)
+      for (let d = 0; d < dyn.length; d++) {
+        const it = dyn[d]; if (it.disabled) continue;
+        const dx = x - it.x, dz = z - it.z, rr = it.r + 0.3, d2 = dx * dx + dz * dz;
+        if (d2 < rr * rr) { const dd = Math.sqrt(d2) || 1e-4; x = it.x + dx / dd * rr; z = it.z + dz / dd * rr; }
+      }
+    }
     n.x = x; n.z = z;
+    if (!move) return 0;
     const target = Math.atan2(hx, hz);
     let dh = target - n.heading; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     n.heading += dh * Math.min(1, dt * 6);
@@ -151,5 +351,5 @@ export function createCrowd(scene) {
     for (const k in im) im[k].instanceMatrix.needsUpdate = true;
   }
   update(0.016, 0);
-  return { count: N, update, npcs, meshes: im };
+  return { count: N, update, npcs, meshes: im, ROUTE_R };
 }

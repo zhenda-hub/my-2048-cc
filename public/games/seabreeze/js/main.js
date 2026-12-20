@@ -160,7 +160,7 @@ const nightLights = NIGHT_LIGHTS.map(([x, y, z, c, base, dist]) => {
 
 const audio = createAudio();
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
-const crowd = createCrowd(scene);
+const crowd = createCrowd(scene, col);
 const player = createPlayer(scene, col);
 const swimFx = createSwimFx(scene);   // surface ripple rings + splash droplets while swimming (fixed pool)
 // rental bikes: wire player sync + feedback (collisions name what was hit; the sea / park edge gets its own notice)
