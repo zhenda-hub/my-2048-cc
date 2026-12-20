@@ -243,15 +243,31 @@ const CAM_PITCH_MIN = -0.85, CAM_PITCH_MAX = 1.25;   // <0 looks up at the sky (
 // only the facility-name value nodes are ever written, and the shown phrase is toggled via .on.
 const toastPool = new Map([...document.querySelectorAll('#toast .toast-i')].map((el) => [el.dataset.k, el]));
 let toastCur = null;
+// touch: long templates collapse to their shorter .toast-short twin and never linger — every touch toast ends within
+// 3.5 s (the long-trip ones drop to 3 s). Desktop keeps the full text and the original durations.
+const TOUCH_TOAST_CAP_MS = 3500;
+const TOUCH_TOAST_MS = {
+  welcome: 3500, 'fs-unsupported': 3500, 'fish-catch': 3500, 'show-start': 3000, 'parade-start': 3000,
+  ferris: 3000, jetski: 3000, sailboat: 3000, speedboat: 3000, dinghy: 3000,
+  'bumper-touch': 3000, 'bike-start-touch': 3000, 'moto-start-touch': 3000,
+};
+function toastTouchMs(key, ms) { return Math.min(ms, TOUCH_TOAST_MS[key] ?? TOUCH_TOAST_CAP_MS); }
+// visible variant text (touch reads .toast-short when the template has long/short twins)
+function toastText(el) {
+  if (!el) return '';
+  const v = el.querySelector(isTouch ? '.toast-short' : '.toast-long');
+  return (v || el).textContent.trim();
+}
 function toast(key, ms = 2800, vars) {
   const el = toastPool.get(key); if (!el) return;
   if (toastCur && toastCur !== el) toastCur.classList.remove('on');
   if (vars) {
-    if (vars.name !== undefined) { const n = el.querySelector('.toast-name'); if (n && n.textContent !== String(vars.name)) n.textContent = vars.name; }
-    if (vars.kg !== undefined) { const n = el.querySelector('.toast-w'); if (n && n.textContent !== String(vars.kg)) n.textContent = vars.kg; }
-    if (vars.cm !== undefined) { const n = el.querySelector('.toast-l'); if (n && n.textContent !== String(vars.cm)) n.textContent = vars.cm; }
+    if (vars.name !== undefined) for (const n of el.querySelectorAll('.toast-name')) if (n.textContent !== String(vars.name)) n.textContent = vars.name;
+    if (vars.kg !== undefined) for (const n of el.querySelectorAll('.toast-w')) if (n.textContent !== String(vars.kg)) n.textContent = vars.kg;
+    if (vars.cm !== undefined) for (const n of el.querySelectorAll('.toast-l')) if (n.textContent !== String(vars.cm)) n.textContent = vars.cm;
   }
   el.classList.add('on'); toastCur = el;
+  if (isTouch) ms = toastTouchMs(key, ms);
   game.toastKey = key; game.toastUntil = performance.now() + ms;
   topLayoutDirty = true;
 }
@@ -1046,6 +1062,7 @@ const infoTip = $('fac-tip'), infoTipName = $('fac-tip-name'), infoClose = $('in
 // distance in whole metres. Only classes flip; the value node is written only when the integer changes.
 const jetWarnEl = $('jet-warn'), jetWarnDist = $('jet-warn-dist');
 const jetWarnPool = new Map([...jetWarnEl.querySelectorAll('.jw-i')].map((el) => [el.dataset.w, el]));
+const jetWarnShortPool = new Map([...jetWarnEl.querySelectorAll('.jw-s')].map((el) => [el.dataset.w, el]));
 let jetWarnOn = false, jetWarnKind = '', jetWarnM = -1;
 function updateJetWarn() {
   const r = game.mode === 'riding' && game.activeRide && game.activeRide.kind === 'jetski' ? game.activeRide : null;
@@ -1056,16 +1073,19 @@ function updateJetWarn() {
     document.body.classList.toggle('jet-warn-on', on);
     topLayoutDirty = true;
     if (!on) {
-      if (jetWarnKind && jetWarnPool.get(jetWarnKind)) jetWarnPool.get(jetWarnKind).classList.remove('on');
+      for (const pool of [jetWarnPool, jetWarnShortPool]) if (jetWarnKind && pool.get(jetWarnKind)) pool.get(jetWarnKind).classList.remove('on');
       jetWarnKind = ''; jetWarnM = -1;
     }
   }
   if (!on) return;
   const kind = r.warnKind === 'shore' ? 'shore' : 'border';
   if (kind !== jetWarnKind) {
-    if (jetWarnKind) jetWarnPool.get(jetWarnKind).classList.remove('on');
-    jetWarnPool.get(kind).classList.add('on');
+    for (const pool of [jetWarnPool, jetWarnShortPool]) {
+      if (jetWarnKind && pool.get(jetWarnKind)) pool.get(jetWarnKind).classList.remove('on');
+      pool.get(kind).classList.add('on');
+    }
     jetWarnKind = kind;
+    topLayoutDirty = true;
   }
   const m = Math.max(0, Math.ceil(r.edgeMargin));
   if (m !== jetWarnM) { jetWarnM = m; jetWarnDist.textContent = String(m); }
@@ -1075,7 +1095,9 @@ const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info
 
 // ---- facility info: capsule on first entering a facility radius → click to expand; scene click → pinned card
 const INFO_AUTO_MS = 8000;
-const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipNameFor: null, tipPlaced: false, tipPlacedFor: null };
+// touch: the passive facility-name capsule is a flash reminder like the prompt — shown once per entry for ~3.5 s
+const TOUCH_TIP_MS = 3500;
+const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipUntil: 0, tipNameFor: null, tipPlaced: false, tipPlacedFor: null };
 function infoAllowed() {
   return game.mode === 'walk' && !player.swimming && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
 }
@@ -1151,7 +1173,7 @@ function updateInfoTick(now) {
     if (near && near !== infoNote.tipFac) { infoNote.tipFac = near; infoNote.tipDone = false; infoNote.tipVisible = false; }
     const allowed = infoAllowed();
     if (!game.infoFac && infoNote.tipFac && allowed) {
-      if (!infoNote.tipDone) { infoNote.tipDone = true; infoNote.tipVisible = true; }
+      if (!infoNote.tipDone) { infoNote.tipDone = true; infoNote.tipVisible = true; infoNote.tipUntil = now + TOUCH_TIP_MS; }
     } else {
       infoNote.tipVisible = false;
     }
@@ -1160,6 +1182,8 @@ function updateInfoTick(now) {
     if (game.mode !== 'walk' || player.swimming) hideInfo();
     else if (!infoNote.pinned && now >= infoNote.until) hideInfo();
   }
+  // touch: no re-arm while the same facility is sustained (tipDone stays true until leaving 1.25× radius)
+  if (isTouch && infoNote.tipVisible && now >= infoNote.tipUntil) infoNote.tipVisible = false;
   syncInfoUi();
 }
 infoClose.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hideInfo(); });
@@ -1796,12 +1820,16 @@ function collideCam(tx, ty, tz, pos) {
   if (pos.y < floor) pos.y = floor;
 }
 
-// ---------------------------------------------------------------- touch top-centre reminder stack
-// Touch used to keep the interaction prompt (#prompt, cream ticket stub) at the bottom centre for the whole ride and
-// the toast just above it, right across the view. Now every reminder lives in one top-centre column under the top
-// HUD rows: #jet-warn → #prompt → #toast → #fac-tip. Each one gets its own CSS drop variable; a reminder is pushed
-// below the static top HUD (top-right buttons, chips, back link, minimap + zoom capsule, nav strip) and below any
-// reminder already placed above it whenever their horizontal spans intersect. The desktop rules are untouched.
+// ---------------------------------------------------------------- touch top reminder slot
+// Touch keeps reminders out of the middle of the view: everything lives in the top strip (above 33 % of the viewport).
+//  - #jet-warn leaves the centre column and becomes a compact pill in the left chip area (under the chiprow, right of
+//    the minimap + zoom capsule).
+//  - #prompt / #toast / #fac-tip share ONE slot in priority order (prompt > toast > fac-tip): one reminder at a time,
+//    or two only when the second one still ends above 32 % of the viewport height. The others are hidden by class
+//    (`.suppressed` — opacity/visibility only, node stays in the DOM for translation).
+//  - each reminder tries the top-centre position first (pushed below the static top HUD rows when they intersect) and
+//    falls back to the left band (under the chiprow, right of the minimap column) when centred would end too low.
+// Desktop rules are untouched (this function only runs on touch).
 function layoutTopY(el) {
   let y = 0, n = el;
   while (n && n !== document.body) { y += n.offsetTop; n = n.offsetParent; }
@@ -1817,39 +1845,130 @@ function layoutTouchTop() {
   if (!isTouch) return;
   // enlarged map open: it owns the screen; keep the reminders at their CSS defaults (hidden under the map panel)
   if (mapWrap.classList.contains('zoomed') || document.body.classList.contains('map-open')) {
-    for (const [el, prop] of [[jetWarnEl, '--jw-drop'], [hudPrompt, '--pr-drop'], [toastEl, '--toast-drop'], [infoTip, '--tip-drop']]) el.style.removeProperty(prop);
+    for (const [el, prop] of [[jetWarnEl, '--jw-left'], [jetWarnEl, '--jw-top'], [jetWarnEl, '--jw-maxw'], [hudPrompt, '--pr-drop'], [hudPrompt, '--pr-shift'], [toastEl, '--toast-drop'], [infoTip, '--tip-drop'], [infoTip, '--tip-shift']]) el.style.removeProperty(prop);
+    for (const el of [hudPrompt, toastCur, infoTip]) if (el) { el.classList.remove('suppressed'); el.style.removeProperty('max-width'); }
+    if (toastCur) toastCur.style.removeProperty('--toast-shift');
     return;
   }
+  const vw = window.innerWidth, vh = window.innerHeight;
   const s = (parseFloat(getComputedStyle(hudPrompt).fontSize) || 14.1) / 1.25;   // mirrors --s (font-size is 1.25 * --s)
   const gap = Math.max(2, s * 0.35);
+  const limit1 = vh * 0.33, limit2 = vh * 0.32;
   const blockers = [];
   for (const el of document.querySelectorAll('.topright, .chiprow, .brand, #backlib, .minimap-wrap, .map-zoom-ctl, #nav-hud')) {
     if (!elShown(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 0.5 && r.height > 0.5) blockers.push(rectInside(r));
   }
-  const place = (el, target, prop, visible) => {
-    target.style.removeProperty(prop);
-    if (!visible || !el) return;
-    const r = el.getBoundingClientRect();
-    if (r.width <= 0.5 || r.height <= 0.5) return;
-    const baseTop = layoutTopY(el);
-    let top = baseTop;
+  // ---- #jet-warn: compact pill in the left chip area (under the chiprow, right of the minimap column)
+  for (const prop of ['--jw-left', '--jw-top', '--jw-maxw']) jetWarnEl.style.removeProperty(prop);
+  if (jetWarnEl.classList.contains('on')) {
+    let colRight = 0, chipBottom = 0, trLeft = vw;
+    for (const el of document.querySelectorAll('.minimap-wrap, .map-zoom-ctl')) {
+      if (!elShown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0.5 && r.top < vh * 0.5) colRight = Math.max(colRight, r.right);
+    }
+    for (const el of document.querySelectorAll('.chiprow')) {
+      if (!elShown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0.5) chipBottom = Math.max(chipBottom, r.bottom);
+    }
+    for (const el of document.querySelectorAll('.topright')) {
+      if (!elShown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0.5) trLeft = Math.min(trLeft, r.left);
+    }
+    const jwLeft = colRight + gap;
+    const cap = Math.min(s * 14.2, 200);
+    const maxW = Math.max(72, Math.min(cap, trLeft - gap - jwLeft));
+    const jwTop = chipBottom > 0 ? chipBottom + gap : s * 4.4;
+    jetWarnEl.style.setProperty('--jw-left', jwLeft.toFixed(1) + 'px');
+    jetWarnEl.style.setProperty('--jw-top', jwTop.toFixed(1) + 'px');
+    jetWarnEl.style.setProperty('--jw-maxw', maxW.toFixed(1) + 'px');
+    const jr = jetWarnEl.getBoundingClientRect();
+    if (jr.width > 0.5 && jr.height > 0.5) blockers.push(rectInside(jr));
+  }
+  // ---- reminder slot
+  const clearPlace = (c) => {
+    c.target.style.removeProperty(c.drop);
+    c.shiftTarget.classList.remove('suppressed');
+    c.shiftTarget.style.removeProperty(c.varName);
+    c.shiftTarget.style.removeProperty('max-width');
+  };
+  const cands = [];
+  const mk = (el, target, drop, shiftTarget, varName, visible) => ({ el, target, drop, shiftTarget, varName, visible });
+  cands.push(mk(hudPrompt, hudPrompt, '--pr-drop', hudPrompt, '--pr-shift', hudPrompt.classList.contains('show')));
+  cands.push(mk(toastCur, toastEl, '--toast-drop', toastCur, '--toast-shift', !!toastCur && toastCur.classList.contains('on')));
+  cands.push(mk(infoTip, infoTip, '--tip-drop', infoTip, '--tip-shift', infoTip.classList.contains('show')));
+  for (const c of cands) if (c.el) clearPlace(c);
+  const pushDown = (top, left, right, h) => {
     for (let pass = 0; pass < 8; pass++) {
       let moved = false;
       for (const b of blockers) {
-        if (r.right <= b.left || r.left >= b.right) continue;
-        if (top < b.bottom + gap && top + r.height > b.top - gap) { top = b.bottom + gap; moved = true; }
+        if (right <= b.left || left >= b.right) continue;
+        if (top < b.bottom + gap && top + h > b.top - gap) { top = b.bottom + gap; moved = true; }
       }
       if (!moved) break;
     }
-    if (top - baseTop > 0.5) target.style.setProperty(prop, (top - baseTop).toFixed(1) + 'px');
-    blockers.push({ left: r.left, right: r.right, top, bottom: top + r.height });
+    return top;
   };
-  place(jetWarnEl, jetWarnEl, '--jw-drop', jetWarnEl.classList.contains('on'));
-  place(hudPrompt, hudPrompt, '--pr-drop', hudPrompt.classList.contains('show'));
-  place(toastCur, toastEl, '--toast-drop', !!toastCur && toastCur.classList.contains('on'));
-  place(infoTip, infoTip, '--tip-drop', infoTip.classList.contains('show'));
+  // Geometry is read from the layout box, not from the transformed rect: the reminders animate `transform`
+  // (200 ms ease-out), so getBoundingClientRect() would return a mid-transition position while we re-measure
+  // every HUD tick. All three reminders sit at CSS left:50% (or left:0 in the 50% #toast box) and are centred by
+  // translate(-50%), so their untransformed centre is always vw/2 and only width/height matter.
+  const tryPlace = (c, limit) => {
+    const baseTop = layoutTopY(c.target);
+    let r = c.el.getBoundingClientRect(), w = r.width, h = r.height;
+    if (w <= 0.5 || h <= 0.5) return null;
+    // 1) top-centre (pushed below whatever static top HUD it intersects)
+    let left = (vw - w) / 2;
+    let top = pushDown(baseTop, left, left + w, h);
+    if (top >= 0 && top + h <= limit) {
+      if (top - baseTop > 0.5) c.target.style.setProperty(c.drop, (top - baseTop).toFixed(1) + 'px');
+      return { left, right: left + w, top, bottom: top + h };
+    }
+    c.target.style.removeProperty(c.drop);
+    // 2) left band (under the chiprow, right of the minimap column, left of the top-right buttons)
+    let bandLeft = 0, bandRight = vw;
+    for (const el of document.querySelectorAll('.minimap-wrap, .map-zoom-ctl')) {
+      if (!elShown(el)) continue;
+      const rr = el.getBoundingClientRect();
+      if (rr.width > 0.5 && rr.top < vh * 0.5) bandLeft = Math.max(bandLeft, rr.right);
+    }
+    for (const el of document.querySelectorAll('.topright')) {
+      if (!elShown(el)) continue;
+      const rr = el.getBoundingClientRect();
+      if (rr.width > 0.5) bandRight = Math.min(bandRight, rr.left);
+    }
+    bandLeft += gap; bandRight -= gap;
+    const bandW = bandRight - bandLeft;
+    if (bandW < 60) return null;
+    c.shiftTarget.style.setProperty('max-width', bandW.toFixed(1) + 'px');
+    r = c.el.getBoundingClientRect(); w = r.width; h = r.height;
+    if (w <= 0.5 || h <= 0.5) { c.shiftTarget.style.removeProperty('max-width'); return null; }
+    c.shiftTarget.style.setProperty(c.varName, (bandLeft - (vw - w) / 2).toFixed(1) + 'px');
+    top = pushDown(baseTop, bandLeft, bandLeft + w, h);
+    if (top >= 0 && top + h <= limit) {
+      if (top - baseTop > 0.5) c.target.style.setProperty(c.drop, (top - baseTop).toFixed(1) + 'px');
+      return { left: bandLeft, right: bandLeft + w, top, bottom: top + h };
+    }
+    c.shiftTarget.style.removeProperty('max-width');
+    c.shiftTarget.style.removeProperty(c.varName);
+    c.target.style.removeProperty(c.drop);
+    return null;
+  };
+  let shown = 0, stopped = false;
+  for (const c of cands) {
+    if (!c.el || !c.visible) continue;
+    if (stopped) { c.shiftTarget.classList.add('suppressed'); continue; }
+    const res = shown < 2 ? tryPlace(c, shown === 0 ? limit1 : limit2) : null;
+    if (res) { blockers.push(res); shown++; }
+    else {
+      c.shiftTarget.classList.add('suppressed');
+      if (shown > 0) stopped = true;   // keep only the higher-priority reminder(s) already placed
+    }
+  }
 }
 
 function frame() {
@@ -2143,8 +2262,10 @@ function frame() {
     }
     const fpsTxt = String(Math.round(game.fpsAvg));
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
-    // touch: the prompt only shows for 3 s after it changes (desktop keeps it while the prompt key is active)
-    const promptVisible = !!game.promptKey && (!isTouch || now < promptTouchUntil);
+    // touch: the prompt only shows for 3 s after it changes (desktop keeps it while the prompt key is active);
+    // while riding, the departure toast already carries the control hints, so the "点「互动」下车" prompt stays out
+    // of the top slot (the 互动 button still pulses via game.promptKey)
+    const promptVisible = !!game.promptKey && !(isTouch && game.mode === 'riding') && (!isTouch || now < promptTouchUntil);
     if (hudPrompt.classList.contains('show') !== promptVisible) {
       hudPrompt.classList.toggle('show', promptVisible);
       topLayoutDirty = true;
@@ -2260,7 +2381,7 @@ window.__park = {
       lightsOn: nightLights.filter(o => o.l.visible).length, npcPush: game.npcPush, rideLookYaw: +rideLook.yaw.toFixed(3), rideLookPitch: +rideLook.pitch.toFixed(3),
       zone: game.zone, pos: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], heading: +Math.atan2(playerFacing().x, playerFacing().z).toFixed(2),
       camYaw: +cam.yaw.toFixed(2), camDist: +cam.dist.toFixed(2), camPitch: +cam.pitch.toFixed(2),
-      distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastCur.textContent.trim() : '',
+      distanceWalked: +player.distanceWalked.toFixed(2), onGround: player.onGround, prompt: game.prompt, toast: performance.now() < game.toastUntil && toastCur ? toastText(toastCur) : '',
       locked, nearest: game.nearest ? game.nearest.id : null,
       jetWarn: { on: jetWarnOn, kind: jetWarnKind || null, dist: jetWarnOn ? jetWarnM : null },
       resting: player.resting ? player.resting.kind : null, restId: player.resting ? player.resting.id : null,
@@ -2299,6 +2420,7 @@ window.__park = {
   get drinkTable() { return ctx.drinkTable ? { x: ctx.drinkTable.x, z: ctx.drinkTable.z, topY: ctx.drinkTable.topY } : null; },
   teleport(x, z, heading) { if (game.mode === 'riding') exitRide(); if (player.resting) player.endResting(); if (fishing.active) fishing.cancel('cancel'); returnJetskisHome(); setCruise(false); player.teleport(x, z, heading ?? player.heading); cam.yaw = (heading ?? player.heading) - Math.PI; cam.pos.set(x + Math.sin(cam.yaw) * cam.dist, player.pos.y + 3.2, z + Math.cos(cam.yaw) * cam.dist); cam.look.set(x, player.pos.y + 1.5, z); },
   setNight, setTime, cycleTime, nightLights, setCruise, interact: tryInteract, audio, toggleMute,
+  debugToast(key, ms, vars) { toast(key, ms, vars); return game.toastKey; },
   // night light show + parade debug / verification API
   get headlights() { return headlights.snapshot(); },
   setHeadlights(on) { return headlights.setEnabled(on); },
