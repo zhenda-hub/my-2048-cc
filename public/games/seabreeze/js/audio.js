@@ -14,9 +14,13 @@ export function createAudio() {
   const PARADE_MEL = [392, 0, 523.25, 0, 587.33, 523.25, 392, 0, 440, 0, 523.25, 587.33, 659.25, 0, 587.33, 0];
   // Every jet ski of the fleet shares the engine loop: ids start with "jetski" (jetski / jetski2 / jetski3 …).
   const isJetski = (id) => typeof id === 'string' && id.indexOf('jetski') === 0;
+  // Front-court rental vehicles: bicycles 'bike1..' (bell + chain whirr) and motorcycles 'moto1..' (soft low engine).
+  const isBike = (id) => typeof id === 'string' && id.indexOf('bike') === 0;
+  const isMoto = (id) => typeof id === 'string' && id.indexOf('moto') === 0;
   // Drop tower timeline, kept in sync with rides.js: free fall starts at 7.3 s and the carriage hits the catch at 8.95 s.
   const DROP_FALL_T = 7.3, DROP_LAND_T = 8.95;
-  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null };
+  const state = { rideId: null, coasterGain: null, dropGain: null, dropFilter: null, lastDropT: 0, jetskiOsc: null, jetskiOsc2: null, jetskiFilter: null, jetskiGain: null,
+    motoOsc: null, motoOsc2: null, motoFilter: null, motoGain: null, bikeNoise: null, bikeFilter: null, bikeGain: null, nextBikeTick: 0 };
 
   // A minor pentatonic music-box melody (Hz), one note per beat; 0 = rest.
   const MELODY = [659.3, 0, 784.0, 880.0, 0, 784.0, 659.3, 587.3, 0, 659.3, 784.0, 0, 880.0, 987.8, 880.0, 0, 784.0, 0, 659.3, 587.3, 523.3, 0, 587.3, 659.3];
@@ -74,6 +78,19 @@ export function createAudio() {
     jf.type = 'lowpass'; jf.frequency.value = 210; jf.Q.value = 0.7; jg.gain.value = 0;
     jo.connect(jf); jo2.connect(jg2); jg2.connect(jf); jf.connect(jg); jg.connect(sfx); jo.start(); jo2.start();
     state.jetskiOsc = jo; state.jetskiOsc2 = jo2; state.jetskiFilter = jf; state.jetskiGain = jg;
+    // motorcycle engine (front-court rentals): same soft recipe as the jet ski but lower and quieter — triangle main
+    // tone + a 0.25-gain detuned sawtooth growl through a low lowpass (Q 0.7, cutoff ≤ 420 Hz), fundamental 42–104 Hz.
+    const mo = ctx.createOscillator(), mo2 = ctx.createOscillator(), mg2 = ctx.createGain(), mf = ctx.createBiquadFilter(), mg = ctx.createGain();
+    mo.type = 'triangle'; mo.frequency.value = 42; mo.detune.value = -4;
+    mo2.type = 'sawtooth'; mo2.frequency.value = 42; mo2.detune.value = 6; mg2.gain.value = 0.25;
+    mf.type = 'lowpass'; mf.frequency.value = 150; mf.Q.value = 0.7; mg.gain.value = 0;
+    mo.connect(mf); mo2.connect(mg2); mg2.connect(mf); mf.connect(mg); mg.connect(sfx); mo.start(); mo2.start();
+    state.motoOsc = mo; state.motoOsc2 = mo2; state.motoFilter = mf; state.motoGain = mg;
+    // bicycle chain whirr: pink noise through a gentle bandpass, silent until a bike is ridden (volume follows speed)
+    const bn = noiseSrc(), bf = ctx.createBiquadFilter(), bg = ctx.createGain();
+    bf.type = 'bandpass'; bf.frequency.value = 900; bf.Q.value = 0.6; bg.gain.value = 0;
+    bn.connect(bf); bf.connect(bg); bg.connect(sfx); bn.start();
+    state.bikeNoise = bn; state.bikeFilter = bf; state.bikeGain = bg;
     return true;
   }
 
@@ -148,12 +165,36 @@ export function createAudio() {
         f.type = 'lowpass'; f.frequency.value = 760; f.Q.value = 0.5; env(g, t, 0.015, 0.05, 0.28);
         n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.34);
       }
+      else if (isBike(id)) api.bikeBell();
+      else if (isMoto(id)) {
+        // motorcycle engine catching: a short low triangle rev (mirrors the soft jet ski start, lower and quieter)
+        tone('triangle', 36, 86, t, 0.3, 0.1, sfx, 0.06);
+        tone('sine', 72, 172, t + 0.02, 0.22, 0.03, sfx, 0.05);
+      }
     },
     rideStop() {
       if (!ctx) return; state.rideId = null;
       if (state.coasterGain) state.coasterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
       if (state.dropGain) state.dropGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
       if (state.jetskiGain) state.jetskiGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      if (state.motoGain) state.motoGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      if (state.bikeGain) state.bikeGain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+    },
+    // bicycle bell: two quick soft "ding-ding" chimes (sine + a quiet octave shimmer) on the sfx bus
+    bikeBell() {
+      if (!ok()) return; const t = ctx.currentTime;
+      for (const [i, f] of [[0, 1568], [1, 2093]]) {
+        tone('sine', f, f, t + i * 0.16, 0.34, 0.075, sfx, 0.006);
+        tone('sine', f * 2, f * 2, t + i * 0.16, 0.16, 0.02, sfx, 0.006);
+      }
+    },
+    // bicycle / motorcycle bump: soft low thud, no bright noise (same family as the jetski bump)
+    bikeBump(strong = true) {
+      if (!ok()) return; const t = ctx.currentTime;
+      tone('sine', strong ? 128 : 104, strong ? 48 : 72, t, 0.18, strong ? 0.2 : 0.09, sfx, 0.006);
+      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      f.type = 'lowpass'; f.frequency.value = strong ? 400 : 300; f.Q.value = 0.6; env(g, t, 0.01, strong ? 0.09 : 0.04, 0.12);
+      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.2);
     },
     // short splash/thud when a jet ski bumps a visible object (or kisses a border) — sfx bus
     jetskiBump(strong = true) {
@@ -207,103 +248,14 @@ export function createAudio() {
     showStart() { if (!ok()) return; const t = ctx.currentTime; [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { tone('triangle', f, f, t + i * 0.12, 0.34, 0.1, sfx, 0.012); tone('sine', f * 2, f * 2, t + i * 0.12, 0.22, 0.025, sfx, 0.012); }); },
     paradeFanfare() { if (!ok()) return; const t = ctx.currentTime; [392, 523.25, 659.25, 783.99].forEach((f, i) => tone('triangle', f, f, t + i * 0.1, 0.22, 0.085, sfx, 0.01)); tone('triangle', 1046.5, 1046.5, t + 0.4, 0.45, 0.1, sfx, 0.012); tone('square', 392, 392, t + 0.4, 0.4, 0.018, sfx, 0.02); },
     get showSeq() { return { step: showStep, paradeStep }; },
-    // --- swimming: soft low-frequency water sounds on the sfx bus (lowpass / low bandpass noise only, no bright
-    // highs, low peaks ≈ 0.06–0.2 so they sit under the music and never feel harsh next to the other one-shots) ---
-    swimEnter() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.32);
-      env(g, t, 0.015, 0.2, 0.34);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.44);
-      tone('sine', 170, 62, t + 0.02, 0.22, 0.16, sfx, 0.012);
+    // engine loop state (debug / verification): jetski fields as before + moto engine + bike chain whirr
+    get engine() {
+      return {
+        rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, cutoff: state.jetskiFilter ? +state.jetskiFilter.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none',
+        moto: { gain: state.motoGain ? +state.motoGain.gain.value.toFixed(4) : 0, freq: state.motoOsc ? +state.motoOsc.frequency.value.toFixed(1) : 0, cutoff: state.motoFilter ? +state.motoFilter.frequency.value.toFixed(1) : 0 },
+        bike: { gain: state.bikeGain ? +state.bikeGain.gain.value.toFixed(4) : 0, cutoff: state.bikeFilter ? +state.bikeFilter.frequency.value.toFixed(1) : 0 },
+      };
     },
-    swimStroke(fast = false) {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.frequency.setValueAtTime(fast ? 640 : 480, t); f.Q.value = 0.6;
-      env(g, t, 0.02, fast ? 0.085 : 0.06, 0.2);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.26);
-      tone('sine', fast ? 240 : 200, 120, t + 0.01, 0.14, 0.045, sfx, 0.02);
-    },
-    // treading water: a quiet sculling wobble (softer than a stroke) on the sfx bus
-    swimTread() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.frequency.setValueAtTime(360, t); f.Q.value = 0.55;
-      env(g, t, 0.04, 0.05, 0.3);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.4);
-      tone('sine', 185, 125, t + 0.02, 0.2, 0.03, sfx, 0.03);
-    },
-    // --- fishing: all on the sfx bus, soft water-ish envelopes (no harsh highs) ---
-    fishCast() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'bandpass'; f.frequency.setValueAtTime(520, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.2); f.Q.value = 0.7;
-      env(g, t, 0.03, 0.07, 0.2);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.28);
-      tone('triangle', 420, 640, t + 0.02, 0.14, 0.04, sfx, 0.02);
-    },
-    fishSplash() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'lowpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.22);
-      env(g, t, 0.012, 0.11, 0.22);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.3);
-      tone('sine', 190, 90, t + 0.01, 0.14, 0.08, sfx, 0.01);
-    },
-    fishBite() {
-      if (!ok()) return; const t = ctx.currentTime;
-      for (const [dt0, f0, pk] of [[0, 240, 0.14], [0.16, 200, 0.1], [0.3, 180, 0.08]]) {
-        tone('sine', f0, f0 * 0.55, t + dt0, 0.14, pk, sfx, 0.012);
-        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-        f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 0.8; env(g, t + dt0, 0.01, 0.07, 0.12);
-        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + dt0); n.stop(t + dt0 + 0.18);
-      }
-      tone('triangle', 660, 660, t, 0.08, 0.05, sfx, 0.01);
-    },
-    fishReel() {
-      if (!ok()) return; const t = ctx.currentTime;
-      for (let i = 0; i < 4; i++) {
-        tone('triangle', 620 - i * 40, 480 - i * 30, t + i * 0.07, 0.045, 0.055, sfx, 0.006);
-        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-        f.type = 'bandpass'; f.frequency.value = 460; f.Q.value = 0.7; env(g, t + i * 0.07, 0.008, 0.04, 0.07);
-        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + i * 0.07); n.stop(t + i * 0.07 + 0.12);
-      }
-    },
-    fishCatch() {
-      if (!ok()) return; const t = ctx.currentTime;
-      [523.3, 659.3, 784.0, 1046.5].forEach((f, i) => tone('sine', f, f, t + i * 0.07, 0.24, 0.1, sfx, 0.012));
-      tone('triangle', 1568, 1568, t + 0.28, 0.3, 0.05, sfx, 0.02);
-    },
-    fishEmpty() {
-      if (!ok()) return; const t = ctx.currentTime;
-      tone('sine', 400, 260, t, 0.14, 0.06, sfx, 0.015);
-    },
-    // diving: low muffled splash-down (on) or rising bubbles (off)
-    dive(on) {
-      if (!ok()) return; const t = ctx.currentTime;
-      const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      f.type = 'lowpass'; f.Q.value = 0.5;
-      f.frequency.setValueAtTime(on ? 900 : 260, t); f.frequency.exponentialRampToValueAtTime(on ? 240 : 1200, t + 0.35);
-      env(g, t, 0.03, 0.13, 0.35);
-      n.connect(f); f.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.42);
-      tone('sine', on ? 200 : 140, on ? 85 : 210, t + 0.02, 0.26, 0.1, sfx, 0.02);
-    },
-    bubble() {
-      if (!ok()) return; const t = ctx.currentTime;
-      const f = 260 + Math.random() * 180;
-      tone('sine', f, f * 1.9, t, 0.09, 0.035, sfx, 0.015);
-    },
-    swimExit() {
-      if (!ok()) return; const t = ctx.currentTime;
-      for (const [dt0, f0, g0] of [[0, 700, 0.09], [0.11, 560, 0.06]]) {
-        const n = noiseSrc(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
-        f.type = 'lowpass'; f.frequency.value = f0; env(g, t + dt0, 0.01, g0, 0.14);
-        n.connect(f); f.connect(g); g.connect(sfx); n.start(t + dt0); n.stop(t + dt0 + 0.2);
-      }
-    },
-    // engine loop state (debug / verification)
-    get engine() { return { rideId: state.rideId, gain: state.jetskiGain ? +state.jetskiGain.gain.value.toFixed(4) : 0, freq: state.jetskiOsc ? +state.jetskiOsc.frequency.value.toFixed(1) : 0, cutoff: state.jetskiFilter ? +state.jetskiFilter.frequency.value.toFixed(1) : 0, ctx: ctx ? ctx.state : 'none' }; },
     // called every frame; pos = {riding, rideId, coasterSpeed, dropT, dropY, ferrisDist, carouselDist, night}
     update(dt, pos) {
       if (!ctx || ctx.state !== 'running') return;
@@ -383,6 +335,25 @@ export function createAudio() {
         if (state.jetskiOsc2) state.jetskiOsc2.frequency.setTargetAtTime(f, t, 0.12);
         state.jetskiFilter.frequency.setTargetAtTime(210 + sp * 440, t, 0.12);
       } else if (state.jetskiGain) state.jetskiGain.gain.setTargetAtTime(0, t, 0.1);
+      // motorcycle engine loop (front-court rentals): level / pitch follow the bike speed; low, soft, never shrill
+      if (on && isMoto(state.rideId) && state.motoGain) {
+        const sp = Math.min(1, (pos.bikeSpeed || 0) / 14.5);
+        const fm = 42 + sp * 62;
+        state.motoGain.gain.setTargetAtTime(0.014 + sp * 0.05, t, 0.1);
+        state.motoOsc.frequency.setTargetAtTime(fm, t, 0.12);
+        if (state.motoOsc2) state.motoOsc2.frequency.setTargetAtTime(fm, t, 0.12);
+        state.motoFilter.frequency.setTargetAtTime(150 + sp * 260, t, 0.12);
+      } else if (state.motoGain) state.motoGain.gain.setTargetAtTime(0, t, 0.1);
+      // bicycle chain whirr + soft sprocket ticks while rolling (quiet, filtered)
+      if (on && isBike(state.rideId) && state.bikeGain) {
+        const sp = Math.min(1, (pos.bikeSpeed || 0) / 10);   // seated 7.2 → 0.72, standing sprint 10 → 1
+        state.bikeGain.gain.setTargetAtTime(sp * 0.018, t, 0.08);
+        state.bikeFilter.frequency.setTargetAtTime(700 + sp * 800, t, 0.12);
+        if (sp > 0.12 && t >= state.nextBikeTick) {
+          state.nextBikeTick = t + 0.17 / (0.35 + sp * 0.65);
+          tone('triangle', 1320 + sp * 260, 880, t, 0.018, 0.012 * (0.4 + sp), sfx, 0.002);
+        }
+      } else if (state.bikeGain) state.bikeGain.gain.setTargetAtTime(0, t, 0.08);
       // drop tower: countdown beeps on the way up, rushing air during the fall, one low thump at the catch
       if (on && state.rideId === 'drop' && state.dropGain) {
         const tt = pos.dropT || 0; let dgv = 0;

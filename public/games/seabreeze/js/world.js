@@ -322,6 +322,15 @@ export class Colliders {
     this._insert(it, x - r, x + r, z - r, z + r);
     return it;
   }
+  // Move an existing collider (e.g. a parked bike that was ridden away and parked somewhere else):
+  // the item keeps its identity (tag / radius) and is re-inserted into the broad-phase grid at the new cells.
+  // Old grid cells still reference the same object, which is harmless (resolve always reads it.x / it.z).
+  setItemPos(it, x, z) {
+    it.x = x; it.z = z;
+    const r = it.t === 1 ? it.r : Math.hypot(it.hx, it.hz);
+    this._insert(it, x - r, x + r, z - r, z + r);
+    return it;
+  }
   // Wall / fence segment from (x1,z1) to (x2,z2), `thick` = half thickness.
   addSeg(x1, z1, x2, z2, thick = 0.15, tag = '') {
     const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
@@ -335,7 +344,7 @@ export class Colliders {
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
       const a = this.grid.get(this._key(i, j)); if (!a) continue;
       for (const it of a) {
-        if (it.top === undefined || it._st2 === stamp) continue; it._st2 = stamp;
+        if (it.disabled || it.top === undefined || it._st2 === stamp) continue; it._st2 = stamp;
         if (it.top > feetY + step || it.top <= best) continue;
         if (it.t === 1) { if (Math.hypot(x - it.x, z - it.z) < it.r + 0.18) best = it.top; }
         else {
@@ -353,7 +362,8 @@ export class Colliders {
   // the camera (so low planters / benches / fences / hedges never pull the third-person camera in); tall walls,
   // pillars, poles, trees and the sign boards (no top / camTop) still block. `top` = walkable furniture surface,
   // `camTop` = explicit camera-blocking height for non-walkable low props (fences, hedges, bins).
-  resolve(pos, r, feetY = -Infinity, step = 0.62, camY = null) {
+  // hitOut (optional): Array — receives the tag of the first collider touched (vehicles use it for bump effects).
+  resolve(pos, r, feetY = -Infinity, step = 0.62, camY = null, hitOut = null) {
     const c = this.cell;
     let x = pos.x, z = pos.z;
     const cx = Math.floor(x / c), cz = Math.floor(z / c);
@@ -367,6 +377,7 @@ export class Colliders {
     }
     for (let pass = 0; pass < 2; pass++) {
       for (const it of cand) {
+        if (it.disabled) continue;   // parked vehicles are disabled while being ridden (their own physics drives them)
         if (camY !== null) {
           const ct = it.camTop !== undefined ? it.camTop : it.top;
           if (ct !== undefined && camY > ct + 0.2) continue;   // camera flies above this low prop
@@ -377,6 +388,7 @@ export class Colliders {
             let d = Math.sqrt(d2);
             if (d < 1e-5) { dx = 1; dz = 0; d = 1; }
             x = it.x + dx / d * rr; z = it.z + dz / d * rr;
+            if (hitOut && it.tag) hitOut.tag = it.tag;
           }
         } else {
           // world -> box local
@@ -385,6 +397,7 @@ export class Colliders {
           const qx = Math.max(-it.hx, Math.min(it.hx, lx)), qz = Math.max(-it.hz, Math.min(it.hz, lz));
           let ex = lx - qx, ez = lz - qz, d2 = ex * ex + ez * ez;
           if (d2 >= r * r) continue;
+          if (hitOut && it.tag) hitOut.tag = it.tag;
           if (d2 > 1e-8) {
             const d = Math.sqrt(d2), k = (r - d) / d;
             ex *= k; ez *= k;

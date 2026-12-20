@@ -95,6 +95,8 @@ export function createPlayer(scene, col) {
   const P = {
     root, pos: new THREE.Vector3(0, 0, 123.2), vel: new THREE.Vector3(), vy: 0, heading: Math.PI,
     radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
+    pedalT: 0, pedalRate: 0,   // bicycle pedalling phase (legs alternate; rate = wheel cadence set by the bike)
+    standBike: false, standBlend: 0,   // bicycle standing-pedal stance (Shift / touch 跑): body rises off the saddle
     sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
     gesture: null,                              // one-shot gesture: { kind: 'pet' | 'pickup' | 'throw', t, dur }
@@ -141,9 +143,22 @@ export function createPlayer(scene, col) {
     root.rotation.set(0, P.heading, 0);
     return true;
   };
-  // Driving pose (jet ski): while seated with ridePose === 'jetski' both arms reach forward and grip the handlebar;
-  // everything else (walk / run / jump / sit / balloons) is untouched.
-  P.setRidePose = (kind) => { P.ridePose = kind || null; if (!kind) P.driveBlend = 0; };
+  // Driving pose (jet ski / bicycle / motorcycle): while seated with a ridePose both arms reach forward to the
+  // handlebar grips; 'bike' also alternates the legs on the pedals, 'moto' tucks the knees against the tank.
+  // Everything else (walk / run / jump / sit / balloons) is untouched.
+  P.setRidePose = (kind) => { P.ridePose = kind || null; P.pedalRate = 0; if (!kind) P.driveBlend = 0; };
+  P.setPedalRate = (r) => { P.pedalRate = +r || 0; };   // signed: negative when the bike rolls backwards
+  // Bicycle drivetrain description (bike-local): bb = bottom bracket, crank = crank arm length, pedalX = pedal offset,
+  // pedalTop / soleY / soleZ = pedal box top / ankle→sole / ankle→sole-forward offsets, rootInBike = rider root origin
+  // inside the bike (boardRide puts it at seat local (0,-0.9,0)). The legs are solved with 2-bone IK so the shoes
+  // sit exactly on the rotating pedals; P.pedalHook(phi) lets the bike spin its crank / pedals in the same frame.
+  P.setBikePedals = (g) => { P.bikePedals = g || null; };
+  P.pedalHook = null;
+  // Motorcycle riding rig (moto-local): root origin, foot pegs, shoe offsets and handlebar grips. The moto pose uses
+  // fixed leg angles (knees outside the tank, shoes on the pegs) + 2-bone arm IK so the hands stay on the grips
+  // whatever the torso lean is.
+  P.setMotoRig = (g) => { P.motoRig = g || null; };
+  P.motoRig = null;
   P.setBalloons = (on) => { P.hasBalloons = on; balloons.visible = on; };
   // One-shot gestures layered on top of the normal pose (walk / idle / sit): 'pet' crouches and pats the dog,
   // 'pickup' bends down to grab the disc off the ground, 'throw' winds up and whips the right arm forward to fling
@@ -160,6 +175,8 @@ export function createPlayer(scene, col) {
   };
 
   const _cand = { x: 0, z: 0 };
+// scratch objects for the bicycle leg IK (no per-frame allocation)
+const _ikE = new THREE.Euler(), _ikQ = new THREE.Quaternion(), _ikM = new THREE.Matrix4();
   function moveStep(h) {
     const vx = P.vel.x, vz = P.vel.z;
     const px = P.pos.x, pz = P.pos.z;
@@ -278,7 +295,11 @@ export function createPlayer(scene, col) {
   };
 
   function animate(dt, t) {
-    const sp = P.speed;
+    // While seated on a ride (jet ski / bike / moto / ferris …) the walk-run cycle must stay completely off:
+    // the vehicle keeps P.speed = travel speed (the dog uses it, the minimap arrow reads the root matrix), and
+    // feeding that speed into the gait added the whole walking bob / torso sway / limb swing on top of the sit
+    // pose — at 14 m/s that showed up as a high-frequency shake of the rider. Gate the gait instead.
+    const sp = P.sitting ? 0 : P.speed;
     const runT = (!P.swimming && sp > 4.2) ? Math.min(1, (sp - 4.2) / 1.6) : 0;
     P.runBlend += (runT - P.runBlend) * Math.min(1, dt * 7);
     P.swimBlend += ((P.swimming ? 1 : 0) - P.swimBlend) * Math.min(1, dt * 6);
@@ -289,7 +310,9 @@ export function createPlayer(scene, col) {
     P.sitBlend += ((P.sitting ? 1 : 0) - P.sitBlend) * Math.min(1, dt * 8);
     P.restBlend += (((P.resting && P.resting.kind === 'sit') ? 1 : 0) - P.restBlend) * Math.min(1, dt * 8);
     P.lieBlend += (((P.resting && P.resting.kind === 'lie') ? 1 : 0) - P.lieBlend) * Math.min(1, dt * 6);
-    P.driveBlend += (((P.ridePose === 'jetski' && P.sitting) ? 1 : 0) - P.driveBlend) * Math.min(1, dt * 12);
+    P.driveBlend += (((P.ridePose && P.sitting) ? 1 : 0) - P.driveBlend) * Math.min(1, dt * 12);
+    if (P.ridePose === 'bike' && P.sitting) P.pedalT += dt * P.pedalRate;   // signed cadence: pedals reverse when backing up
+    P.standBlend += (((P.ridePose === 'bike' && P.sitting && P.standBike) ? 1 : 0) - P.standBlend) * Math.min(1, dt * 8);
     P.phase += dt * (2.2 * P.moveBlend + sp * 1.72);
     // swimming stroke clock, decoupled from the walk cycle: a relaxed freestyle tempo — 2.0 m/s → 4.4 rad/s
     // (1.43 s per full arm cycle), 3.6 m/s → 6.0 rad/s (1.05 s), i.e. slower than the old 0.89 s / 0.64 s
@@ -339,9 +362,11 @@ export function createPlayer(scene, col) {
     // --- body ---
     const bob = Math.abs(sw) * 0.045 * mb * (0.6 + 0.8 * rb) * (1 - ab) + Math.sin(t * 1.9) * 0.007 * (1 - mb);
     let bodyY = bob - 0.36 * sb;
+    let bodyZ = 0;   // bicycle standing-pedal stance shifts the pelvis forward over the crank
     let bodyRx = (0.05 + 0.14 * rb) * mb * (1 - ab) - 0.06 * ab + 0.06 * sb;
     let bodyRz = cw * 0.02 * mb * (1 - ab);
     let torsoY = -sw * 0.1 * mb * (0.5 + rb);
+    let torsoRx = LIE_RECLINE * lb;   // torso joint pitch (lounger recline; motorcycle adds its racing lean)
     let headX = -0.04 - 0.08 * rb * mb + 0.1 * ab + 0.08 * sb;
     // --- bench rest (rs): relaxed seated pose — pelvis lowered onto the seat, legs hanging with shins
     // nearly vertical, hands resting on the thighs, torso leaning back a touch against the backrest ---
@@ -378,16 +403,144 @@ export function createPlayer(scene, col) {
       torsoY = m(torsoY, 0);
       headX = m(headX, 0.06);
     }
-    // jet ski driving (db): both arms reach forward, elbows slightly bent, hands on the handlebar grips (blended in/out)
+    // driving poses (db): both arms reach forward, elbows slightly bent, hands on the handlebar grips (blended in/out).
+    //   'jetski' — seated on the watercraft, lean +0.14
+    //   'bike'   — upright-ish on the bicycle, legs alternate on the pedals (pedalT driven by wheel speed)
+    //   'moto'   — tucked behind the bars, knees gripping the tank, lean +0.26
     const db = P.driveBlend;
     if (db > 0.001) {
-      armLx += (-1.0 - armLx) * db;
-      armLz += (-0.12 - armLz) * db;
-      foreLx += (-0.42 - foreLx) * db;
-      armRx += (-1.0 - armRx) * db;
-      armRz += (0.12 - armRz) * db;
-      foreRx += (-0.42 - foreRx) * db;
-      bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
+      const rp = P.ridePose;
+      if (rp === 'bike') {
+        // two forms: seated (stb = 0) and standing on the pedals (stb = 1, Shift / touch 跑 / joystick to the rim).
+        // Standing lifts the pelvis off the saddle and moves it forward over the crank, leans the torso further
+        // over the bars and adds a gentle side-to-side rock. Legs are solved with 2-bone IK onto the rotating
+        // pedals below (so both seated and standing keep the shoes flat on the pedal surfaces at every crank angle).
+        const ps = Math.sin(P.pedalT);
+        const stb = P.standBlend;
+        // arm angles solved so the hands land on the grips for the lower saddle (seated) and the raised, more
+        // leaned torso (standing): upper arm hangs, elbow bent so the forearm reaches the bar
+        const ax = -0.09 - 0.286 * stb;
+        const af = -1.51 + 0.196 * stb;
+        armLx += (ax - armLx) * db;
+        armLz += (0.0 - armLz) * db;
+        foreLx += (af - foreLx) * db;
+        armRx += (ax - armRx) * db;
+        armRz += (0.0 - armRz) * db;
+        foreRx += (af - foreRx) * db;
+        // relaxed fallback leg pose (also what the IK blends from when boardRide first switches the pose on)
+        legLx += ((-1.05 + 0.35 * ps) - legLx) * db;
+        legRx += ((-1.05 - 0.35 * ps) - legRx) * db;
+        kneeLx += ((1.1 - 0.3 * ps) - kneeLx) * db;
+        kneeRx += ((1.1 + 0.3 * ps) - kneeRx) * db;
+        legLz += (0.04 - legLz) * db; legRz += (-0.04 - legRz) * db;
+        footLx += (-0.1 - footLx) * db; footRx += (-0.1 - footRx) * db;
+        bodyY += ((-0.36 + 0.16 * stb) - bodyY) * db;   // saddle → standing on the pedals (+0.16 m)
+        bodyZ += -0.31 * stb * db;                      // standing: pivot shifts back so the tilted torso keeps the hips over the crank
+        bodyRx += (0.19 + 0.23 * stb) * db;             // lean forward toward the handlebar (more when standing)
+        bodyRz += 0.055 * ps * stb * db;                // side-to-side rock while standing on the pedals
+        torsoY += (0.04 + 0.05 * stb) * ps * db;        // slight side sway with each pedal stroke
+        // --- 2-bone leg IK onto the pedals (sagittal plane per leg, splay about Z so the shoe hits the pedal X) ---
+        const bp = P.bikePedals;
+        if (bp && db > 0.001) {
+          const L1 = 0.42, L2 = 0.4;                     // hip → knee pivot, knee pivot → ankle (character rig)
+          _ikE.set(bodyRx, 0, bodyRz, 'XYZ'); _ikQ.setFromEuler(_ikE); _ikM.makeRotationFromQuaternion(_ikQ);
+          const me = _ikM.elements;                      // column-major rotation matrix (body → root-local)
+          const bx = 0, by = bodyY, bz = bodyZ;          // body origin in root-local
+          for (let li = 0; li < 2; li++) {
+            const side = li === 0 ? -1 : 1;              // li 0 = LL (leg at −x), li 1 = LR (leg at +x)
+            // Forward pedalling = the crank turns the same way as the rolling wheels: rotation.x = +φ about the bottom
+            // bracket (clockwise seen from the bike's right side −x): a pedal goes top → front(+z) → bottom → back.
+            // Crank-mesh local point (0,0,+crank) rotates to (y,z) = (−crank·sinφ, +crank·cosφ); the −x pedal is π behind.
+            const ph = P.pedalT + (side > 0 ? 0 : Math.PI);
+            const pedX = side * bp.pedalX;
+            const pedY = bp.bb[1] - bp.crank * Math.sin(ph);
+            const pedZ = bp.bb[2] + bp.crank * Math.cos(ph);
+            // ankle target (root-local) so the sole bottom (foot-local (0, −soleY, soleZ)) rests on the pedal top:
+            const tx = pedX - bp.rootInBike[0];
+            const ty = pedY + bp.pedalTop + bp.soleY - bp.rootInBike[1];
+            const tz = pedZ - bp.soleZ - bp.rootInBike[2];
+            // world (root-local) offset → body-local: Rᵀ · (t − bodyOrigin)
+            const vx = tx - bx, vy = ty - by, vz = tz - bz;
+            const lx = me[0] * vx + me[1] * vy + me[2] * vz;
+            const ly = me[4] * vx + me[5] * vy + me[6] * vz;
+            const lz = me[8] * vx + me[9] * vy + me[10] * vz;
+            const hipY = 0.88, hipX = side * 0.105;
+            const dy = ly - hipY, dz = lz, dx = lx - hipX;
+            const d = Math.hypot(dy, dz);
+            const dc = Math.min(L1 + L2 - 0.012, Math.max(Math.abs(L1 - L2) + 0.03, d));
+            const thV = Math.atan2(-dz, -dy);
+            const thK = Math.acos(Math.min(1, Math.max(-1, (dc * dc - L1 * L1 - L2 * L2) / (2 * L1 * L2))));
+            const th1 = thV - Math.atan2(L2 * Math.sin(thK), L1 + L2 * Math.cos(thK));
+            // lateral splay: the shoe X follows the pedal X. Rz(γ) is applied before every Rx on the leg chain, so the
+            // lateral shift of the ankle is sinγ · (L1 + L2·cos θk) (the shin contributes its sagittal projection).
+            const gam = Math.asin(Math.min(0.5, Math.max(-0.5, dx / Math.max(0.2, L1 + L2 * Math.cos(thK)))));
+            // keep the shoe level in the bike frame: bodyRx + leg + knee + foot = 0
+            const ft = -(bodyRx + th1 + thK);
+            if (li === 0) {
+              legLx += (th1 - legLx) * db; kneeLx += (thK - kneeLx) * db; legLz += (gam - legLz) * db; footLx += (ft - footLx) * db;
+            } else {
+              legRx += (th1 - legRx) * db; kneeRx += (thK - kneeRx) * db; legRz += (gam - legRz) * db; footRx += (ft - footRx) * db;
+            }
+          }
+        }
+      } else if (rp === 'moto') {
+        // Moto riding pose: sport-bike tuck from the waist forward (bodyRx 0.06 → 0.54) while a backward bodyZ shift
+        // keeps the hips over the rear seat pad behind the tank; a bit more torso lean (torsoRx +0.34) puts the
+        // shoulders within reach of the bars and the head lifts to look ahead. Legs: knees out over the pegged
+        // tank sides (splay ±0.29), knee bend 0.95 rad, shoes flat on the foot pegs; hands are solved by arm IK.
+        bodyZ += -0.56 * db;
+        bodyRx += 0.48 * db;
+        torsoRx += 0.34 * db;
+        headX -= 0.52 * db;
+        legLx += (-1.28 - legLx) * db; legRx += (-1.28 - legRx) * db;
+        kneeLx += (0.95 - kneeLx) * db; kneeRx += (0.95 - kneeRx) * db;
+        legLz += (-0.37 - legLz) * db; legRz += (0.37 - legRz) * db;
+        footLx += (-0.21 - footLx) * db; footRx += (-0.21 - footRx) * db;
+        const mg = P.motoRig;
+        if (mg && db > 0.001) {
+          // 2-bone arm IK (upper 0.30, fore+hand 0.29): shoulder in root-local → target grip in torso-local
+          const AL1 = 0.30, AL2 = 0.29, totalRx = bodyRx + torsoRx;
+          const ct = Math.cos(totalRx), stn = Math.sin(totalRx), cb = Math.cos(bodyRx), sb2 = Math.sin(bodyRx), ctr = Math.cos(torsoRx), str = Math.sin(torsoRx);
+          // body origin in root-local = (0, bodyY, bodyZ); torso joint at body-local (0,1.0,0); shoulder at torso-local (±0.265,0.42,0)
+          // shoulder (body-local) = (side·0.265, 1.0 + 0.42·cos(torsoRx), 0.42·sin(torsoRx)); then rotated by bodyRx
+          const sy0 = 1.0 + 0.42 * ctr, sz0 = 0.42 * str;
+          const shY = bodyY + sy0 * cb - sz0 * sb2, shZ = bodyZ + sy0 * sb2 + sz0 * cb;
+          for (let ai = 0; ai < 2; ai++) {
+            const side = ai === 0 ? -1 : 1;
+            const grip = ai === 0 ? mg.gripL : mg.gripR;
+            const shX = side * 0.265;
+            // grip target in root-local, then into the arm's (torso-local) frame relative to the shoulder
+            const tx = grip[0] - mg.rootInBike[0] - shX;
+            const ty = grip[1] - mg.rootInBike[1] - shY;
+            const tz = grip[2] - mg.rootInBike[2] - shZ;
+            const vx = tx, vy = ty * ct + tz * stn, vz = -ty * stn + tz * ct;   // Rx(−totalRx) · t
+            const d = Math.hypot(vy, vz);
+            const dc = Math.min(AL1 + AL2 - 0.012, Math.max(Math.abs(AL1 - AL2) + 0.03, d));
+            const thV = Math.atan2(-vz, -vy);
+            const bend = Math.acos(Math.min(1, Math.max(-1, (dc * dc - AL1 * AL1 - AL2 * AL2) / (2 * AL1 * AL2))));
+            const th1 = thV + Math.atan2(AL2 * Math.sin(bend), AL1 + AL2 * Math.cos(bend));   // upper arm (elbow back/down)
+            const fore = -bend;
+            const splay = Math.asin(Math.min(0.6, Math.max(-0.6, vx / Math.max(0.1, AL1 + AL2 * Math.cos(bend)))));
+            if (ai === 0) { armLx += (th1 - armLx) * db; foreLx += (fore - foreLx) * db; armLz += (splay - armLz) * db; }
+            else { armRx += (th1 - armRx) * db; foreRx += (fore - foreRx) * db; armRz += (splay - armRz) * db; }
+          }
+        } else {
+          armLx += (-0.88 - armLx) * db;
+          armLz += (-0.05 - armLz) * db;
+          foreLx += (-0.22 - foreLx) * db;
+          armRx += (-0.88 - armRx) * db;
+          armRz += (0.05 - armRz) * db;
+          foreRx += (-0.22 - foreRx) * db;
+        }
+      } else {
+        armLx += (-1.0 - armLx) * db;
+        armLz += (-0.12 - armLz) * db;
+        foreLx += (-0.42 - foreLx) * db;
+        armRx += (-1.0 - armRx) * db;
+        armRz += (0.12 - armRz) * db;
+        foreRx += (-0.42 - foreRx) * db;
+        bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
+      }
     }
     // --- one-shot gestures (pet the dog / throw the frisbee) ---
     const g = P.gesture;
@@ -537,17 +690,20 @@ export function createPlayer(scene, col) {
     LL.knee.rotation.x = kneeLx; LR.knee.rotation.x = kneeRx;
     LL.leg.rotation.z = legLz; LR.leg.rotation.z = legRz;
     LL.foot.rotation.x = footLx; LR.foot.rotation.x = footRx;
+    // spin the bicycle crank + pedals in lock-step with the pedalling legs (same frame as the IK above)
+    if (P.pedalHook && P.ridePose === 'bike' && P.sitting) P.pedalHook(P.pedalT);
     AL.arm.rotation.x = armLx; AR.arm.rotation.x = armRx;
     AL.arm.rotation.z = armLz; AR.arm.rotation.z = armRz;
     AL.arm.rotation.y = armLy; AR.arm.rotation.y = armRy;
     AL.fore.rotation.x = foreLx; AR.fore.rotation.x = foreRx;
     AL.fore.rotation.y = foreLy; AR.fore.rotation.y = foreRy;
     body.position.y = bodyY;
+    body.position.z = bodyZ;
     body.rotation.x = bodyRx;
     body.rotation.z = bodyRz;
     body.rotation.y = swimRoll;                 // swimming: roll around the body's long axis with the stroke
     torso.rotation.y = torsoY;
-    torso.rotation.x = LIE_RECLINE * lb + swimArch * swb;
+    torso.rotation.x = torsoRx + swimArch * swb;
     head.rotation.x = headX;
     // While seated (rides: jet ski / ferris wheel / coaster …) the ride's seat or boat owns the root's facing:
     // boardRide() sets root.rotation to (0,0,0), so the rig points along the seat's +z (the boat's bow). Writing
@@ -570,6 +726,7 @@ export function createPlayer(scene, col) {
     bodyRy: body.rotation.y, swimPitch: P.swimPitch, swimPhase: P.swimPhase,
     runBlend: P.runBlend, moveBlend: P.moveBlend, airBlend: P.airBlend, sitBlend: P.sitBlend,
     restBlend: P.restBlend, lieBlend: P.lieBlend, driveBlend: P.driveBlend, ridePose: P.ridePose, speed: P.speed,
+    pedalT: +P.pedalT.toFixed(3), pedalRate: +P.pedalRate.toFixed(2), standBlend: +P.standBlend.toFixed(3), bodyZ: +body.position.z.toFixed(3),
     gesture: P.gesture ? P.gesture.kind : null, gestureP: P.gesture ? +(P.gesture.t / P.gesture.dur).toFixed(3) : 0,
     faceT: +P.faceT.toFixed(3),
     swimBlend: P.swimBlend, swimming: P.swimming,

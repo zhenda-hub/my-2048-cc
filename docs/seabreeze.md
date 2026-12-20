@@ -14,6 +14,7 @@
 | `js/sea.js` | L1 海面元素：浮标 / 帆船 / 小渔船 / 巡航快艇 / 海鸥 / 码头救生圈与护舷 / **地图边界缆绳**（西侧 WORLD 边界木桩绳索 + 摩托艇 ARENA 海区红白浮筒围栏）；`waveY()` 与海面着色器同公式；`__park.sea` 调试字段（原 9 组「远岛 / 礁石」远景岛影、24 个岸边白色泡沫圈均已删除） |
 | `js/islands.js` | 四座可登小岛的主题化布置（`buildIslands(ctx)`，`sea.js` 在沙穹之后调用，全部合批进 `B` 静态几何）：草坪贴合 `islandH()`、凉亭 / 观鸟台 / 灯塔亭 / 花棚、真实休息点（`pushRestPoint`）、石板 / 木板小径、棕榈、花坛、路灯（夜亮）、双语岛名牌、救生圈、彩旗、礁石；`__park.islandFeatures` 暴露各岛设施坐标 |
 | `js/jetski.js` | L2 可骑摩托艇 `rides.jetski`：造型、驾驶物理、边界 / 障碍反弹、尾迹、追尾相机、下艇落点 |
+| `js/vehicles.js` | 两个租车点（南：前庭西侧 `bike1..3 / moto1..2`；北：观景台步道旁 `nbike1..3 / nmoto1`，共 9 辆）：低多边形造型、地面驾驶物理、`col.resolve` 碰撞 / 水边 / 园区边界阻挡、追尾相机、上下车落点、停车区静态装饰、两处租车点设施与地图标记 `RENTAL_MARKS`；`__park.vehicles / vehicleZones` |
 | `js/park.js` `rides.js` `npc.js` `environment.js` `world.js` `textures.js` `audio.js` | 场景 / 设施 / 游客 / 环境 / 碰撞 / 贴图 / 程序化音频 |
 | `js/swimfx.js` | 游泳水面特效：固定池涟漪环（14）+ 水花水滴（InstancedMesh 24）+ 潜水气泡（InstancedMesh 24），`createSwimFx(scene)` → `{ ripple, splash, bubble, update, counts }`，`__park.swimFx` 暴露计数 |
 | `js/reef.js` | 水下生态：静态珊瑚 / 海葵 / 海星 / 贝壳 / 砗磲 / 海胆 / 礁石并入 `ctx.B`（0 额外 draw call）+ 鱼群（1 个 InstancedMesh 168 条、12 群、靠近受惊散开）+ 随浪摇摆海草（InstancedMesh 220 片）+ 漂浮水母（InstancedMesh 16 只，夜间微光）；`__park.reef / reefFish() / reefSchool()` |
@@ -43,9 +44,9 @@
 | `Esc` | 依次关闭：1× 目的地弹窗（焦点回 `#mm-list-btn`）→ 侧栏列表焦点（第一次 Esc 退出列表，地图仍开）→ 大地图（焦点回 `地图` 入口按钮）；不退出游戏、也不触发浏览器/游戏外的退出 |
 | 小地图标记（鼠标悬停） | 桌面鼠标悬停标记：canvas 画奶油色高亮圈、`#map-tip` 显示设施名、光标变 `pointer`；移出 / 拖动时清除；触屏不依赖悬停（点按仍是导航） |
 | 小地图标记 / 目的地图 / 侧边栏列表 | 开始步行导航：地图画沿步道的路线折线，导航条显示指向箭头 + 距离；到达自动结束。选中行同时加 `.on` 与 `aria-current="true"` |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃、沙滩饮料站买咖啡或果汁（饮品摆到沙滩休憩区小桌）、巡航时退出（骑摩托艇时再按 `E` 下艇回沙滩）；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
-| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃、巡航时退出；骑摩托艇时再按 `E` 下艇回沙滩 |
+| `E` | 互动：乘坐 / 下车、领气球 / 吃小吃、沙滩饮料站买咖啡或果汁（饮品摆到沙滩休憩区小桌）、巡航时退出（骑摩托艇时再按 `E` 下艇回沙滩）；两个租车点靠近自行车 / 摩托车按 `E` 上车、骑行中再按 `E` 下车（车停在原地）；长椅坐下休息 / 沙滩躺椅躺下休息，休息中再按 E 起身 |
 | 骑摩托艇时 `W` `S` `A` `D` | `W` 油门（最高约 14 m/s）、`S` 刹车 / 倒车（约 −4.2 m/s）、`A` `D` 转向（带侧倾与少量侧滑惯性），松手滑行减速；鼠标拖动环视 |
+| 骑自行车 / 摩托车时 `W` `S` `A` `D` | `W` 前进 / 加速、`S` 刹车 / 倒车、`A` `D` 转向（摩托车带明显侧倾）；自行车坐姿 7.2 m/s，**按住 `Shift` 站起蹬 10.0 m/s**；摩托车最高 14.5 m/s；松手滑行减速；鼠标拖动环视；撞围栏 / 建筑 / 设施被挡不穿透，海边与园区边界自动停下并提示；`E` 下车（车停在原地） |
 | `N` / `C` / `M` / `H` / `R` | 时段三态 / 自动巡航 / 静音 / 说明 / 回入口（地图打开时 `N/C/M/H` 仍可用；`R` 与移动 / 奔跑 / 跳跃 / `E` 一起暂停） |
 | `V` / `P` | 夜间灯光秀 开 / 关 / 重看 / 巡游 立即开始 / 停止（见「夜晚灯光秀 + 巡游」） |
 | `H` / 右上 `? 说明` / `Esc` | 打开 / 关闭操作说明弹窗（`#help`，`aria-expanded` 同步在 `#btn-help` 上）；`H` 或 `Esc` 都能关，焦点在「开始游玩」按钮上时 `Enter` 也可关 |
@@ -56,7 +57,7 @@
 
 **手机 / 平板（横屏，`body.touch`）**
 
-- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。骑摩托艇时摇杆 `ny` 向上推 = 油门（模拟量）、向下拉 = 刹车 / 倒车、`nx` 左右 = 转向；左推左转、右推右转。
+- 左下虚拟摇杆：移动（模拟量：推一点慢走，推到一半（`mag ≥ 0.5`）即满速步行 3 m/s，推到底自动奔跑 6.6 m/s）；松手即停。骑摩托艇 / 自行车 / 摩托车时摇杆 `ny` 向上推 = 油门（模拟量）、向下拉 = 刹车 / 倒车、`nx` 左右 = 转向；左推左转、右推右转。
 - 画面任意处拖动：转视角（向上拖仰望天空、向下拖俯视）；乘坐时环视。轻点（位移 < 10px）是"单击设施看介绍"（直接展开并 pinned）。
 - 设施介绍不再自动常驻：首次走进设施半径只在屏幕上方弹出单行名称胶囊（ⓘ + 设施名，高 ≥ 44px，**被动提示不可点击**，几秒后自动收起）；要打开介绍卡片，轻点场景里的设施（触屏从底部出抽屉，见下）。
 - 右下动作键：`跑`（点按切换，再点取消）、`跳`、`互动`（乘坐/下车/领气球吃小吃/饮料站买咖啡果汁（摆到沙滩休憩区小桌）/退出巡航/坐下休息/躺下休息/起身）。有可互动目标时 `互动` 键金色脉冲、提示条也可直接点（触屏提示条在屏幕上方只显示约 3 秒，见「手机端提醒挪到顶部 + 3 秒自动消失」）。
@@ -231,7 +232,7 @@ npm run build
 - **静态节点池**（隐藏项不用 `display:none`，用 `position:absolute; opacity:0; visibility:hidden`；`.on` 回到文档流）：
   - `#zone`：22 个 `.zone-i`（对应 `zoneName()` 的全部返回，含四座小岛 / 环岛外海 / 北岸沙滩 / 南岸沙滩），`zoneIdxByText` 查表后只 `classList.toggle('on')`。
   - `#timeofday`：3 个 `.time-i`，`setTime()` 只切 `.on`。
-  - `#prompt-text`：28 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry / pendulum / bumper / jetski / jetski2 / jetski3 + 触屏 / 桌面乘坐 + 巡航 + `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身 / dog 三条）；**触屏乘坐模板 `ride-touch` 是静态短句「点「互动」下车」（不再带设施名，避免白色长条遮挡）**，桌面 `ride-desk` 仍用独立的 `.pr-name` 值节点，只在设施变化时写入。
+  - `#prompt-text`：41 个 `.pr-i` 模板（balloon / snack / coffee / juice / ferris / coaster / drop / carousel / ferry / pendulum / bumper / jetski / jetski2 / jetski3 + 触屏 / 桌面乘坐 + 巡航 + `bench` 坐下休息 / `lounge` 躺下休息 / `rest-up` 起身 / dog 三条 / `swim-ashore` 上岸 / `fish-cast` `fish-reel` `fish-bite` 钓鱼 + 租车点 `bike1..bike3 / moto1 / moto2 / nbike1..nbike3 / nmoto1` 与骑行中 `bike-desk / moto-desk / bike-touch / moto-touch`）；**触屏乘坐模板 `ride-touch` 是静态短句「点「互动」下车」（不再带设施名，避免白色长条遮挡）**，桌面 `ride-desk` 仍用独立的 `.pr-name` 值节点，只在设施变化时写入。
   - `#toast`：每个固定文案一个 `.toast-i[data-k]`（自带气泡样式），`toast(key, ms, {name})` 只加 `.on`；`exit / nav-cancel / nav-arrive` 的设施名是独立的 `.toast-name` 值节点。中文原文逐字保留。
   - `#info-kind`：4 个 `.kind-i`（游乐设施 / 摊位 / 服务 / 地标），`showInfo()` 只切 `.on`；`#info-en` 只写英文名本身（不再拼「类别 · 英文名」）。
   - `#btn-mute`：`.mute-lbl > .mute-i[data-m=off|on]` 两个静态文案，`refreshMute()` 只切按钮 `.off`（不再 `textContent=''` 重建）。
@@ -1184,6 +1185,156 @@ return h0 * (1 - b) + hNS * b * corner;
 - 交互：开阔海面（x 125.3, depth 1.57）`shoreSpot null`、`promptKey ''`、`nearest null`、`facilityTip null`；游到艇旁 (116.8, 44) → `nearest 'jetski'`、提示「骑上摩托艇（免费）」→ 按 E `mode riding / activeRide jetski / swimming false`；再按 E 下艇落在干沙 (106.35, 0, 42.5) `depth 0`、`swimming false`；游泳中按 C → 自动回 `lastShallow (109.75, −0.25, 44)` 并 `mode cruise`，再按 C 站回岸上；游泳中按 R → (0, 0, 123.2)、`swimming false`；导航从陆地选 `ferris` 仍有 16 段航点。
 - 触屏：摇杆推上 4.1 s 入水 (118.2, −0.83, 44)、`swimBlend 1`，保持推 1.5 s 移动 3.02 m、`runBlend 0`；往回推 1.15 s 松手 → `shore [111.34, 44]`、提示条 `.show` + `互动` 键 `.ready`，点「互动」上岸 `(111.34, −0.39, 44)`；拖动画面 `camYaw −1.57 → −2.38`。
 - 回归 / 构建：`npm run check:games`（21 文件 / 22 段脚本）、`npm run test:run`（78 passed）、`npm run build` 全绿；截图 `.agents/shots/swim-desktop-{enter,stroke,idle,lookup,topdown,opensea,jetski-prompt,shoreprompt,ashore,island-ashore}.png`、`swim2-{side-profile,front34,top,fast-side,tread-side,tread-front34}.png`（X 组二次返工后的新姿态：划水俯卧 / 踩水直立）、`swim-touch-{844x390,shoreprompt}.png`。
+
+## 入口前庭租车点：自行车与摩托车（`js/vehicles.js`，`__park.vehicles`）
+
+大门左侧（前庭西侧，x 为负）原先是空地，现在辟成「租车点 · 免费骑行」：**3 辆自行车（珊瑚红 / 青绿 / 芥末黄）+ 2 辆摩托车（红 / 蓝）**，可自由骑在园区陆地上。**AA 返工 4 起园区共有两个租车点**：这里保留为「租车点（南）」，另在北侧观景台步道旁新增「租车点（北）」（3 辆自行车 + 1 辆摩托车），两处都是设施、都进小地图 / 目的地列表 / 导航，并在小地图与导览图上画橙色自行车徽标 —— 详见下方「两个租车点 + 摩托车骑姿（AA 返工 4）」。
+
+- **停放区（静态并入 `B`，零额外 draw call）**：车位带 x `-36.5…-27.4`、中心 z `117.6`（深 3.2m，`paving` 地垫贴在 y=0.04 的前庭广场上）；黄色车位分隔线 `[-36.5, -35.1, -33.7, -32.3, -31.4, -29.4, -27.4]` + 白色前缘线（z `119.1 / 119.22`）；北侧矮木栅栏（`bark` 柱 + `planks` 两道横杆，z `116.15`，碰撞 `bike-fence`）；东端双语小牌 **「租车点 · 免费骑行 / BIKE & MOTO RENTAL · FREE RIDE」** 在 `(-26.5, 117.6)`、`ry 0.32`（两根立柱各有碰撞 `bike-sign`），走 `B.sign → drawSignText`（实测主标题 51.41px、副标题 26.31px，字形框都在安全框 `[44,24]–[468,100]` 内；`signAudit` 现有 95 条）。
+  - 车辆坐标 / 初始朝向（车位朝前庭 +z，略偏）：`bike1` 珊瑚红 `(-35.8, 117.6, 0.10)`、`bike2` 青绿 `(-34.4, 117.6, 0.03)`、`bike3` 芥末黄 `(-33.0, 117.6, -0.04)`、`moto1` 红 `(-30.4, 117.8, 0.07)`、`moto2` 蓝 `(-28.4, 117.8, -0.06)`。离未来导览图板 / 攻略牌 `(-10.8, 116.6)`、`(10.6, 116.6)` 都在 15m 以外；与既有静态碰撞体（路灯 `(-20,118.5)`、长椅 `(-24,123.8)`、花坛、树篱等）无重叠（把车辆碰撞体临时禁用后在场心以自身半径 `col.resolve` 推出量为 0）。
+- **造型**（纯程序化低多边形，`GeoBuilder` 按材质合批到每辆车的 `Group`）：
+  - 自行车：珊瑚 / 青绿 / 芥末黄车架（座管 / 上管 / 下管 / 后下叉 / 后上叉 / 前叉）、头管 + 把立 + 车把 + 握把 + 刹车把、车铃、座管 + 鞍座（顶面 ≈ 0.86）、链条、前后挡泥板、前车筐（细金属框）、左侧可折叠侧撑（停车支地、上车折起贴座管）；曲柄（两臂 + 中轴 + 牙盘，独立 `crankGroup`）与左右踏板（独立网格、保持水平）随踏频转动；两只车轮是顶点色合并几何（轮胎 + 轮圈 + 8 根辐条 + 花鼓），可随车速转动、前轮随转向偏转。
+  - 摩托车：发动机缸体 + 散热片 + 镀铬侧盖、车架 / 三角台 / 后摇臂、前叉、油箱（含镀铬油箱盖与拉花条）、座椅 + 尾部整流罩 + 尾灯（`glassLamp`，夜间发光）+ 车牌、镀铬排气管 + 消音器、前大灯（镀铬灯框 + `glassLamp` 灯芯 + 小风挡）、车把 + 握把 + 后视镜 + 仪表、前后挡泥板、脚踏；轮胎更宽、5 根辐条。
+  - 每辆车 draw call：自行车 8（车架漆 3 + 2 轮 + 曲柄 1 + 2 踏板 + 车架 steelDark 计入 3 中）、摩托车 7（漆 4 + 2 轮 + 风挡）；整组 5 辆实测 **+39 draw call**（同视角 374 vs 隐藏车辆后 332），fps ≈ 140–142。
+- **骑乘**：每辆车在 `ctx.interactables` 里有一条 `{ id: 'bike1'…'moto2', kind: 'vehicle', r: 2.4 / 2.6 }` 的互动锚点（跟着车走），`findNearestInteractable()` 照常取最近的一辆；`#prompt-text` 静态池新增 **per-vehicle** 模板 `bike1/bike2/bike3 → 「骑上自行车」`、`moto1/moto2 → 「骑上摩托车」`，以及骑行中提示 `bike-desk / moto-desk`、`bike-touch / moto-touch`（只切 `.on`，翻译兼容）。`E` / 触屏「互动」/ 点提示条 → `boardRide(ride)`：`ride.kind === 'bike'`、`ride.ridePose = 'bike' | 'moto'`；`player.setRidePose()` 在 `character.js` 里新增两种驾驶姿态（共用一个 `driveBlend`）：
+  - 自行车：双手握把（握把点局部 `(±0.26, 1.05, 0.37)`），身体前倾 0.19，双腿由 2 骨 IK 踩在随踏频转动的踏板上（`pedalT += dt × pedalRate`，`pedalRate = 1.25 × 车速 × (1+0.35·standBlend)`，左右相差 π）；**两种形态**见下方「AA 返工」，脚踩踏板的 IK 与曲柄 / 踏板同步见「AA 返工 2」；
+  - 摩托车：更俯身（0.27），双膝夹油箱，握把 `(±0.29, 1.05, 0.46)`；
+  - 座位 `Object3D`：自行车 `(0, 1.3825, -0.24)`、摩托车 `(0, 1.405, -0.30)`（`boardRide` 仍把根节点放在座位局部 `(0,-0.9,0)`，鞍座顶 ≈ 0.94 / 0.965，坐姿骨盆正好落在鞍座上）；**手–握把距离实测 0.084m（自行车）/ 0.063m（摩托车）**（摩托艇基线 0.108m）。
+  - `E` 再按（或触屏「互动」）→ `exitRide()`：`exit()` 依次试车辆左侧（局部 +x，自行车 1.0m、摩托 1.35m）→ 右侧 → 车后 → 车前，选第一个「不是水 + 无碰撞（`col.resolve` 推出 < 0.05m）」的点，玩家落位并**面朝车辆**；车停在原地、保留当前朝向，碰撞体 `col.setItemPos` 移过去并重新启用，互动锚点同步；实测下车后玩家距车 1.00m（自行车）/ 1.35m（摩托车），提示立刻回到「骑上自行车 / 骑上摩托车」，可再上另一辆，**同一时间只有一辆 `riding`**。
+- **驾驶物理**（`SPEC`，与摩托艇同一套「世界速度向量 + 车头朝向」模型，只是贴地）：
+
+  | 参数 | 自行车 | 摩托车 |
+  |---|---|---|
+  | 最高前进 / 倒车 | 7.2 / −2.2 m/s | 14.5 / −3.2 m/s |
+  | 加速 / 刹车 | 4.8 / 8.5 m/s² | 8.2 / 11.0 m/s² |
+  | 松手阻力 | 1.35·v + 1.4 m/s² | 1.15·v + 1.4 m/s² |
+  | 转向角速度 | 1.95 rad/s（`0.28 + 0.72·spK`，`spK = \|vf\|/(0.45·maxF)`） | 1.5 rad/s（同式） |
+  | 碰撞半径 / 反弹系数 | 0.46 / 0.22 | 0.60 / 0.22 |
+  | 侧倾 | 0.28·spK | 0.50·spK |
+  | 追尾相机 | 后 4.4 + 0.9·spK、高 1.95m | 后 5.2 + 1.5·spK、高 2.15m |
+
+  - `A/D`（或 ←/→、摇杆 `nx`）：`steer > 0` = 右转 → `h` 减小（与摩托艇 / 碰碰车一致），倒车时反向；横向滑移 `exp(−dt·8.5 / 6.5)` 衰减，封顶 `0.12 / 0.2·|vf| + 0.25`；相机 `smooth 8`，FOV 在 58 基础上按速度 +4（自行车）/ +8（摩托车）。
+  - **碰撞**：0.25m 子步；`col.resolve(pos, radius, -Infinity, 0, hitOut)` —— `feetY=-Infinity / step 0` 让所有碰撞体（围栏、大门柱、游客中心、摊位、花坛、长椅、树篱、路灯、其它停着的车…）都是实心墙（不会骑上长椅），`hitOut.tag` 报出撞到谁 → 法向按 `0.22` 反弹 + 切向保留，`bumps++`、`bike-hit` toast「撞到「围栏」了，慢一点」+ `audio.bikeBump(true)`（700ms 冷却）；车辆自己的碰撞体在 `board()` 时 `disabled = true`，下车 / `returnHome()` 时恢复（`Colliders.resolve` / `groundAt` 会跳过 `disabled` 的项）。
+  - **水边**：`coastI(x,z) < 0.3 && !isOnPier(x,z)` 视为水（园区陆地 `walkH = 0` 不能拿 `walkH < 0` 当水线；栈桥面允许骑上去）；候选点落水时先沿 x / z 滑行，实在不行就速度 ×0.25 停住，`water++`、`bike-water` toast「前面是海边了，掉头吧」+ `audio.bikeBump(false)`（1.5s 节流）。`WORLD` 边界同样钳位并 `bike-bound`「前面是园区边界，掉头吧」。
+  - 贴地：`y` 平滑跟随 `max(0, walkH(x,z))`，俯仰由前后 0.6m 地面高差算（上下台阶 / 坡道平滑），车轮 `wheelSpin += 位移 / R`。
+- **音效**（全部只接 `sfx` 总线，不直连 destination，`audio.js`）：`rideStart(id)` 按前缀分派——`bike*` 播**车铃**（两声 1568 / 2093 Hz 正弦 + 高八度泛音，间隔 0.16s）；`moto*` 播**引擎点着**（triangle 36→86 Hz 0.3s + 轻正弦）；循环引擎：摩托车 = triangle 主音（42→104 Hz 随速度）+ 0.25 增益失谐 sawtooth → lowpass 150→410 Hz（Q 0.7）→ 增益 0.014→0.064（**比摩托艇更低沉更轻**，实测全油门 `gain 0.0525 / freq 89.1 / cutoff 347.6`）；自行车 = 噪声带通「链条轻响」（700→1500 Hz，增益 ≤ 0.018 随速度）+ 轻 sprocket tick（≤ 0.012）。`rideStop()` 把两路增益压到 0；`audio.bikeBump()` 低频闷响。`audio.engine` 在原有 jetski 字段外新增 `moto: { gain, freq, cutoff }`、`bike: { gain, cutoff }`；`main.js` 的 `audio.update` pos 新增 `bikeSpeed`。
+- **兼容**：
+  - `setCruise(true)`：骑在自行车 / 摩托车上时先 `dismountBike()`（= `exitRide()`，车停在原地）再进巡航；其它设施乘坐保持原样（`riding` 时 `C` 无效）。
+  - `teleport()` / `R`（`resetToSpawn`）/ `boardRide()` 其它设施：先下车、车原地停放。
+  - 地图打开（`F` / `L` / 放大）：`MAP_BLOCKED_KEYS` 照常拦截 `keys`，车松油门滑行减速停住（实测 150ms 内 0.21m 后速度 0）；关地图后恢复。
+  - 清屏（`U`）：**骑行时可继续用 `W/S/A/D`（方向键）骑**（其它键仍被拦，`E` 下车要先 `U` 恢复）；实测清屏后按 W 1s 前进 2.44m。
+  - 帮助弹窗 / 其它模态 / 长椅 / 打气球 / 指南针 / 小地图 左键拖动环视（复用 `rideLook`）：均照常；`infoAllowed()` 在非 walk 模式下不弹设施胶囊；`dog.update` 在骑车时收到 `'walk'` —— 小狗像步行一样跟随（实测骑行 1.4s 后距玩家 3.83m、`mode follow`），骑太快 >15m 时走原有 `snap()`（`snapCount` 累加）。
+  - 小地图箭头：骑乘时角色根节点挂在座位下，`playerFacing()` 读世界矩阵 +z → 箭头跟车头（实测箭头角度与 `90° − h` 误差 0.03°）。
+  - 其它设施回归：摩天轮（`driveBlend 0 / ridePose null`）与摩托艇（`ridePose 'jetski'`、手–握把 0.108m）不受影响；`R` 只复位摩托艇，**不**把自行车 / 摩托车搬回租车点（`__park.returnVehiclesHome()` 才全部归位）。
+- **帮助 / 发现性**：`#help` 的 `.help-touch` 与 `.help-keys` 各补「自行车 / 摩托车」一条（位置、上车、操作、速度、碰撞 / 水边、下车与自动下车）；推荐路线与 SEO description 提到租车点；`.keys` 的 E 行改为「互动 / 上下设施 · 自行车与摩托车」。
+- **调试**（`window.__park`）：`__park.vehicles` → 5 辆车状态数组 `{ id, type, name, riding, x, y, z, heading, vf, vl, speed, steer, roll, pitch, bumps, lastBump, lastBumpName, water, bound, edge, dist, wheelSpin, home, anchor }`；`__park.vehicleFleet` → ride 对象数组（`debugSet(x,z,h)` / `returnHome()` / `gripPositions()` / `state`）；`__park.rides.bike1…moto2`；`__park.returnVehiclesHome()`。
+- **实测**（Playwright `channel:'chrome'` headless，桌面 1440×900 + 触屏 844×390 `hasTouch`；脚本 `.agents/veh/verify_desktop.mjs` / `verify_touch.mjs`；**全部断言通过、pageerror / console error 0**）：
+  - 停放：5 辆位置 / 朝向如上，场心与各静态碰撞体推出 0；`bike1..3 / moto1..2` 逐一靠近时 `nearest` 与 `promptKey` 一一对应、提示分别为「骑上自行车」「骑上摩托车」；租车点牌在 `signAudit` 中。
+  - 自行车：`E` 上车 → `mode riding / activeRide bike1 / ridePose bike / driveBlend 0.998`、手–握把 0.084m、提示「骑自行车 · W/S 前进刹车 · A/D 转向 · 按住 Shift 站起加速 · 下车 · 环视」、toast「自行车出发！…」；按住 W 1.7s **速度 7.20 m/s**（≈26 km/h）、`wheelSpin 47.5`、`pedalT 8.15`、链条音 `bike.gain 0.0179`；松手 1.8s 滑停到 0；`W+D` 0.7s 航向 3.142 → 2.235（右转、`roll 0.102`），`W+A` 0.9s → 4.441（左转），小地图箭头误差 **0.03°**；撞南侧围栏 `(-14, 126.4)` 停在 **z 126.40**（围栏 127 − 0.14 − 0.46）、`lastBump 'fence'` 2 次反弹、未穿透；撞大门柱 `(-9.5, 108.2)` 停在 **z 105.91**（104 + 1.45 + 0.46）、`lastBump 'gate'`；从 `(98, 40)` 向东开 3.2s 停在 **x 107.18**（岸线 `shoreX(40) = 107.48`，差 0.30m）、`water 160`、`edge 'water'`、toast「前面是海边了，掉头吧」、未进水；`E` 下车 → `walk`、距车 1.00m、`riding false`、锚点移到 `(107.18, 40)`、提示回到「骑上自行车」。
+  - 摩托车：`E` 上车 `ridePose moto / driveBlend 0.998`、手–握把 0.063m；W 2.3s **速度 14.49 m/s**（≈52 km/h）、`moto.gain 0.0525 / freq 89.1 / cutoff 347.6`、FOV 63.2；`W+D` 0.6s 航向 3.142 → 2.225、`roll 0.492`；`E` 下车距车 1.35m、提示回「骑上摩托车」。
+  - 触屏 844×390：`body.touch`、`scrollWidth === clientWidth (844)`；靠近车提示条 162×37 @ (341,278)、轻点提示条上车（`ridePose bike`）、CDP 触摸推摇杆上推 1.2s **6.14 m/s**、右推 0.5s 航向 3.14 → 2.28（`steer 0.71`）、点「互动」下车距车 1.00m 提示恢复；摩托车上车后摇杆 1.2s **10.4 m/s**、点「互动」下车；提示条 / 摇杆 / 互动键与触屏 HUD 不重叠、无横向溢出。
+  - 状态切换：骑自行车按 `C` → `mode cruise`、车停在 `(-34, 106.03)`、引擎声归 0；`teleport` → `walk`、车留在 `(-33, 105)`；地图打开按住 W 车 0.21m 内停住；清屏 `U` 后 W 1s 前进 2.44m；狗狗跟随 3.83m；摩天轮 / 摩托艇上下车照常；同一时间仅一辆车 `riding`（上 `bike2` 时只有 `bike2`）。
+  - 性能：停车区视角 draw call 362（显示车辆）vs 332（隐藏车辆）= **+30**，fps 142 / 142。
+  - 截图（保留在 `.agents/shots/`）：`veh-park-desktop.png`、`veh-closeup-desktop.png`、`veh-pose-bike-side.png`、`veh-pose-moto-side.png`、`veh-ride-bike-desktop.png`、`veh-ride-moto-desktop.png`、`veh-park-night-desktop.png`、`veh-park-touch.png`、`veh-ride-bike-touch.png`、`veh-ride-moto-touch.png`。
+
+### 自行车两种形态 + 骑乘抖动修复（AA 返工）
+
+- **骑乘时人物高频抖动的根因（已修）**：`main.js` 在 `boardRide` 后把角色根节点挂到 `seat` 上并 `setSitting(true)`，但车辆的 `playerSync()` 每帧把 `player.speed` 写成行驶速度（小狗跟随、其它地方也会读它）。`character.js` 的 `animate()` 用 `P.speed` 驱动整套走/跑步态：`runBlend / moveBlend`、`P.phase += dt·(2.2·moveBlend + sp·1.72)` → `sw = sin(phase)` 的摆臂 / 摆腿、`bob = |sw|·0.045·mb` 的身体上下颠、`bodyRx = (0.05+0.14·rb)·mb` 的前倾、`torsoY = -sw·0.1·mb·(0.5+rb)` 的躯干左右扭、`bodyRz = cw·0.02·mb`、`headX` 的点头；这些项**没有乘以 (1−sitBlend)**（只有腿的摆动乘了 `(1−ab)`），所以坐姿只是「叠加」在奔跑循环上面，速度越高越快：摩托 14.5 m/s 时 `phase` 24 rad/s（约 3.8 Hz），躯干左右摆 ±0.15 rad、身体上下 ±0.045 m。`driveBlend` 只覆盖了四肢和 `bodyRx` 的一部分，躯干 / 身体 / 头部抖动全留着（摩托艇之所以没抖，是因为它的 `playerSync` 从不写 `player.speed`，`P.speed` 恒 0）。
+  - **修法**：`animate()` 开头 `const sp = P.sitting ? 0 : P.speed;` —— 坐姿时把步态输入整体归零（`runBlend/moveBlend` 指数衰减到 0、`phase` 停走、所有 bob / 躯干扭 / 点头项归零），坐 / 驾驶姿态只由 `sitBlend / driveBlend / standBlend` 控制；`P.speed` 仍保留给小狗与外部读取，行走 / 奔跑 / 跳跃 / 坐躺椅完全不变。
+  - **实测（Playwright `channel:'chrome'` 1440×900，`jitter.mjs`：平直草地全速行驶中连采 90 帧，把头部 / 双手 / 双脚世界坐标换算到**车辆局部坐标**后的相邻帧位移，以及 `body.rotation.z / torso.rotation.y / body.position.y` 的帧间差与全程幅值；改前 → 改后）**：
+    - 摩托车（14.5 m/s）：`torsoY` 幅值 **0.300 → 0.000 rad**（相邻帧差均值 0.0180 → 0）；`bodyY` 幅值 **0.0628 → 0.0062 m**（均值 0.00726 → 0.00007）；`bodyRz` 幅值 **0.040 → 0.000**；`footL` 幅值 0.063 → 0.006；手 / 头相邻帧位移峰值 0.0155 / 0.0115 → 0.0002 m（6.6 m/s 基线）且全速下 `head adjMax = 0`；`rootLocalY/rootRotY` 恒 0。
+    - 自行车（7.2 m/s 坐姿）：`bodyY` 幅值 **0.061 → 0**、`torsoY` 幅值 **0.340 → 0.080 rad**（剩余的 0.08 是踩踏的 ±0.04 有节奏摆动，相邻帧差均值 0.0016、平滑）、手相邻帧峰值 **0.037 → 0.0028 m**、头部 0；脚幅值 0.22（踩踏本来就会动）。
+- **自行车两种形态**（`inp.run`：桌面按住 `Shift`；触屏点右下「跑」开常跑或把摇杆推到底；`vehicles.js` 的 `st.stand/standBlend`、`character.js` 的 `P.standBike/standBlend`）：
+  - **坐姿平稳骑（默认）**：坐在鞍座上、双手握把、双腿交替慢蹬，最高 **7.2 m/s**，`pedalRate = 1.25×车速`；
+  - **站起蹬（加速）**：按住 `Shift`（或触屏「跑」）且向前踩 → 骨盆抬高 **0.20 m**（`bodyY −0.36 → −0.16`）、身体前倾 **0.25 → 0.42 rad**、手臂更向下够把（`armLx −0.76 → −0.50`），腿蹬得更开（大腿基准 −1.12 → −0.88、膝 1.18 → 0.91、摆幅 ×1.0）、踏频 **×1.35**（7.2 m/s 时 `pedalRate 9.0 → 16.9`），最高 **10.0 m/s**（加速 4.8 → 5.8 m/s²），身体与车架轻微左右摆动（`bodyRz ±0.055 rad`、`torsoY` 摆幅 ±0.09、车体 `roll` ±0.045 rad），手–握把仍 0.067–0.10 m；**松开 Shift / 取消「跑」/ 摇杆推回** → 0.3s 内姿态平滑坐回（`standBlend` dt×8），速度以 3.2 m/s² 缓降回 7.2 m/s（不是硬截断）；站起瞬间 0.3s 内达到 10 m/s（键盘 W+Shift 1.5s：10.0 m/s；触屏摇杆推到边缘 1.4s：10.0 m/s；触屏开「跑」+ 半推 2.8s：10.0 m/s）。
+  - 匹配测速：站蹬 **10.0 m/s** > 人奔跑 6.6 m/s、< 摩托车 14.5 m/s ✓；坐姿 7.2 m/s 不变；摩托车没有站蹬形态（`wantStand` 限定 `!isMoto`）。
+  - 音频：链条轻响按 `/10` 归一（原来 `/7`），站蹬更快时增益与 tick 频率自然上升。
+  - 提示 / 文案：`bike-desk`「骑自行车 · W/S 前进刹车 · A/D 转向 · 按住 Shift 站起加速 · 下车 · 环视」、`bike-touch`「推摇杆骑车 · 点「跑」站起加速 · 点「互动」下车」、`bike-start(-touch)` toast 同步；帮助弹窗 `.help-keys` / `.help-touch` 写明两种骑法；**所有自行车 / 摩托车互动提示去掉「（免费）」**（`bike1..3`「骑上自行车」、`moto1..2`「骑上摩托车」），帮助 / 文档同步（静态牌子仍是「租车点 · 免费骑行」）。
+  - 实测姿态 / 数值（`stand_test.mjs` / `stand_touch.mjs`，pageerror 0）：坐姿 `speed 7.20 / standBlend 0 / bodyY −0.36 / bodyRx 0.25 / handGrip 0.080–0.095`；站蹬 `speed 10.00 / standBlend 1 / bodyY −0.16 / bodyRx 0.42 / bodyRz ±0.05 / pedalRate 16.87 / handGrip 0.067–0.100 / 车体 roll 摇摆幅值 0.036 rad`；松开 1.3s 后 `speed 7.20 / standBlend 0 / bodyY −0.36`；站蹬 80 帧采样：`head adjMax 0.025 m/帧`（是 ±0.055 rad 的平稳左右摇摆，非高频抖动）、手 0.0091 m/帧、`bodyRz range 0.11`、`torsoY range 0.18`、`vehRoll range 0.036`；触屏：推到底 `speed 10 / stand true / joyMag 1`、开「跑」+ 半推 `speed 10 / stand true`、取消后回坐姿。
+  - 新增截图：`.agents/shots/veh-bike-seated-desktop.png`、`veh-bike-standing-desktop.png`、`veh-pose-bike-standing-side.png`、`veh-bike-standing-touch.png`。
+
+### 自行车脚踩踏板（IK）+ 可转动的曲柄 / 踏板（AA 返工 2）
+
+- **问题**：旧版曲柄 / 踏板是烘焙进车身的静态装饰，腿只按 `sin(pedalT)` 摆动，脚并不在踏板上（实测脚底到对应踏板顶面 **坐姿最大 0.549 m / 平均 0.361 m；站蹬最大 0.529 m / 平均 0.310 m**，脚还因为 `legLz ±0.10` 外张收到 x≈±0.02，踏板在 ±0.075）。另外为了让腿够得到踏板，鞍座偏高。
+- **改法**：
+  - **几何**（`vehicles.js`）：新增 `BIKE_GEOM = { rootInBike:[0,0.40,-0.24], bb:[0,0.31,-0.06], crank:0.165, pedalX:0.075, pedalTop:0.014, soleY:0.06, soleZ:0.055 }`；鞍座降到顶面 ≈ 0.86（座 `Object3D` y 1.30 → 骑手根节点在车局部 y 0.40，车架座管 / 上管 / 后上叉 / 座管 / 链条同步调整）。曲柄臂 + 中轴 + 牙盘做成一个独立的 `crankGroup`（挂在五通 `bb`，`rotation.x = −φ`，随踏频转）；左右踏板是两个独立 `BoxGeometry(0.10,0.028,0.07)` 网格（**踏板保持水平**，位置 = 五通 + `crank·(0, sinφ, cosφ)`，左右相差 π）。`syncCrank(φ)` 同时驱动三者；`step()` 里 `cad = |vf|·1.25·(1+0.35·standBlend)`、`crank += cad·dt` 并 `player.setPedalRate(cad)`；`character.js` 的 `animate()` 在写完脚部旋转后调用 `P.pedalHook(P.pedalT)`，与腿的 IK 用**同一帧同一个 φ**（曲柄 / 踏板 / 脚零延迟同步）。`board()` 时 `player.setBikePedals(BIKE_GEOM); player.pedalT = st.crank; player.pedalHook = syncCrank`，`exit()/returnHome()` 清掉；摩托车 / 摩托艇不挂。
+  - **腿部 IK**（`character.js`，`ridePose === 'bike'`）：每帧把角色 `body` 的变换（`bodyY / bodyZ / bodyRx / bodyRz`：`R = Euler(bodyRx, 0, bodyRz, 'XYZ')`）纳入，把踏板顶面 → 鞋底目标换算到腿的局部矢状面：脚踝目标 = 踏板中心 + 踏板顶 0.014 + 脚踝到鞋底 0.06、并后移 0.055（鞋底中心在脚局部 `(0, −0.06, 0.055)`，鞋面保持水平 → `footRotX = −(bodyRx + θ1 + θk)`）；两段骨骼 `L1 = 0.42`（髋→膝枢轴）、`L2 = 0.40`（膝→踝）解析求解 `θk = acos((d²−L1²−L2²)/(2L1L2))`、`θ1 = θV − atan2(L2 sinθk, L1 + L2 cosθk)`；横向用 `legLz / legRz = asin(Δx / (L1 + L2·cosθk))`（`Rz` 在 `Rx` 之前作用，脚踝横移 = `sinγ·(L1+L2 cosθk)`）把鞋对到踏板 x=±0.075；脚掌保持水平贴合踏板（±0.01 rad）。膝盖球 `kneeCap` 本来就在膝枢轴上，IK 弯曲任意角度都无缝。
+  - **站蹬姿态**（与两种形态衔接）：站起时 `bodyY −0.36 → −0.20`（盆骨抬离鞍座 0.16 m）、`bodyZ 0 → −0.31`（抵消前倾旋转，让髋保持在五通上方，脚在曲柄最下端也够得着）、`bodyRx` 0.25 → 0.48；手臂角度按新鞍座 / 站姿解出（坐姿上臂 `−0.09`、前臂 `−1.51`；站姿 `−0.38 / −1.31`），手–握把 坐姿 0.006–0.025 m、站姿 0.01–0.04 m；`bodyRz` 站姿左右摆 ±0.055、车体 `roll` ±0.045 不变。
+  - draw call：+1 曲柄网格 + 2 踏板 / 自行车；整组 5 辆实测 **+39 draw call**（374 vs 隐藏车辆 332；改前 +30），fps 140/142。
+- **数值验证**（`feet.mjs`，1440×900 Playwright，`pedalTopPositions()` 取踏板顶面世界坐标，`rig.LL/LR.foot.localToWorld(0,−0.06,0.055)` 取鞋底中心；踩踏转两圈以上按 0.22 rad 间隔采 28 个曲柄角度，相位跨度 6.05 rad）：
+  - 坐姿：改前 **max 0.5494 m / mean 0.3608 m**（min 0.1932）→ 改后 **max 0.0123 m / mean 0.0070 m**（min 0.0041）；
+  - 站蹬：改前 **max 0.5290 m / mean 0.3104 m**（min 0.1970）→ 改后 **max 0.0225 m / mean 0.0082 m**（min 0.0005）；采样中 `dx/dy/dz` 误差各分量均 ≤ 0.02 m（脚底 y 与踏板顶面差 0.000–0.002 m）。
+  - 回归：`verify_desktop.mjs` / `verify_touch.mjs` 全部断言通过（FAILS 0 / ERRORS 0）；`stand_test.mjs`：坐姿 7.20 m/s / 站蹬 10.0 m/s → 松开 7.20；站蹬 80 帧头 0.018 m/帧、车体 roll 幅值 0.036；`jitter.mjs`：摩托 `torsoY 0 / bodyY 0.006 m`，自行车坐姿手 0.0011 m/帧（踩踏平滑）。
+  - 截图（`.agents/shots/`）：`veh-feet-seated-phase1.png`、`veh-feet-seated-phase2.png`（两个曲柄相位侧视）、`veh-feet-standing.png`（站蹬侧视）；另外用最新构建刷新 `veh-*.png` 其余图。
+
+### 自行车踩踏方向（AA 返工 3）
+
+- **问题**：脚虽然踩上踏板了，但曲柄 / 脚在倒着蹬。旧代码 `crankGroup.rotation.x = −φ`、踏板位置用 `bb + crank·(0, +sinφ, +cosφ)`，IK 里 LR 腿相位 +π 又和 −x 侧踏板对调；另外 `cad` 用了 `|vf|`，倒车时曲柄还在正向转。
+- **改法**（与车轮同向：前进时 `wheelSpin` 与曲柄 φ 都增大，即从车的右侧（−x 一侧）看顺时针：踏板 上 → 前(+z) → 下 → 后）：
+  - `vehicles.js` `syncCrank(φ)`：`crankGroup.rotation.x = +φ`；曲柄局部 `(0,0,+crank)` 转到 `(y,z) = (−crank·sinφ, +crank·cosφ)` → `pedalB (+x 侧) = bb + (0, −crank·sinφ, +crank·cosφ)`，`pedalA (−x 侧) = bb + (0, +crank·sinφ, −crank·cosφ)`（相位差 π）；
+  - 踏频改为**带符号**：`cad = vf·1.25·(1+0.35·standBlend)`、`crank += cad·dt`、`player.setPedalRate(cad)`（`character.js` 的 `P.setPedalRate` 不再钳到 ≥0，`pedalT += dt·pedalRate`），倒车时曲柄与脚反向转；
+  - `character.js` IK：`ph = pedalT + (side > 0 ? 0 : π)`（+x 腿 = pedalB 相位 φ，−x 腿 = pedalA 相位 φ+π），踏板位置 `y = bb.y − crank·sin(ph)`、`z = bb.z + crank·cos(ph)` —— 与 `syncCrank` 完全同一公式、同一帧。
+- **实测**（`dir_test.mjs`，1440×900；前进中连采 120 帧，车辆局部踏板坐标 + `player.pedalT` / `crankGroup.rotation.x` / `wheelSpin` / 位移）：
+  - 坐姿 7.2 m/s：`Δφ/帧 +0.0630`、`Δrotation.x/帧 +0.0630`、`ΔwheelSpin/帧 +0.1483`、沿车头位移 `+0.0504 m/帧`（全部同号）；+x 侧踏板在最高点附近（y > 0.14）时局部 `Δz/帧 = +0.00965`（向前），在最低点附近 `Δz/帧 = −0.00977`（向后）→ 顺时针向前蹬；
+  - 站蹬 10.0 m/s：`Δφ +0.1191`、`Δrotation +0.1191`、`ΔwheelSpin +0.2076`、前进 `+0.0706 m/帧`，高点 `Δz +0.01829`、低点 `Δz −0.01829`；
+  - 倒车（S）：`vf −2.2`、`Δφ −1.394 / 0.5s`、`ΔwheelSpin −3.28 / 0.5s`、车向后 `Δz +1.115 m`（同向反转）；
+  - 脚–踏板仍贴合：`feet.mjs` 坐姿 max 0.0121 / mean 0.0069 m、站蹬 max 0.0225 / mean 0.0082 m（28 个相位）；`verify_desktop.mjs` / `verify_touch.mjs` FAILS 0 / ERRORS 0；draw call 增量 39 不变。
+  - 截图（`.agents/shots/`）：`veh-feet-seated-phase1.png`、`veh-feet-seated-phase2.png`（两个连续曲柄相位侧视）、`veh-feet-standing.png` 已用修正方向后的构建刷新。
+
+### 两个租车点（南 / 北）+ 地图标注 + 摩托车骑姿（AA 返工 4）
+
+#### 1. 摩托车骑姿：腿不再穿进车身
+- **问题（实测改前）**：骑手髋部在 `(±0.105, 0.974, −0.015)`（整身 `bodyRx 0.33` 前倾把髋甩到油箱中段上方），腿几乎沿车体中线向下（`legLz ±0.16` 还是往内收），**大腿穿进油箱 0.206 m、膝盖球穿进油箱/车身 0.191 m**，脚也不在脚踏上。
+- **改法**（`character.js` 的 `moto` 姿态 + `vehicles.js` 摩托车几何 `MOTO_GEOM`）：
+  - 骑姿改为 **sport-bike 前趴**：`bodyRx 0.06 → 0.54`，同时 `bodyZ 0 → −0.56` 把髋拉回座垫后段（髋落到 `(±0.105, 1.03, −0.408)`，在油箱之后的座垫上方）；再叠 `torso.rotation.x +0.34`（新增 `torsoRx` 变量，与躺椅 `LIE_RECLINE` 共用同一个关节输出）把肩送到车把附近，`headX −0.52` 抬头看路。根节点在车局部 `(0, 0.64, −0.30)`（`seat` y 1.54）。
+  - **腿**：`legLx −1.28`、`knee 0.95 rad`（0.9–1.1 要求内）、左右外张 `legLz −0.37 / legRz +0.37`（膝盖在油箱两侧外），`footLx −0.21` 鞋面保持水平贴在脚踏上。
+  - **手**：改为 2 骨手臂 IK（上臂 0.30、前臂+手 0.29，肘向下向后）按 `P.motoRig`（`rootInBike / gripL / gripR`）求解，肩点 = `bodyOrigin + Rx(bodyRx)·( (0, 1.0 + 0.42cos torsoRx, 0.42 sin torsoRx) )`，手–握把实测 **0.020 m**（`off (0, 0.012, −0.016)`），身体随车倾斜、无抖动（坐姿步态已被 `sp = P.sitting ? 0` 关掉）。
+  - **车身配合**：油箱 `sx 0.84 → 0.75`（宽 0.36 m，膝盖能夹在两侧外）；座椅拆成**后座垫**（0.21×0.38，顶 0.90，z −0.74…−0.36）和**窄座鼻**（0.12×0.30，顶 0.88，z −0.36…−0.04）；脚踏外移前移到 `(±0.355, 顶 0.31, z −0.185)`（支架 + 横杆，`MOTO_GEOM` 同值），尾罩/尾灯同步下移。
+- **实测穿插检查**（`moto_clear.mjs`，把腿段按胶囊（大腿 r 0.075 / 小腿 r 0.058 / 膝球 r 0.074）沿 21 个采样点换算到车辆局部，对 油箱椭球 / 发动机 & 缸头盒 / 侧盖球 / 座椅两块盒 求最小净距；“+” = 有间隙，负 = 穿透）：
+
+  | 检查项 | 改前 | 改后 |
+  |---|---|---|
+  | 腿段 vs 车身（油箱 / 发动机 / 侧盖 / 座椅）最差净距 | **−0.206 m**（大腿 @0.55 在油箱里） | **+0.013 m**（大腿 @0.15 轻贴座垫边，无穿透） |
+  | 膝盖球 vs 车身最差净距 | **−0.191 m** | **+0.137 m** |
+  | 鞋底 ↔ 脚踏顶面距离 | 脚不在脚踏上（脚踝 `(−0.021, 0.337, 0.103)`） | **0.0159 m**（鞋底 `(±0.37, 0.306, −0.186)`，脚踏 `(±0.355, 0.31, −0.185)`） |
+  | 手 ↔ 握把 | — | **0.020 m** |
+
+- 截图（`.agents/shots/`）：`veh-moto-pose-side.png`（侧面）、`veh-moto-pose-front34.png`（前 3/4）、`veh-moto-pose-rear34.png`（后 3/4）。
+
+#### 2. 第二个租车点（北）+ 两处都进设施 / 地图
+- **南租车点**（原有，前庭西侧）：`rental-south`，车辆 `bike1..bike3 / moto1 / moto2`（x −35.8…−28.4，z 117.6–117.8）。
+- **北租车点**（新增，北侧观景台步道东侧、花钟以北、栈道东边那块空地）：`rental-north`，车位带 x 5.2…8.8、z −103.65…−97.25（`paving` 地垫 + 黄色车位线 `z = −103.3/−101.9/−100.5/−99.1/−97.3` + 白前缘线 + 东侧木栅栏 x 8.72 + 同款「租车点 · 免费骑行 / BIKE & MOTO RENTAL · FREE RIDE」牌 @(5.2, −103.95) ry 0.28 朝南）；车辆 **`nbike1` 蓝 (6.5, −102.6)、`nbike2` 橙 (6.5, −101.2)、`nbike3` 绿 (6.5, −99.8)、`nmoto1` 芥末黄 (6.5, −98.2)**，车头朝西（−x，heading −π/2）对着步道，互动半径 2.9 m（站在步道上也能看到提示）；与既有碰撞体（观景台弧形围栏、指引牌、棚架柱、树、路灯、花钟）零重叠（把 9 辆车碰撞体禁用后逐个 `col.resolve` 推出 0）。
+- **设施 / 导航**：`ctx.facilities` 新增 `rental-south`「租车点（南）/ Bike Rental (South)」与 `rental-north`「租车点（北）/ Bike Rental (North)」（`icon: 'rental'`, `kind: 'service'`, r 7）→ 自动进入侧边栏 / 目的地列表 / 导航目标（`facilities 38`、`navTargets 37`）；`mapnav.js` 新增步行节点 `fc_west (−31.8, 122.2)` 连到 `p_spawn`，`NAV_OVERRIDES` 补 `rental-south {x:−31.8, z:121.4, arrive 3.2}`、`rental-north {x:3.4, z:−100.6, arrive 3.0}`；实测 `nav.select('rental-north')` → 23 个路点、距离 222.6 m，侧边栏卡片显示名称 / 英文 / 描述 / 实时距离 / 结束导航。
+- **地图标注**：`vehicles.js` 导出 `RENTAL_MARKS`；`park.js drawParkMap`（小地图底图 + 园内导览图板）与 `main.js drawMinimap`（角落小地图 + 放大大地图）都在两处画**珊瑚色 (#ff8a5c) 圆形 + 白色自行车图标徽标**（带深色描边，比普通设施点大）；侧边栏 / 目的地列表圆点也用珊瑚色（`targetColor`），悬停高亮与名称 tooltip 照常（实测悬停 `rental-south` → `mapHover = 'rental-south'`、`#map-tip = 租车点（南）`）；小地图像素检查两处徽标区域都有 480 / 478 个珊瑚色像素与白色图标像素。
+- **提示 / 帮助**：`#prompt-text` 新增 `nbike1..nbike3`「骑上自行车」、`nmoto1`「骑上摩托车」；`#help` 桌面 / 触屏的「自行车 / 摩托车」条目改成介绍两个租车点（位置、配色、地图徽标、目的地列表），推荐路线同步。
+- **调试**：`__park.vehicles`（9 辆，每条含 `zone: 'south'|'north'`、`rentalId`）、`__park.vehicleFleet`、`__park.vehicleZones → { south: [...5], north: [...4] }`、`__park.rides.nbike1…nmoto1`、`__park.returnVehiclesHome()` 把 9 辆都送回各自车位。
+- **实测**（`verify_rentals.mjs` / `verify_rentals_touch.mjs`，1440×900 + 844×390；FAILS 0 / ERRORS 0）：
+  - 9 辆 / 两区 `south 5 + north 4`、`overlaps []`、租车点牌 `signAudit` 2 块；北区 `nbike1` / `nmoto1` 提示「骑上自行车」「骑上摩托车」→ 上车 `ridePose bike / moto`，键盘 W 自行车 ≈ 6–7 m/s、触屏摇杆 1.0 s → 6.1 m/s；南区 `bike1` 照常；触屏 844×390 轻点提示条上车、放大后侧边栏两行「租车点（北）/（南）」、无横向溢出。
+  - 地图：角落小地图与放大地图都能看到两枚橙色自行车徽标（`rental-south` 屏幕 (103,714)、`rental-north` (123,599) @1440×900），侧边栏列出两行；悬停 / 点选 / 导航正常。
+  - 性能：停车区视角 draw call **403 vs 隐藏 9 辆车 332 = +71**（南 5 辆 +39、北 4 辆 +32），fps 129.1 / 129.9；9 辆车静止不占 update。
+  - 回归：`verify_desktop.mjs` / `verify_touch.mjs` / `stand_test.mjs` / `feet.mjs` / `dir_test.mjs` / `jitter.mjs` 全通过（自行车坐 / 站两档 7.2 / 10.0 m/s、脚–踏板 max 0.012 / 0.022 m、踩踏方向与车轮同向、摩托 `torsoY 0 / bodyY 0.006 m` 无抖动）；帮助弹窗 1440×900 与 844×390 无横溢、按钮在视口内。
+  - 截图（`.agents/shots/`）：`veh-moto-pose-side.png`、`veh-moto-pose-front34.png`、`veh-moto-pose-rear34.png`、`veh-rental-north-desktop.png`、`veh-rental-north-view.png`、`veh-rental-map-zoomed.png`、`veh-rental-map-route.png`、`veh-rental-north-touch.png`、`veh-rental-map-touch.png`。
+
+### 自行车侧撑：改到左侧 + 骑行时收起（AA 返工 5）
+
+- 旧侧撑是烘焙进车身的静态杆，在车体右侧（本地 −x，骑手右脚一侧），骑行时也一直支着。
+- 现在：`vehicles.js` 的 `STAND = { pivot: [0.09, 0.29, -0.12], leg: [0.13, -0.27, -0.08], fold: 2.52 }` —— 独立 `standPivot` 组挂在五通左侧（本地 +x = 车体左侧），杆 + 落脚踏板 + 轴座合并成 1 个 `steelDark` 网格；停放时 `support = 1`（`rotation.z = 0`），杆尖落在车局部 `(0.22, 0.02, −0.20)`（左侧支地，离地 2 cm 的踏板贴地）；上车（`board()` → `st.riding = true`）瞬间折起：`place()` 里 `support → 0`（行驶中 dt 平滑 dt×10）、`rotation.z = (1 − support)·2.52`，杆绕 Z 轴折起贴到座管左侧，杆尖到 `(0.142, 0.585, −0.20)`；`exit()` / `returnHome()` 后 `riding = false` 立即放回。摩托车没有侧撑（`kickstand: null`）。
+- 实测（`kick_test.mjs`，1440×900，FAILS 0 / errors 0）：
+  - 停放：`out 1 / angle 0`，杆尖 `(0.22, 0.02, −0.20)`、世界 y 0.02（在左侧 +x、支地）；上车后 `out 0 / angle 2.52`，杆尖 `(0.142, 0.585, −0.20)`；下车后回到 `out 1 / angle 0 / 杆尖 (0.22, 0.02, −0.20)`。
+  - 穿插检查（杆段胶囊 r 0.014 + 落脚踏板 0.03，按实际骨骼 / 曲柄 / 车轮 / 链条局部坐标算最小净距，停放 / 骑行 / 下车后三态）：腿 0.734 / 0.133 / 0.734 m，踏板+曲柄 0.061 m，后轮（x=0 半径 0.372 的环）0.081 m，链条 0.15 / 0.102 / 0.15 m —— 全部为正，不穿脚 / 踏板 / 车轮 / 链条。
+  - draw call：每辆自行车侧撑由并入车身改为 1 个独立网格（+1 × 6 辆自行车）。
+  - 截图（`.agents/shots/`）：`veh-kickstand-parked-left.png`（停放：黄车左侧支地放下）、`veh-kickstand-riding-left.png`（骑行中：侧撑折起贴座管）、`veh-kickstand-riding.png`（骑行追尾视角）。
+
+### 侧撑折起改为「向后水平收起」（AA 返工 6）
+
+- 反馈：骑行时侧撑折起应该与地面平行（原来绕 Z 折到座管上、杆尖朝上 y 0.585）。
+- 改法（`vehicles.js` `STAND`）：支点移到左侧后下叉、曲柄扫掠范围之后 `pivot (0.10, 0.29, −0.30)`；放下时支腿 `leg = (0.12, −0.27, −0.03)` → 杆尖 `(0.22, 0.02, −0.33)`（左侧支地）；收起时 `fold = (0.02, 0.004, −0.297)` —— 用 `Quaternion.setFromUnitVectors(leg, fold)` 的最短弧四元数，`place()` 里 `standPivot.quaternion.slerp(foldQ, 1 − support)`：杆**直接向后摆平**，沿后下叉/链条左侧水平收拢，杆尖 `(0.12, 0.294, −0.597)`。`state.kickstand = { out, fold }`，`kickstandInfo()` 返回 `pivot / tipLocal / pivotWorldY / tipWorldY / tipWorld / out / fold`。
+- 实测（`kick_test.mjs`，FAILS 0 / errors 0）：
+  - 停放：`out 1 / fold 0`，杆尖 `(0.22, 0.02, −0.33)`（世界 y 0.02 支地，左侧 +x）；
+  - 上车 / 骑行中：`out 0 / fold 1`，支点世界 y 0.290、杆尖世界 y 0.294 → **|Δy| = 0.004 m（≤ 0.03，水平）**，杆尖在车后 `z −0.597`；
+  - 下车：恢复 `out 1 / fold 0 / 杆尖 (0.22, 0.02, −0.33)`；
+  - 穿插净距（停放 / 骑行 / 下车后，全部为正）：腿 8.88 / 0.30–0.36 / 0.73 m、踏板+曲柄扫掠 0.026 m、后轮环 0.133 m、链条 0.083 / 0.052 m、后下叉 0.117 / 0.047 m。
+  - 截图：`veh-kickstand-parked-left.png`（黄车侧撑放下支地）、`veh-kickstand-riding-left.png`（骑行中侧撑向后水平收起）、`veh-kickstand-riding.png`（追尾视角）。
 
 ## 已知取舍
 
