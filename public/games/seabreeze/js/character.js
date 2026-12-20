@@ -97,7 +97,7 @@ export function createPlayer(scene, col) {
     radius: 0.36, onGround: true, speed: 0, runBlend: 0, moveBlend: 0, phase: 0, airBlend: 0, sitBlend: 0, driveBlend: 0,
     pedalT: 0, pedalRate: 0,   // bicycle pedalling phase (legs alternate; rate = wheel cadence set by the bike)
     standBike: false, standBlend: 0,   // bicycle standing-pedal stance (Shift / touch 跑): body rises off the saddle
-    sitting: false, ridePose: null, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
+    sitting: false, ridePose: null, rideAct: null, rideActBlend: 0, boost: 0, hasBalloons: false, frozen: false, distanceWalked: 0,
     resting: null, restBlend: 0, lieBlend: 0,   // bench sit / lounger lie-down rest (see setResting)
     gesture: null,                              // one-shot gesture: { kind: 'pet' | 'pickup' | 'throw', t, dur }
     faceT: 0, faceDur: 0, faceTurn: 0.2, faceFrom: 0, faceTarget: 0,   // smooth turn-to-point (see faceToward)
@@ -126,8 +126,13 @@ export function createPlayer(scene, col) {
   P.setFishing = (on) => { P.fishing = !!on; };
   P.setSitting = (on) => {
     P.sitting = on; P.vel.set(0, 0, 0); P.speed = 0; P.clearSwim();
-    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; P.ridePose = null; P.driveBlend = 0; }
+    if (on) { P.sittingBlend = 0; } else { P.pos.set(P.pos.x, walkH(P.pos.x, P.pos.z), P.pos.z); P.sitBlend = 0; P.ridePose = null; P.driveBlend = 0; P.rideAct = null; P.rideActBlend = 0; }
   };
+  // Ride reaction pose while seated on a reactive ride (drop tower / pendulum), set every frame by main.js:
+  //   up    = 0 → hands low on the lap bar / restraint, 1 → both arms thrown up in a V (same as the NPC riders)
+  //   lift  = 0..1 → body lifts off the seat (airtime on the drop tower free fall)
+  // Pass null / omit to return to the plain seated pose (all other rides are untouched).
+  P.setRideAction = (a) => { P.rideAct = a && typeof a === 'object' ? { up: +a.up || 0, lift: +a.lift || 0, spread: a.spread ?? 1 } : null; };
   // Resting on a bench ('sit') or a beach sun lounger ('lie'): the body is parked at the seat anchor and
   // cannot be pushed by movement input or collisions until endResting() is called (main.js handles the input).
   P.setResting = (info) => {
@@ -540,6 +545,25 @@ const _ikE = new THREE.Euler(), _ikQ = new THREE.Quaternion(), _ikM = new THREE.
         foreRx += (-0.42 - foreRx) * db;
         bodyRx += 0.14 * db;   // lean slightly forward towards the handlebar
       }
+    }
+    // ride reaction pose (drop tower / pendulum): blended in over the seated pose. `up` drives both arms from
+    // "holding the lap bar" (upper arm forward ~-0.95, elbow bent ~-0.70, hands over the thighs) up to the NPC
+    // riders' overhead V (-2.50, elbow almost straight, arms out ±0.36); `lift` raises the body off the seat.
+    // rideActBlend fades back to 0 as soon as the player leaves the ride or rides anything else → no effect elsewhere.
+    P.rideActBlend += (((P.rideAct && P.sitting) ? 1 : 0) - P.rideActBlend) * Math.min(1, dt * 12);
+    const rab = P.rideActBlend;
+    if (rab > 0.001) {
+      const ra = P.rideAct || { up: 0, lift: 0, spread: 1 };
+      const up = Math.max(0, Math.min(1, ra.up)), lift = Math.max(0, Math.min(1, ra.lift)), sp = Math.max(0, Math.min(1, ra.spread));
+      const aX = -0.95 - 1.55 * up;                 // upper arm: holding → overhead
+      const aZ = 0.10 + (0.26 + 0.12 * sp) * up;    // outward splay in the V
+      const aF = -0.70 + 0.55 * up;                 // elbow: bent → nearly straight
+      armLx += (aX - armLx) * rab; armRx += (aX - armRx) * rab;
+      armLz += (aZ - armLz) * rab; armRz += (-aZ - armRz) * rab;
+      foreLx += (aF - foreLx) * rab; foreRx += (aF - foreRx) * rab;
+      bodyY += 0.30 * lift * rab;                   // airtime: pelvis rises off the cushion
+      bodyRx += (-0.05 * up) * rab;                 // slight lean back with arms up
+      headX += (-0.10 * up) * rab;                  // look up / mouth-to-the-sky tilt
     }
     // --- one-shot gestures (pet the dog) ---
     const g = P.gesture;
