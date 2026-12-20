@@ -670,12 +670,19 @@ function findNearestInteractable() {
     if (swim && !(it.id.indexOf('jetski') === 0 || it.id === 'ferry')) continue;
     let d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
     let ok = d < it.r && Math.abs(py - (it.y || 0)) < 1.6;
-    // ring interaction (the carousel): the player can stand all the way around a big round ride, so trigger on the
-    // distance to the ride centre instead of one anchor point (the old single south anchor + 3.2 m radius only
-    // covered a ±16° arc of the circumference → approaching from any other side gave no ride prompt at all).
+    // Interaction zones — the player can walk all the way around a ride, so big rides trigger on the whole
+    // standable perimeter instead of one gate anchor (the old single-anchor discs only covered the gate side:
+    // approaching from any other side gave no ride prompt, or the pet dog / a bench took it).
+    //   ring: { x, z, r }       → anywhere within r of the ride centre (carousel / ferris / coaster / drop / bumper)
+    //   box:  { x, z, hx, hz }  → inside an axis-aligned rectangle around a fenced ride (pendulum)
+    // `x/z/r` stay the boarding / navigation anchor (mapnav carousel_pt, ferris queue, coaster gate …).
     if (it.ring) {
       const dr = Math.hypot(player.pos.x - it.ring.x, player.pos.z - it.ring.z);
       if (dr < it.ring.r && Math.abs(py - (it.y || 0)) < 1.6) { ok = true; d = Math.min(d, dr); }
+    }
+    if (it.box) {
+      const b = it.box;
+      if (Math.abs(player.pos.x - b.x) < b.hx && Math.abs(player.pos.z - b.z) < b.hz && Math.abs(py - (it.y || 0)) < 1.6) ok = true;
     }
     if (swim && it.id === 'ferry') ok = d < 6.0 && Math.abs(py - (it.y || 0)) < 2.4;   // reach the ferry boat from the water
     if (it.id && it.id.indexOf('jetski') === 0) {

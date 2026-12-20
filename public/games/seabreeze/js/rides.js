@@ -198,7 +198,9 @@ export function buildRides(ctx) {
       },
     };
     rides.ferris = ride;
-    inter.push({ id: 'ferris', name: ride.name, prompt: '乘坐摩天轮', x: CX, z: CZ + 13.4, r: 3.4, y: 0, iy: 2.0 });
+    // ring: the whole wheel footprint (legs at ±15.5, platform, queue corridor, base) — the old south forecourt
+    // anchor alone lost the prompt as soon as you walked down the queue or came from any other side.
+    inter.push({ id: 'ferris', name: ride.name, prompt: '乘坐摩天轮', x: CX, z: CZ + 13.4, r: 3.4, y: 0, iy: 2.0, pri: 1, ring: { x: CX, z: CZ, r: 15.0 } });
     fac.push({ id: 'ferris', name: ride.name, en: 'Breeze Eye Ferris Wheel', desc: '57m 高的海滨摩天轮，24 个观景轿厢缓缓旋转，登顶可俯瞰全园与大海。', x: CX, z: CZ, icon: 'ferris', kind: 'ride', r: 34 });
   }
 
@@ -403,7 +405,9 @@ export function buildRides(ctx) {
       },
     };
     rides.coaster = ride;
-    inter.push({ id: 'coaster', name: ride.name, prompt: '登上过山车发车', x: -104, z: -28.4, r: 3.0, y: 0, iy: 2.2 });
+    // ring around the station gate covers the whole 24.6 m station frontage (queue rails / east & west ends) and the
+    // area behind the station; the gate corridor anchor stays the navigation target.
+    inter.push({ id: 'coaster', name: ride.name, prompt: '登上过山车发车', x: -104, z: -28.4, r: 3.0, y: 0, iy: 2.2, pri: 1, ring: { x: -104, z: -28.4, r: 13.0 } });
     fac.push({ id: 'coaster', name: ride.name, en: 'Raging Tide Coaster', desc: `轨道总长 ${Math.round(L)}m 的钢制过山车：26m 提升坡、俯冲、连续驼峰与 1.75 圈螺旋俯冲。`, x: -104, z: -28.4, icon: 'coaster', kind: 'ride', r: 15 });
   }
 
@@ -532,7 +536,9 @@ export function buildRides(ctx) {
       },
     };
     rides.drop = ride;
-    inter.push({ id: 'drop', name: ride.name, prompt: '乘坐跳楼机', x: TX, z: TZ + 8.6, r: 3.2, y: 0, iy: 2.4 });
+    // ring around the tower centre: the 6.2 m fence has a south gate — walking in through the gate or up to any other
+    // fence side kept you > 3.2 m from the old south-gate anchor (no prompt).
+    inter.push({ id: 'drop', name: ride.name, prompt: '乘坐跳楼机', x: TX, z: TZ + 8.6, r: 3.2, y: 0, iy: 2.4, pri: 1, ring: { x: TX, z: TZ, r: 10.0 } });
     fac.push({ id: 'drop', name: ride.name, en: 'Sky Drop Tower', desc: '40m 高的钢桁架跳楼机，升至 33m 高空停留后自由落体 1.65 秒，触底一次减震下沉后缓缓降回站台。', x: TX, z: TZ, icon: 'drop', kind: 'ride', r: 16 });
   }
 
@@ -629,7 +635,9 @@ export function buildRides(ctx) {
       },
     };
     rides.pendulum = ride;
-    inter.push({ id: 'pendulum', name: ride.name, prompt: '乘坐大摆锤', x: PX, z: PZ + 7.0, r: 3.0, y: 0, iy: 2.2 });
+    // box around the 26.4 × 10.4 m fenced swing area (+2.3 m walk-around margin on every side): the old anchor sat
+    // at the south gate only, so walking up to the east / west / north fence or through the gate gave no prompt.
+    inter.push({ id: 'pendulum', name: ride.name, prompt: '乘坐大摆锤', x: PX, z: PZ + 7.0, r: 3.0, y: 0, iy: 2.2, pri: 1, box: { x: PX, z: PZ, hx: 15.5, hz: 7.5 } });
     fac.push({ id: 'pendulum', name: '怒海摆锤', en: 'Pendulum', desc: '31m 高的 A 字支架大摆锤，以 ±62° 摆角来回呼啸，座舱同时自转；坐上去摆幅会加大到 ±79°。', x: PX, z: PZ, icon: 'pendulum', kind: 'ride', r: 16 });
   }
 
@@ -877,7 +885,9 @@ export function buildRides(ctx) {
         look.set(c.x + fx * 1.2, 1.15, c.z + fz * 1.2);
       },
     };
-    inter.push({ id: 'bumper', name: '碰碰车', prompt: '坐进碰碰车', x: PX, z: PZ + FZ + 0.9, r: 3.2, y: 0, iy: 2.0 });
+    // ring around the pavilion centre: the 25.6 × 17.4 m fence only opens at the south gate, so the old anchor there
+    // was unreachable from every other side (and from inside the gate). 16.0 covers the fence corners (15.84).
+    inter.push({ id: 'bumper', name: '碰碰车', prompt: '坐进碰碰车', x: PX, z: PZ + FZ + 0.9, r: 3.2, y: 0, iy: 2.0, pri: 1, ring: { x: PX, z: PZ, r: 16.0 } });
     fac.push({ id: 'bumper', name: '碰碰车', en: 'Bumper Cars', desc: '海风湾电玩馆里 25 × 16m 的碰碰车大棚，4 辆小车在场内碰撞追逐；坐进去后 W/S 前进倒车、A/D 转向（触屏推摇杆），撞车撞墙会反弹，可按 E 随时下车。', x: PX, z: PZ, icon: 'bumper', kind: 'ride', r: 19 });
   }
 
@@ -970,7 +980,7 @@ export function buildRides(ctx) {
       },
     };
     rides.ferry = ride;
-    inter.push({ id: 'ferry', name: ride.name, prompt: '登上「海风号」出海', x: 144, z: 20, r: 3.4, y: 1.2, iy: 2.0 });
+    inter.push({ id: 'ferry', name: ride.name, prompt: '登上「海风号」出海', x: 144, z: 20, r: 3.4, y: 1.2, iy: 2.0, pri: 1 });
     fac.push({ id: 'ferry', name: ride.name, en: 'Sea Breeze Ferry', desc: '从海风码头出发的环灯塔航线：沿栈桥出海，绕过 30m 灯塔外海再返回，全程约 1 分钟。', x: 144, z: 20, icon: 'ferry', kind: 'ride', r: 12 });
   }
 
@@ -1004,7 +1014,7 @@ export function buildRides(ctx) {
     const fleet = [];
     for (const def of JET_DEFS) {
       const a = def.anchor;
-      const jetAnchor = { id: def.id, name: def.name, prompt: '骑上摩托艇', x: a.x, z: a.z, r: 6.4, y: Math.max(0, walkH(a.x, a.z)), iy: 2.0 };
+      const jetAnchor = { id: def.id, name: def.name, prompt: '骑上摩托艇', x: a.x, z: a.z, r: 6.4, y: Math.max(0, walkH(a.x, a.z)), iy: 2.0, pri: 1 };
       const jetski = createJetski(ctx, { ferry: rides.ferry, anchor: jetAnchor, def });
       rides[def.id] = jetski;
       fleet.push(jetski);
