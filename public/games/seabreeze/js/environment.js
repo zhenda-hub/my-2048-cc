@@ -56,8 +56,27 @@ export function createEnvironment(scene, renderer, T) {
         float sd = max(dot(d, sunDir), 0.0);
         float band = pow(1.0 - up, 5.0) * (0.35 + 0.65 * pow(sd, 3.0));
         col = mix(col, mix(vec3(1.0, 0.52, 0.26), sunC, 0.5), band * (1.0 - n) * (1.0 - z * 0.85) * 0.75);
-        // sun / moon disc + glow
-        float disc = smoothstep(0.99935, 0.99975, dot(d, sunDir));
+        // sun / moon disc + glow. The moon is a crescent at night: two-circle phase mask in the moon's tangent
+        // plane (outer circle = old round disc, dark "bite" circle shifted to the anti-sun side so the lit limb
+        // faces where the sun sits below the horizon). Phase ramps in with uNight so the setting sun stays round.
+        float discFull = smoothstep(0.99935, 0.99975, dot(d, sunDir));
+        float phaseK = smoothstep(0.30, 0.80, n);
+        float disc = discFull;
+        if (phaseK > 0.0) {
+          vec3 mAx = normalize(sunDir);
+          vec3 mRt = normalize(cross(vec3(0.0, 1.0, 0.0), mAx));
+          vec3 mUp = cross(mAx, mRt);
+          vec2 p = vec2(dot(d, mRt), dot(d, mUp));             // tangent-plane offset ≈ sin(angle from centre)
+          float R = 0.030;                                     // 1.72° half-brightness radius = old round disc
+          float E = 0.0068;                                    // soft edge = old 0.78° smoothstep width
+          vec3 lDir = normalize(vec3(uSunDir.x, -abs(uSunDir.y), uSunDir.z));   // sun, below the horizon at night
+          vec2 lTan = vec2(dot(lDir, mRt), dot(lDir, mUp));
+          lTan /= max(length(lTan), 1e-4);
+          vec2 biteC = -lTan * (0.46 * R);                     // 0.46R offset → ~29% geometric / ~43% measured lit area
+          float inDisc = 1.0 - smoothstep(-E, E, length(p) - R);
+          float outBite = smoothstep(-E, E, length(p - biteC) - R);
+          disc = mix(discFull, inDisc * outBite, phaseK);      // inside outer disc AND outside the bite circle
+        }
         float glow = pow(sd, mix(90.0, 30.0, n)) * mix(0.9, 0.35, n) * (1.0 - z * 0.45);
         float halo = pow(sd, 8.0) * mix(0.28, 0.10, n) * (1.0 - z * 0.5);
         col += sunC * (disc * mix(mix(9.0, 5.0, n), 16.0, z) + glow + halo);
