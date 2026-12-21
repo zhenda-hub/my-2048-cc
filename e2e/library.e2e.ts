@@ -41,6 +41,7 @@ test('游戏本体在左上角留了返回游戏库的入口', async ({ page }) 
     ['snake', 'snake.html', '../'],
     ['coaster', 'coaster/index.html', '../../'],
     ['seabreeze', 'seabreeze/index.html', '../../'],
+    ['newyear', 'newyear/index.html', '../../'],
   ];
   for (const [id, file, href] of games) {
     await page.goto(`games/${file}`);

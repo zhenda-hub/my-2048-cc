@@ -1,7 +1,7 @@
 import type { Component } from 'vue';
 import Game2048 from '@/components/Game2048.vue';
 
-export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng' | 'coaster' | 'seabreeze';
+export type GameId = '2048' | 'neon-runner' | 'snake' | 'changzheng' | 'coaster' | 'seabreeze' | 'newyear';
 
 export interface GameEntry {
   id: GameId;
@@ -82,6 +82,16 @@ export const GAMES: GameEntry[] = [
     origin: 'original',
     kind: 'iframe',
     entry: 'games/seabreeze/index.html',
+    fullscreen: true,
+  },
+  {
+    id: 'newyear',
+    name: '2027新春蒙福',
+    desc: '新春烟花贺岁页 · 倒计时 · 6 套配色',
+    icon: '🧧',
+    origin: 'original',
+    kind: 'iframe',
+    entry: 'games/newyear/index.html',
     fullscreen: true,
   },
 ];

@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2027新春蒙福</title>
+  <meta name="description" content="新春贺岁页：满屏烟花自动燃放，点击画面放烟花，倒计时迎新年，圣经祝福语轮播，右上角可切换传统喜庆、紫色梦幻等 6 套配色。">
+  <style>
+    /* CSS 变量 - 主题配色 */
+    :root {
+      --bg-start: #0a0a0a;
+      --bg-end: #1a0a0a;
+      --primary-color: #FFD700;
+      --accent-color: #FF0000;
+      --accent-color-2: #FF6B6B;
+      --glow-color: rgba(255, 0, 0, 0.8);
+      --text-glow: rgba(255, 215, 0, 0.8);
+      --border-color: rgba(255, 215, 0, 0.5);
+      --box-shadow: rgba(255, 0, 0, 0.3);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Microsoft YaHei', 'SimHei', sans-serif;
+      background: linear-gradient(to bottom, var(--bg-start), var(--bg-end));
+      overflow: hidden;
+      height: 100vh;
+      color: #fff;
+    }
+
+    #fireworksCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      pointer-events: none;
+    }
+
+    .title {
+      font-size: 4rem;
+      font-weight: bold;
+      color: var(--primary-color);
+      text-shadow:
+        0 0 20px var(--glow-color),
+        0 0 40px var(--text-glow),
+        0 0 60px var(--glow-color);
+      animation: titlePulse 3s ease-in-out infinite;
+      margin-bottom: 40px;
+      text-align: center;
+    }
+
+    @keyframes titlePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .countdown {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      margin-bottom: 40px;
+    }
+
+    .time-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--accent-color-2);
+      background: color-mix(in srgb, var(--accent-color) 20%, transparent);
+      padding: 20px;
+      border-radius: 15px;
+      border: 2px solid var(--border-color);
+      box-shadow: 0 0 30px var(--box-shadow);
+    }
+
+    .number {
+      font-size: 4rem;
+      font-weight: bold;
+      color: var(--primary-color);
+      text-shadow: 0 0 20px var(--text-glow);
+      font-family: 'Courier New', monospace;
+      min-width: 100px;
+      text-align: center;
+      transition: transform 0.15s ease;
+    }
+
+    .label {
+      font-size: 1.2rem;
+      color: var(--accent-color-2);
+      margin-top: 10px;
+    }
+
+    .separator {
+      font-size: 3rem;
+      color: var(--primary-color);
+      text-shadow: 0 0 10px var(--text-glow);
+    }
+
+    .blessing {
+      font-size: 2rem;
+      color: var(--primary-color);
+      text-shadow: 0 0 20px var(--glow-color);
+      animation: blessingFade 4s ease-in-out infinite;
+      margin-bottom: 40px;
+      text-align: center;
+      padding: 0 20px;
+    }
+
+    /* 主题选择器 */
+    .theme-selector {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 100;
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .theme-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .theme-btn:hover {
+      transform: scale(1.15);
+    }
+
+    .theme-btn.active {
+      border-color: #fff;
+      box-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+    }
+
+    .theme-btn.active::after {
+      content: '✓';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-size: 16px;
+      text-shadow: 0 0 3px rgba(0,0,0,0.8);
+    }
+
+    @keyframes blessingFade {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+
+    #backlib {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 100;
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 2px solid var(--border-color);
+      background: rgba(0, 0, 0, 0.45);
+      color: var(--primary-color);
+      font-size: 0.95rem;
+      text-decoration: none;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 768px) {
+      .title {
+        font-size: 2rem;
+      }
+
+      .countdown {
+        gap: 10px;
+      }
+
+      .number {
+        font-size: 2rem;
+        min-width: 60px;
+      }
+
+      .label {
+        font-size: 0.9rem;
+      }
+
+      .blessing {
+        font-size: 1.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a id="backlib" href="../../" title="返回游戏库">← 游戏库</a>
+  <canvas id="fireworksCanvas"></canvas>
+
+  <!-- 主题选择器 -->
+  <div class="theme-selector" id="themeSelector"></div>
+
+  <main>
+    <h1 class="title">✝️🎉 新春蒙福 喜乐平安 🎉✝️</h1>
+
+    <div class="countdown">
+      <div class="time-unit">
+        <span class="number" id="days">00</span>
+        <span class="label">天</span>
+      </div>
+      <div class="separator">:</div>
+      <div class="time-unit">
+        <span class="number" id="hours">00</span>
+        <span class="label">时</span>
+      </div>
+      <div class="separator">:</div>
+      <div class="time-unit">
+        <span class="number" id="minutes">00</span>
+        <span class="label">分</span>
+      </div>
+      <div class="separator">:</div>
+      <div class="time-unit">
+        <span class="number" id="seconds">00</span>
+        <span class="label">秒</span>
+      </div>
+    </div>
+
+    <div class="blessing" id="blessingText">愿耶和华赐福给你，保护你 🙏</div>
+  </main>
+
+  <script>
+    // ========== 主题系统 ==========
+    const themes = {
+      traditional: {
+        name: '🔴 传统喜庆',
+        primary: '#FFD700',
+        accent: '#FF0000',
+        accent2: '#FF6B6B',
+        bgStart: '#0a0a0a',
+        bgEnd: '#1a0a0a',
+        glow: 'rgba(255, 0, 0, 0.8)',
+        textGlow: 'rgba(255, 215, 0, 0.8)',
+        border: 'rgba(255, 215, 0, 0.5)',
+        boxShadow: 'rgba(255, 0, 0, 0.3)',
+        fireworks: ['#FF0000', '#FFD700', '#FF6B6B', '#FFA500', '#FF4500', '#FFFF00'],
+        btnBg: 'linear-gradient(135deg, #FF0000, #CC0000)'
+      },
+      purple: {
+        name: '🟣 紫色梦幻',
+        primary: '#E6B800',
+        accent: '#9B59B6',
+        accent2: '#BB8FCE',
+        bgStart: '#1a0a2e',
+        bgEnd: '#2d1b4e',
+        glow: 'rgba(155, 89, 182, 0.8)',
+        textGlow: 'rgba(230, 184, 0, 0.8)',
+        border: 'rgba(230, 184, 0, 0.5)',
+        boxShadow: 'rgba(155, 89, 182, 0.3)',
+        fireworks: ['#9B59B6', '#E6B800', '#FF69B4', '#DDA0DD', '#BA55D3', '#FFB6C1'],
+        btnBg: 'linear-gradient(135deg, #9B59B6, #8E44AD)'
+      },
+      blue: {
+        name: '🔵 蓝色星空',
+        primary: '#F0E68C',
+        accent: '#3498DB',
+        accent2: '#5DADE2',
+        bgStart: '#0a1628',
+        bgEnd: '#1a2744',
+        glow: 'rgba(52, 152, 219, 0.8)',
+        textGlow: 'rgba(240, 230, 140, 0.8)',
+        border: 'rgba(240, 230, 140, 0.5)',
+        boxShadow: 'rgba(52, 152, 219, 0.3)',
+        fireworks: ['#3498DB', '#F0E68C', '#AED6F1', '#5DADE2', '#85C1E9', '#D7BDE2'],
+        btnBg: 'linear-gradient(135deg, #3498DB, #2980B9)'
+      },
+      green: {
+        name: '🟢 绿色春意',
+        primary: '#FFD700',
+        accent: '#27AE60',
+        accent2: '#58D68D',
+        bgStart: '#0a1a0a',
+        bgEnd: '#1a2e1a',
+        glow: 'rgba(39, 174, 96, 0.8)',
+        textGlow: 'rgba(255, 215, 0, 0.8)',
+        border: 'rgba(255, 215, 0, 0.5)',
+        boxShadow: 'rgba(39, 174, 96, 0.3)',
+        fireworks: ['#27AE60', '#FFD700', '#58D68D', '#1ABC9C', '#2ECC71', '#F1C40F'],
+        btnBg: 'linear-gradient(135deg, #27AE60, #229954)'
+      },
+      pink: {
+        name: '🌸 粉色浪漫',
+        primary: '#FFC0CB',
+        accent: '#E91E63',
+        accent2: '#F48FB1',
+        bgStart: '#2a1a1a',
+        bgEnd: '#3d2828',
+        glow: 'rgba(233, 30, 99, 0.8)',
+        textGlow: 'rgba(255, 192, 203, 0.8)',
+        border: 'rgba(255, 192, 203, 0.5)',
+        boxShadow: 'rgba(233, 30, 99, 0.3)',
+        fireworks: ['#E91E63', '#FFC0CB', '#F48FB1', '#9B59B6', '#FF69B4', '#FFB6C1'],
+        btnBg: 'linear-gradient(135deg, #E91E63, #C2185B)'
+      },
+      silver: {
+        name: '⚪ 银白典雅',
+        primary: '#F5F5F5',
+        accent: '#74B9FF',
+        accent2: '#A6C8FF',
+        bgStart: '#1a1a1a',
+        bgEnd: '#2a2a2a',
+        glow: 'rgba(116, 185, 255, 0.8)',
+        textGlow: 'rgba(245, 245, 245, 0.8)',
+        border: 'rgba(245, 245, 245, 0.5)',
+        boxShadow: 'rgba(116, 185, 255, 0.3)',
+        fireworks: ['#F5F5F5', '#74B9FF', '#A6C8FF', '#E8F4F8', '#B3E5FC', '#FFFFFF'],
+        btnBg: 'linear-gradient(135deg, #74B9FF, #4A90E2)'
+      }
+    };
+
+    let currentTheme = 'traditional';
+    let currentFireworkColors = themes.traditional.fireworks;
+
+    function setTheme(themeName) {
+      const theme = themes[themeName];
+      currentTheme = themeName;
+      currentFireworkColors = theme.fireworks;
+
+      const root = document.documentElement;
+      root.style.setProperty('--bg-start', theme.bgStart);
+      root.style.setProperty('--bg-end', theme.bgEnd);
+      root.style.setProperty('--primary-color', theme.primary);
+      root.style.setProperty('--accent-color', theme.accent);
+      root.style.setProperty('--accent-color-2', theme.accent2);
+      root.style.setProperty('--glow-color', theme.glow);
+      root.style.setProperty('--text-glow', theme.textGlow);
+      root.style.setProperty('--border-color', theme.border);
+      root.style.setProperty('--box-shadow', theme.boxShadow);
+
+      // 更新按钮状态
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.theme === themeName);
+      });
+
+      // 保存到 localStorage
+      localStorage.setItem('theme', themeName);
+    }
+
+    function initThemeSelector() {
+      const container = document.getElementById('themeSelector');
+
+      Object.entries(themes).forEach(([key, theme]) => {
+        const btn = document.createElement('div');
+        btn.className = 'theme-btn';
+        btn.dataset.theme = key;
+        btn.style.background = theme.btnBg;
+        btn.title = theme.name;
+        btn.addEventListener('click', () => setTheme(key));
+        container.appendChild(btn);
+      });
+
+      // 恢复上次选择或使用默认
+      const savedTheme = localStorage.getItem('theme') || 'traditional';
+      setTheme(savedTheme);
+    }
+
+    // 获取当前主题的烟花颜色
+    function getThemeColor() {
+      return currentFireworkColors[Math.floor(Math.random() * currentFireworkColors.length)];
+    }
+
+    // 圣经经文祝福语
+    const BLESSINGS = [
+      '愿耶和华赐福给你，保护你 🙏',
+      '愿耶和华使他的脸光照你，赐恩给你 ✨',
+      '愿耶和华向你仰脸，赐你平安 🕊️',
+      '你以恩典为年岁的冠冕 🌟',
+      '你的路径都滴下脂油 🌿',
+      '在你面前有满足的喜乐 🎉',
+      '在你右手中有永远的福乐 💫',
+      '我的好处不在你以外 🙌',
+      '我知道我对你们所怀的意念，是赐平安的意念 🕊️',
+      '你当刚强壮胆，不要惧怕 💪',
+      '我靠着那加给我力量的，凡事都能做 ✝️',
+      '敞开天上的窗户，倾福与你们 🌈'
+    ];
+
+    // Canvas 初始化
+    const canvas = document.getElementById('fireworksCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    window.addEventListener('resize', () => {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    });
+
+    // 设备性能自适应
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const MAX_PARTICLES = isMobile ? 50 : 100;
+    const MAX_FIREWORKS = isMobile ? 3 : 5;
+
+    // 烟花颜色主题（随主题变化）
+    function themeColor() {
+      return getThemeColor();
+    }
+
+    // 烟花类
+    class Firework {
+      constructor(sx, sy, tx, ty) {
+        this.x = sx;
+        this.y = sy;
+        this.sx = sx;
+        this.sy = sy;
+        this.tx = tx;
+        this.ty = ty;
+        this.distanceToTarget = Math.sqrt(Math.pow(tx - sx, 2) + Math.pow(ty - sy, 2));
+        this.distanceTraveled = 0;
+        this.coordinates = [];
+        this.coordinateCount = 3;
+        while (this.coordinateCount--) {
+          this.coordinates.push([this.x, this.y]);
+        }
+        this.angle = Math.atan2(ty - sy, tx - sx);
+        this.speed = 2;
+        this.acceleration = 1.05;
+        this.brightness = Math.random() * 50 + 50;
+        this.targetRadius = 1;
+        this.color = themeColor();
+      }
+
+      update(index) {
+        this.coordinates.pop();
+        this.coordinates.unshift([this.x, this.y]);
+
+        this.speed *= this.acceleration;
+        const vx = Math.cos(this.angle) * this.speed;
+        const vy = Math.sin(this.angle) * this.speed;
+        this.distanceTraveled = Math.sqrt(Math.pow(this.x - this.sx, 2) + Math.pow(this.y - this.sy, 2));
+
+        if (this.distanceTraveled >= this.distanceToTarget) {
+          createParticles(this.tx, this.ty, this.color);
+          fireworks.splice(index, 1);
+        } else {
+          this.x += vx;
+          this.y += vy;
+        }
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+        ctx.lineTo(this.x, this.y);
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    // 粒子类
+    class Particle {
+      constructor(x, y, color) {
+        this.x = x;
+        this.y = y;
+        this.coordinates = [];
+        this.coordinateCount = 5;
+        while (this.coordinateCount--) {
+          this.coordinates.push([this.x, this.y]);
+        }
+        this.angle = Math.random() * Math.PI * 2;
+        this.speed = Math.random() * 10 + 1;
+        this.friction = 0.95;
+        this.gravity = 1;
+        this.hue = Math.random() * 20 + 20;
+        this.brightness = Math.random() * 50 + 50;
+        this.alpha = 1;
+        this.decay = Math.random() * 0.015 + 0.01;
+        this.color = color;
+      }
+
+      update(index) {
+        this.coordinates.pop();
+        this.coordinates.unshift([this.x, this.y]);
+        this.speed *= this.friction;
+        this.x += Math.cos(this.angle) * this.speed;
+        this.y += Math.sin(this.angle) * this.speed + this.gravity;
+        this.alpha -= this.decay;
+
+        if (this.alpha <= this.decay) {
+          particles.splice(index, 1);
+        }
+      }
+
+      draw() {
+        ctx.beginPath();
+        ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+        ctx.lineTo(this.x, this.y);
+        ctx.strokeStyle = this.color;
+        ctx.globalAlpha = this.alpha;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    const fireworks = [];
+    const particles = [];
+
+    function createParticles(x, y, color) {
+      let particleCount = isMobile ? 30 : 50;
+      while (particleCount--) {
+        particles.push(new Particle(x, y, color));
+      }
+    }
+
+    function launchFirework(sx, sy, tx, ty) {
+      if (fireworks.length < MAX_FIREWORKS) {
+        fireworks.push(new Firework(sx, sy, tx, ty));
+      }
+    }
+
+    // 动画循环
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 拖尾效果
+      ctx.fillStyle = 'rgba(10, 10, 10, 0.2)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 更新和绘制烟花
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        fireworks[i].draw();
+        fireworks[i].update(i);
+      }
+
+      // 更新和绘制粒子
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].draw();
+        particles[i].update(i);
+      }
+
+      // 自动烟花
+      if (autoFireworkEnabled && Math.random() < 0.03) {
+        const tx = Math.random() * canvas.width;
+        const ty = Math.random() * canvas.height * 0.5;
+        launchFirework(
+          Math.random() * canvas.width,
+          canvas.height,
+          tx,
+          ty
+        );
+      }
+    }
+
+    // 点击触发烟花
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      launchFirework(canvas.width / 2, canvas.height, x, y);
+    });
+
+    // 祝福语自动轮播
+    function startBlessingRotation() {
+      const blessingEl = document.getElementById('blessingText');
+      setInterval(() => {
+        const blessing = BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)];
+        blessingEl.style.opacity = '0';
+        setTimeout(() => {
+          blessingEl.textContent = blessing;
+          blessingEl.style.opacity = '1';
+        }, 500);
+      }, 4000);  // 每4秒切换
+    }
+    startBlessingRotation();
+
+    // 倒计时
+    const targetDate = new Date('2027-02-06T00:00:00').getTime();
+
+    function updateCountdown() {
+      const now = new Date().getTime();
+      const distance = targetDate - now;
+
+      if (distance < 0) {
+        // 倒计时结束
+        document.getElementById('days').textContent = '00';
+        document.getElementById('hours').textContent = '00';
+        document.getElementById('minutes').textContent = '00';
+        document.getElementById('seconds').textContent = '00';
+        document.querySelector('.title').textContent = '🎊 新春蒙福 喜乐平安 🎊';
+        document.getElementById('blessingText').textContent = '新年新气象，主恩满溢！';
+
+        // 庆祝烟花
+        for (let i = 0; i < 10; i++) {
+          setTimeout(() => {
+            launchFirework(
+              Math.random() * canvas.width,
+              canvas.height,
+              Math.random() * canvas.width,
+              Math.random() * canvas.height * 0.5
+            );
+          }, i * 200);
+        }
+        return;
+      }
+
+      const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+      const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+      const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+      const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+      updateNumber('days', days);
+      updateNumber('hours', hours);
+      updateNumber('minutes', minutes);
+      updateNumber('seconds', seconds);
+    }
+
+    function updateNumber(id, value) {
+      const el = document.getElementById(id);
+      const padded = String(value).padStart(2, '0');
+      if (el.textContent !== padded) {
+        el.style.transform = 'scale(1.2)';
+        setTimeout(() => el.style.transform = 'scale(1)', 150);
+        el.textContent = padded;
+      }
+    }
+
+    setInterval(updateCountdown, 1000);
+    updateCountdown();
+
+    // 自动烟花默认开启
+    let autoFireworkEnabled = true;
+
+    // 初始化主题选择器
+    initThemeSelector();
+
+    // 启动动画
+    animate();
+  </script>
+</body>
+</html>

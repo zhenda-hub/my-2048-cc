@@ -13,6 +13,7 @@ export interface ChangeEntry {
 }
 
 export const CHANGELOG: ChangeEntry[] = [
+  { date: '2026-12-21', kind: 'new', text: '2026新春蒙福上线：烟花贺岁页，点击画面放烟花、倒计时、6 套配色' },
   {
     date: '2026-12-20',
     kind: 'new',
