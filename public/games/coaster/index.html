@@ -193,7 +193,7 @@ h1,h2,h3,p{margin:0}
 /* ==========================================================================
    2. 乘坐界面
    ========================================================================== */
-#rideScreen{background:#03060b}
+#rideScreen{background:#03060b;--hide-w:calc(var(--fs)*4 + var(--s)*1.76 + 2px)}
 #scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .vignette{position:absolute;inset:0;pointer-events:none;z-index:2;
   background:radial-gradient(ellipse at 50% 52%,transparent 55%,rgba(0,0,0,.42) 100%)}
@@ -212,86 +212,72 @@ h1,h2,h3,p{margin:0}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ride-title p b{color:var(--amber);font-weight:600}
 
-/* HUD */
-.hud{position:absolute;left:calc(var(--s)*1.06);bottom:calc(var(--s)*2.12);z-index:10;pointer-events:none;
-  display:flex;flex-direction:column;gap:calc(var(--s)*0.71)}
-.hud-speed{display:flex;align-items:baseline;gap:calc(var(--s)*0.62);padding:calc(var(--s)*0.71) calc(var(--s)*1.24) calc(var(--s)*0.62);border-radius:15px;
-  border:1px solid var(--line);background:linear-gradient(180deg,rgba(9,16,27,.66),rgba(5,9,16,.82));
-  backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.45)}
-.hud-speed span{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*1.76);font-weight:700;line-height:1;
-  letter-spacing:-.03em;min-width:2.6ch;text-align:right;
-  background:linear-gradient(180deg,#fff,#9fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent;
-  text-shadow:0 0 30px rgba(94,234,212,.25)}
-.hud-speed small{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.65);color:var(--muted);letter-spacing:.08em}
-.hud-row{display:flex;gap:calc(var(--s)*0.71)}
-.hud-row>div{padding:calc(var(--s)*0.53) calc(var(--s)*0.88);border-radius:12px;border:1px solid var(--line);
-  background:rgba(9,16,27,.6);backdrop-filter:blur(12px);display:flex;flex-direction:column;gap:calc(var(--s)*0.18)}
-.hud-row b{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.76);font-weight:700;line-height:1.1}
-.hud-row small{font-size:calc(var(--fs)*0.56);color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+/* HUD：一条细横条贴左下角（不悬空、不挡画面中下部）；速度 + 高度/G力/轨道 全在这一行 */
+.hud{position:absolute;left:calc(var(--s)*1.06);
+  bottom:calc(calc(var(--s)*1.24) + var(--fs)*2.4 + var(--s)*2.12 + env(safe-area-inset-bottom));
+  z-index:10;pointer-events:none;
+  display:flex;align-items:baseline;gap:calc(var(--s)*1.06);
+  padding:calc(var(--s)*0.4) calc(var(--s)*0.95);border-radius:calc(var(--s)*0.85);
+  border:1px solid var(--line);background:rgba(8,15,25,.55);backdrop-filter:blur(12px);
+  opacity:.88;white-space:nowrap}
+.hud-speed{display:flex;align-items:baseline;gap:calc(var(--s)*0.36)}
+.hud-speed span{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.95);font-weight:700;line-height:1;
+  letter-spacing:-.02em;min-width:2.2ch;text-align:right;
+  background:linear-gradient(180deg,#fff,#9fd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hud-speed small{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.5);color:var(--muted);letter-spacing:.06em}
+.hud-row{display:flex;align-items:baseline;gap:calc(var(--s)*0.95);
+  padding-left:calc(var(--s)*1.06);border-left:1px solid var(--line)}
+.hud-row>div{display:flex;align-items:baseline;gap:calc(var(--s)*0.4)}
+.hud-row b{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.72);font-weight:700;line-height:1.1}
+.hud-row small{font-size:calc(var(--fs)*0.52);color:var(--muted);letter-spacing:.04em}
 
-/* 控制台：底部一条横向工具条（做法参照 D：药丸按钮 + 图标 + 毛玻璃底） */
-.panel{position:absolute;left:0;right:0;bottom:calc(var(--s)*1.24 + env(safe-area-inset-bottom));
-  width:max-content;margin-inline:auto;z-index:11;display:flex;align-items:center;flex-wrap:wrap;justify-content:center;
-  gap:calc(var(--s)*0.44);padding:calc(var(--s)*0.44);border-radius:calc(var(--s)*1.06);
-  background:rgba(8,15,25,.82);border:1px solid var(--line);
-  backdrop-filter:blur(18px) saturate(1.25);
-  box-shadow:0 18px 44px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
-  max-width:calc(100vw - var(--s)*2.4);
-  transition:transform .26s cubic-bezier(.2,.8,.2,1), opacity .2s}
-#rideScreen.panel-off #ridePanel{transform:translateY(150%);opacity:0;pointer-events:none}
+/* 控制台：底部满宽渐隐条（与顶部 ride-head 的渐变对称），左=观看设置 / 右=圈数 + 乘坐操作 */
+.panel{position:absolute;left:0;right:0;bottom:0;z-index:11;display:flex;align-items:center;
+  gap:calc(var(--s)*0.4);
+  padding:calc(var(--s)*0.62) calc(var(--s)*1.06);
+  padding-left:calc(calc(var(--s)*1.06) + env(safe-area-inset-left, 0px));
+  padding-right:calc(calc(var(--s)*1.06) + env(safe-area-inset-right, 0px));
+  padding-bottom:calc(calc(var(--s)*0.7) + env(safe-area-inset-bottom, 0px));
+  background:linear-gradient(0deg, rgba(3,6,11,.86) 38%, rgba(3,6,11,0) 100%)}
+.panel-group{display:flex;align-items:center;gap:calc(var(--s)*0.3);min-width:0}
+.panel-group.end{margin-left:0}
+.panel-tail{margin-left:auto;display:flex;align-items:center;gap:calc(var(--s)*0.4)}
 
-/* 药丸：视角 / 重新乘坐 / 音效 / 跳过 / 地图 */
-.seg{display:flex;gap:calc(var(--s)*0.35)}
-.btnrow{display:contents}
-.seg button,.btnrow button,.field,#btnSpeed{display:inline-flex;align-items:center;justify-content:center;
-  gap:calc(var(--s)*0.5);padding:calc(var(--s)*0.62) calc(var(--s)*1.0);border-radius:calc(var(--s)*0.7);
-  font-size:calc(var(--fs)*0.64);letter-spacing:.02em;white-space:nowrap;color:#d6e3f0;
-  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
+/* 控件：无框文字按钮（hover 才出淡淡底子），不再堆药丸 */
+.seg{display:flex}
+.seg button,.panel-group button,.field{display:inline-flex;align-items:center;justify-content:center;
+  gap:calc(var(--s)*0.5);padding:calc(var(--s)*0.55) calc(var(--s)*0.8);
+  border-radius:calc(var(--s)*0.55);
+  font-size:calc(var(--fs)*0.68);letter-spacing:.02em;white-space:nowrap;color:#c6d5e6;
+  background:transparent;border:1px solid transparent;
   transition:background .18s,color .18s,border-color .18s}
-.seg button:hover,.btnrow button:hover,.field:hover,#btnSpeed:hover{
-  background:rgba(94,234,212,.12);border-color:rgba(94,234,212,.4);color:#fff}
-.seg button svg,.btnrow button svg,#btnSpeed svg{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;
+.seg button:hover,.panel-group button:hover,.field:hover{
+  background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12);color:#fff}
+.seg button svg,.panel-group button svg{width:calc(var(--fs)*0.9);height:calc(var(--fs)*0.9);flex:none;
   stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-.seg button.active{background:linear-gradient(180deg,rgba(94,234,212,.22),rgba(94,234,212,.1));
-  border-color:rgba(94,234,212,.45);color:var(--teal)}
-.seg button:active,.btnrow button:active,#btnSpeed:active{transform:translateY(1px)}
+.seg button:active,.panel-group button:active{transform:translateY(1px)}
+#btnRide{color:var(--teal);background:rgba(94,234,212,.1);border-color:rgba(94,234,212,.26)}
+#btnRide:hover{background:rgba(94,234,212,.18);border-color:rgba(94,234,212,.45);color:#fff}
 
-/* 天气药丸：图标 + 原生 select + chevron */
-.field{position:relative;padding-left:calc(var(--s)*0.97);padding-right:calc(var(--s)*1.9)}
+/* 天气：图标 + 原生 select + chevron */
+.field{position:relative;padding-left:calc(var(--s)*0.85);padding-right:calc(var(--s)*1.7)}
 .field>span{display:none}
-.field .ic{width:calc(var(--fs)*0.86);height:calc(var(--fs)*0.86);flex:none;opacity:.85;
+.field .ic{width:calc(var(--fs)*0.9);height:calc(var(--fs)*0.9);flex:none;opacity:.85;
   stroke:currentColor;fill:none;stroke-width:1.7;pointer-events:none}
 .field select{appearance:none;-webkit-appearance:none;background:transparent;border:0;outline:none;
-  color:inherit;font-size:calc(var(--fs)*0.64);cursor:pointer;padding:0;max-width:calc(var(--s)*8.4)}
+  color:inherit;font-size:calc(var(--fs)*0.68);cursor:pointer;padding:0;max-width:calc(var(--s)*7.6)}
 .field select option{background:#0a1220;color:#e8f0f9}
-.field .chev{position:absolute;right:calc(var(--s)*0.88);width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);
+.field .chev{position:absolute;right:calc(var(--s)*0.7);width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);
   stroke:currentColor;fill:none;stroke-width:2;opacity:.6;pointer-events:none}
 
 /* 速度档位：数值别跟着 .lbl 在窄屏一起藏掉 */
-.val{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.62);letter-spacing:.02em;
+.val{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.64);letter-spacing:.02em;
   min-width:2.6ch;text-align:center}
-#btnSpeed.hot{color:var(--amber);border-color:rgba(251,191,36,.45);
-  background:linear-gradient(180deg,rgba(251,191,36,.18),rgba(251,191,36,.07))}
+#btnSpeed.hot{color:var(--amber);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.12)}
 
-/* 圈数 + 收起钮（圆形，纯图标） */
-.lap{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.58);letter-spacing:.16em;
+/* 圈数：紧贴右侧操作组（同在一个 .panel-tail 里，窄屏被隐藏时仍能右对齐） */
+.lap{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.58);letter-spacing:.18em;
   color:var(--muted);padding:0 calc(var(--s)*0.5);white-space:nowrap}
-.panel-hide{display:inline-flex;align-items:center;justify-content:center;flex:none;
-  width:calc(var(--fs)*2.5);height:calc(var(--fs)*2.5);padding:0;border-radius:999px;
-  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.045);color:var(--muted);
-  transition:background .18s,color .18s,border-color .18s}
-.panel-hide svg{width:calc(var(--fs)*0.9);height:calc(var(--fs)*0.9);stroke:currentColor;fill:none;
-  stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.panel-hide:hover{background:rgba(94,234,212,.16);color:var(--teal);border-color:rgba(94,234,212,.45)}
-
-/* 收起后的召唤钮 */
-.panel-toggle{position:absolute;right:calc(var(--s)*1.06);bottom:calc(var(--s)*1.24 + env(safe-area-inset-bottom));
-  z-index:12;display:none;align-items:center;gap:calc(var(--s)*0.5);
-  padding:calc(var(--s)*0.55) calc(var(--s)*1.15);border-radius:999px;border:1px solid var(--line-strong);
-  background:rgba(10,17,28,.86);backdrop-filter:blur(14px);color:var(--text);
-  font-size:calc(var(--fs)*0.68);letter-spacing:.04em;min-height:calc(var(--fs)*2.4);
-  box-shadow:0 10px 28px rgba(0,0,0,.5)}
-#rideScreen.panel-off .panel-toggle{display:inline-flex}
 
 .icon{width:calc(var(--s)*1.24);height:calc(var(--s)*1.24);stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .muted-off{color:var(--danger)!important}
@@ -328,19 +314,16 @@ h1,h2,h3,p{margin:0}
   .map-hint{}
 }
 @media (max-width: 720px){
-  /* 状态栏改成贴底一条横排：不再占画面中段 97px 高的一块 */
-  .hud{left:calc(var(--s)*0.88);right:auto;max-width:calc(100% - var(--fs)*6.4);
-    bottom:calc(var(--s)*1.2 + env(safe-area-inset-bottom));
-    flex-direction:row;align-items:flex-end;gap:calc(var(--s)*0.53)}
-  .hud-speed{border-radius:12px}
-  /* 底栏在窄屏只留图标，自然换行成两排（原来那套六行 grid 是给竖排面板写的） */
-  .panel{width:auto;bottom:calc(10px + env(safe-area-inset-bottom))}
+  /* 窄屏：同一条横条，略收间距，仍给底部控制台让位 */
+  .hud{left:calc(var(--s)*0.88);bottom:calc(var(--fs)*4.4 + env(safe-area-inset-bottom));
+    gap:calc(var(--s)*0.71);padding:calc(var(--s)*0.35) calc(var(--s)*0.71)}
+  .hud-row{gap:calc(var(--s)*0.62);padding-left:calc(var(--s)*0.71)}
+  /* 窄屏：仍是同一条满宽栏，只改内边距，不再折两排 */
+  .panel{padding-left:calc(var(--s)*0.88);padding-right:calc(var(--s)*0.88)}
   .field select{max-width:calc(var(--s)*7.2)}
-  #rideScreen:not(.panel-off) .hud{bottom:calc(var(--fs)*7.2 + env(safe-area-inset-bottom))}
 }
 @media (max-height: 520px) and (orientation: landscape){
-  .panel{transform:scale(.86);transform-origin:bottom right}
-  .hud{transform:scale(.86);transform-origin:bottom left}
+  /* 底栏满宽渐隐条本来就矮，不再缩放（缩放会跟贴边位置对不上） */
 }
 @media (max-width: 600px){
   /* 手机：标题不再居中（居中会顶到 #backlib 底下），改成排在它右边、只留一行；
@@ -364,21 +347,19 @@ h1,h2,h3,p{margin:0}
 #backlib:active{opacity:1}
 
 /* 触摸目标：按钮高度跟刻度走（手机上 ≈ 41px，随字一起放大）。 */
-.seg button,.btnrow button,.field,#btnSpeed,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
+.seg button,.panel-group button,.field,.chip,.cont-tab,.ghost-btn,#backlib{min-height:calc(var(--fs)*2.4)}
 /* 平板竖屏塞不下一排带字的药丸：只留图标，保证工具条单行 */
 @media (max-width:900px){
   .panel .lbl,.panel .lap{display:none}
 }
 
-/* 宽屏底栏常显：把 HUD 抬到工具条上方，避免两块撞在一起 */
-@media (min-width:721px){
-  #rideScreen:not(.panel-off) .hud{bottom:calc(var(--s)*2.12 + var(--fs)*2.4 + var(--s)*2.4)}
-}
-
-
 /* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
 body:has(#rideScreen.active) #backlib{display:none}
-.ride-head>.ride-tools{margin-left:auto;display:flex;align-items:center;gap:calc(var(--s)*0.62);flex:none}
+.ride-head>.ride-tools{margin-left:auto;margin-right:calc(var(--hide-w) + var(--s)*0.62);display:flex;align-items:center;gap:calc(var(--s)*0.62);flex:none}
+/* 清屏钮钉在屏幕右上角（头部 padding 位置），不随头部按钮排走 */
+.hide-btn{position:absolute;top:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px));
+  right:calc(calc(var(--s)*1.24) + env(safe-area-inset-right, 0px));z-index:12;
+  width:var(--hide-w);display:inline-flex;align-items:center;justify-content:center}
 .map-toolbar button.fs-btn.on{color:var(--teal);border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.12)}
 /* module（含 691KB three）就绪前，页面上所有控件都还没有监听器：先置灰不响应，
    启动完摘掉 .notready。否则就是「点了没反应，过一会才能点」。
@@ -394,6 +375,22 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
 #camSeg[data-mode="pov"] .cam-i[data-cam="pov"],#camSeg[data-mode="third"] .cam-i[data-cam="third"]{position:static;opacity:1;visibility:visible}
 #camSeg .cam-ic{display:none}
 #camSeg[data-mode="pov"] .cam-ic[data-cam="pov"],#camSeg[data-mode="third"] .cam-ic[data-cam="third"]{display:block}
+
+/* 清屏：body.hud-hidden 时藏掉乘坐页所有界面，只留这个按钮（原位、半透明、可点回来） */
+.hide-lbl{position:relative;display:inline-block;overflow:hidden;line-height:1.2;vertical-align:middle;
+  min-width:calc(var(--fs)*4)}   /* 两档文案按宽那句占位，切换时按钮不抽动 */
+.hide-lbl .hide-i{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap}
+.hide-btn:not(.on) .hide-i[data-h="off"],.hide-btn.on .hide-i[data-h="on"]{position:static;opacity:1;visibility:visible}
+.hide-btn.on{color:var(--teal);border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.12)}
+body.hud-hidden .vignette,
+body.hud-hidden .hud,
+body.hud-hidden #ridePanel,
+body.hud-hidden .ride-title,
+body.hud-hidden .ride-tools,
+body.hud-hidden #backlib,
+body.hud-hidden #toast{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+body.hud-hidden #btnHideHud{opacity:.55}
+body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opacity:1}
 
 /* 全屏按钮：两个静态文案节点切 class（不重建 textContent，翻译才活） */
 .fs-lbl{position:relative;display:inline-block;overflow:hidden;line-height:1.2;vertical-align:middle}
@@ -507,6 +504,11 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
     </div>
   </header>
 
+  <!-- 清屏：屏幕右上角常驻（清屏后只剩它，点它恢复界面） -->
+  <button class="ghost-btn hide-btn" id="btnHideHud" type="button" title="清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)" aria-pressed="false">
+    <span class="hide-lbl"><span class="hide-i" data-h="off">▣ 清屏</span><span class="hide-i" data-h="on">显示界面</span></span>
+  </button>
+
   <!-- 实时数据 -->
   <div class="hud">
     <div class="hud-speed"><span id="hudSpeed">0</span><small>KM/H</small></div>
@@ -517,58 +519,53 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
     </div>
   </div>
 
-  <!-- 悬浮控制台（手机上默认收起，见 #rideScreen.panel-off） -->
+  <!-- 底栏：左=观看设置 / 右=圈数 + 乘坐操作 -->
   <aside class="panel" id="ridePanel" aria-label="控制台">
-    <div class="seg" id="camSeg" data-mode="third">
-      <button id="btnCam" type="button" title="切换视角（C）">
-        <svg class="cam-ic" data-cam="pov" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
-        <svg class="cam-ic" data-cam="third" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
-        <span class="lbl cam-lbl"><span class="cam-i" data-cam="pov">第一人称</span><span class="cam-i" data-cam="third">第三人称</span></span>
+    <div class="panel-group">
+      <div class="seg" id="camSeg" data-mode="third">
+        <button id="btnCam" type="button" title="切换视角（C）">
+          <svg class="cam-ic" data-cam="pov" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+          <svg class="cam-ic" data-cam="third" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
+          <span class="lbl cam-lbl"><span class="cam-i" data-cam="pov">第一人称</span><span class="cam-i" data-cam="third">第三人称</span></span>
+        </button>
+      </div>
+
+      <label class="field" title="天气 / 时间">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
+        <select id="weatherSelect" aria-label="天气与时间">
+          <option value="sunny">☀ 晴天</option>
+          <option value="cloudy">☁ 多云</option>
+          <option value="rainy">☂ 雨天</option>
+          <option value="foggy">≈ 雾天</option>
+          <option value="snowy">❄ 雪天</option>
+          <option value="dusk">◐ 黄昏</option>
+          <option value="night">☾ 夜晚</option>
+        </select>
+        <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </label>
+
+      <button id="btnSpeed" title="播放速度（点击切换 0.5× / 1× / 2× / 4×）">
+        <svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.4-5.4"/><circle cx="12" cy="17" r="1.2"/></svg>
+        <span class="val" id="speedLabel">1×</span>
       </button>
     </div>
 
-    <label class="field" title="天气 / 时间">
-      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
-      <select id="weatherSelect" aria-label="天气与时间">
-        <option value="sunny">☀ 晴天</option>
-        <option value="cloudy">☁ 多云</option>
-        <option value="rainy">☂ 雨天</option>
-        <option value="foggy">≈ 雾天</option>
-        <option value="snowy">❄ 雪天</option>
-        <option value="dusk">◐ 黄昏</option>
-        <option value="night">☾ 夜晚</option>
-      </select>
-      <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-    </label>
-
-    <div class="btnrow">
-      <button id="btnRide" title="重新乘坐">
-        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-        <span class="lbl">重新乘坐</span>
-      </button>
-      <button id="btnMute" title="音效开关">
-        <svg viewBox="0 0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>
-        <span class="lbl" id="muteLabel">音效开</span>
-      </button>
+    <div class="panel-tail">
+      <span class="lap" id="lapInfo">LAP 1</span>
+      <div class="panel-group end">
+        <button id="btnRide" title="重新乘坐">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          <span class="lbl">重新乘坐</span>
+        </button>
+        <button id="btnMute" title="音效开关">
+          <svg viewBox="0 24 24" id="muteIcon"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>
+          <span class="lbl" id="muteLabel">音效开</span>
+        </button>
+      </div>
     </div>
-
-    <button id="btnSpeed" title="播放速度（点击切换 0.5× / 1× / 2× / 4×）">
-      <svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.4-5.4"/><circle cx="12" cy="17" r="1.2"/></svg>
-      <span class="val" id="speedLabel">1×</span>
-    </button>
-
-
-    <span class="lap" id="lapInfo">LAP 1</span>
-
-    <button id="btnPanelHide" class="panel-hide" aria-label="收起控制台" title="收起控制台">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
 
     <div class="panel-hint" id="panelHint">拖动旋转视角 · 滚轮缩放 · C 切换视角</div>
   </aside>
-
-  <!-- 控制台收起后的召唤按钮（只在收起状态显示） -->
-  <button id="panelToggle" class="panel-toggle" aria-controls="ridePanel" aria-expanded="false">⚙ 控制台</button>
 
   <!-- 载入遮罩 -->
   <div id="loading" class="loading">
@@ -4339,16 +4336,16 @@ async function startRide(def) {
   }
   audio.init();
   currentDef = def;
-  // 触屏：点标记/卡片进乘坐这一刻（用户手势内）顺手进一次全屏，失败静默
-  if (isTouch && fsSupported && !fsAutoTried && !isFullscreen()) {
+  // 点标记/卡片进乘坐这一刻（用户手势内）顺手进一次全屏（桌面也一样），失败静默
+  if (fsSupported && !fsAutoTried && !isFullscreen()) {
     fsAutoTried = true;
     attemptFullscreen(true);
   }
 
   mapScreen.classList.remove('active');
   rideScreen.classList.add('active');
-  // 手机上先收起控制台，画面优先；平板/桌面常开
-  setPanel(innerWidth > 720 && innerHeight > 520);
+  // 控制台常驻，不需要再开合
+  // （手机之前默认收起、桌面常开；现在统一常驻，要清屏用「清屏」按钮）
   loading.classList.add('show');
   loadingName.textContent = def.name;
   hideTooltip();
@@ -4378,6 +4375,7 @@ async function startRide(def) {
 }
 
 function backToMap() {
+  setHudHidden(false);
   disposeSession();
   rideScreen.classList.remove('active');
   mapScreen.classList.add('active');
@@ -4412,13 +4410,15 @@ weatherSelect.addEventListener('change', () => {
 $('btnRide').addEventListener('click', () => { if (session) session.reset(); });
 $('btnMapTop').addEventListener('click', backToMap);
 
-/* 控制台收放：手机上默认收起，让画面完整可见 */
-function setPanel(open) {
-  rideScreen.classList.toggle('panel-off', !open);
-  $('panelToggle').setAttribute('aria-expanded', String(open));
+/* 清屏：只管乘坐页的界面，3D 画面不动；回到地图时自动恢复 */
+const btnHideHud = $('btnHideHud');
+function setHudHidden(on) {
+  document.body.classList.toggle('hud-hidden', on);
+  btnHideHud.classList.toggle('on', on);
+  btnHideHud.setAttribute('aria-pressed', String(on));
+  btnHideHud.title = on ? '显示界面 (U)' : '清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)';
 }
-$('panelToggle').addEventListener('click', () => setPanel(true));
-$('btnPanelHide').addEventListener('click', () => setPanel(false));
+btnHideHud.addEventListener('click', () => setHudHidden(!document.body.classList.contains('hud-hidden')));
 
 const btnMute = $('btnMute');
 btnMute.addEventListener('click', () => {
@@ -4502,8 +4502,11 @@ window.addEventListener('keydown', (e) => {
     session.reset();
   } else if (k === 'm') {
     btnMute.click();
+  } else if (k === 'u') {
+    btnHideHud.click();
   } else if (e.key === 'Escape') {
-    backToMap();
+    // 全屏时 Esc 交给浏览器退出全屏，不要顺手把人踢回地图
+    if (!isFullscreen()) backToMap();
   }
 });
 
