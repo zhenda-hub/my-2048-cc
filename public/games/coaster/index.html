@@ -214,7 +214,7 @@ h1,h2,h3,p{margin:0}
 
 /* HUD：一条细横条贴左下角（不悬空、不挡画面中下部）；速度 + 高度/G力/轨道 全在这一行 */
 .hud{position:absolute;left:calc(var(--s)*1.06);
-  bottom:calc(calc(var(--s)*1.24) + var(--fs)*2.4 + var(--s)*2.12 + env(safe-area-inset-bottom));
+  bottom:calc(var(--fs)*2.4 + var(--s)*0.7 + env(safe-area-inset-bottom, 0px));
   z-index:10;pointer-events:none;
   display:flex;align-items:baseline;gap:calc(var(--s)*1.06);
   padding:calc(var(--s)*0.4) calc(var(--s)*0.95);border-radius:calc(var(--s)*0.85);
@@ -259,16 +259,40 @@ h1,h2,h3,p{margin:0}
 #btnRide{color:var(--teal);background:rgba(94,234,212,.1);border-color:rgba(94,234,212,.26)}
 #btnRide:hover{background:rgba(94,234,212,.18);border-color:rgba(94,234,212,.45);color:#fff}
 
-/* 天气：图标 + 原生 select + chevron */
-.field{position:relative;padding-left:calc(var(--s)*0.85);padding-right:calc(var(--s)*1.7)}
+/* 天气：图标 + 当前值静态节点 + chevron，菜单向上展开（底部栏不能用原生 select） */
+.field{position:relative;display:inline-flex}
 .field>span{display:none}
 .field .ic{width:calc(var(--fs)*0.9);height:calc(var(--fs)*0.9);flex:none;opacity:.85;
   stroke:currentColor;fill:none;stroke-width:1.7;pointer-events:none}
-.field select{appearance:none;-webkit-appearance:none;background:transparent;border:0;outline:none;
-  color:inherit;font-size:calc(var(--fs)*0.68);cursor:pointer;padding:0;max-width:calc(var(--s)*7.6)}
-.field select option{background:#0a1220;color:#e8f0f9}
-.field .chev{position:absolute;right:calc(var(--s)*0.7);width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);
+.field .chev{width:calc(var(--fs)*0.6);height:calc(var(--fs)*0.6);flex:none;
   stroke:currentColor;fill:none;stroke-width:2;opacity:.6;pointer-events:none}
+.field .chev{transition:transform .18s}
+.field.open .chev{transform:rotate(180deg)}
+
+.w-lbl{position:relative;display:inline-block;overflow:hidden;line-height:1.2;vertical-align:middle;min-width:calc(var(--fs)*1.9)}
+.w-lbl .w-i{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap}
+#weatherField[data-w="sunny"] .w-i[data-w="sunny"],
+#weatherField[data-w="cloudy"] .w-i[data-w="cloudy"],
+#weatherField[data-w="rainy"] .w-i[data-w="rainy"],
+#weatherField[data-w="foggy"] .w-i[data-w="foggy"],
+#weatherField[data-w="snowy"] .w-i[data-w="snowy"],
+#weatherField[data-w="dusk"] .w-i[data-w="dusk"],
+#weatherField[data-w="night"] .w-i[data-w="night"]{position:static;opacity:1;visibility:visible}
+
+.weather-menu{position:absolute;left:0;bottom:calc(100% + var(--s)*0.5);z-index:20;
+  display:flex;flex-direction:column;gap:calc(var(--s)*0.1);
+  min-width:calc(var(--fs)*7.2);padding:calc(var(--s)*0.35);
+  border-radius:calc(var(--s)*0.75);border:1px solid var(--line-strong);
+  background:rgba(10,17,28,.95);backdrop-filter:blur(16px);
+  box-shadow:0 calc(var(--s)*0.8) calc(var(--s)*1.6) rgba(0,0,0,.55);
+  opacity:0;visibility:hidden;pointer-events:none;transform:translateY(calc(var(--s)*0.4));
+  transition:opacity .15s,visibility .15s,transform .15s}
+.field.open .weather-menu{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+.w-opt{display:flex;align-items:center;padding:calc(var(--s)*0.5) calc(var(--s)*0.8);
+  border-radius:calc(var(--s)*0.45);font-size:calc(var(--fs)*0.68);color:#c6d5e6;white-space:nowrap;
+  min-height:calc(var(--fs)*2.24);text-align:left}
+.w-opt:hover,.w-opt:focus-visible{background:rgba(255,255,255,.08);color:#fff}
+.w-opt.on{color:var(--teal);background:rgba(94,234,212,.1)}
 
 /* 速度档位：数值别跟着 .lbl 在窄屏一起藏掉 */
 .val{font-family:"JetBrains Mono",monospace;font-size:calc(var(--fs)*0.64);letter-spacing:.02em;
@@ -315,15 +339,18 @@ h1,h2,h3,p{margin:0}
 }
 @media (max-width: 720px){
   /* 窄屏：同一条横条，略收间距，仍给底部控制台让位 */
-  .hud{left:calc(var(--s)*0.88);bottom:calc(var(--fs)*4.4 + env(safe-area-inset-bottom));
+  .hud{left:calc(var(--s)*0.88);
     gap:calc(var(--s)*0.71);padding:calc(var(--s)*0.35) calc(var(--s)*0.71)}
   .hud-row{gap:calc(var(--s)*0.62);padding-left:calc(var(--s)*0.71)}
   /* 窄屏：仍是同一条满宽栏，只改内边距，不再折两排 */
   .panel{padding-left:calc(var(--s)*0.88);padding-right:calc(var(--s)*0.88)}
-  .field select{max-width:calc(var(--s)*7.2)}
+  /* 菜单向上展开，高度超过上方可用空间时允许滚动 */
+  .weather-menu{max-height:calc(50vh - var(--fs)*3);overflow-y:auto}
 }
 @media (max-height: 520px) and (orientation: landscape){
   /* 底栏满宽渐隐条本来就矮，不再缩放（缩放会跟贴边位置对不上） */
+  /* 矮屏菜单向上展开不能顶出屏幕，限高可滚 */
+  .weather-menu{max-height:calc(100vh - var(--fs)*5.2);overflow-y:auto}
 }
 @media (max-width: 600px){
   /* 手机：标题不再居中（居中会顶到 #backlib 底下），改成排在它右边、只留一行；
@@ -351,6 +378,8 @@ h1,h2,h3,p{margin:0}
 /* 平板竖屏塞不下一排带字的药丸：只留图标，保证工具条单行 */
 @media (max-width:900px){
   .panel .lbl,.panel .lap{display:none}
+  /* 窄屏天气按钮只剩图标 + chevron，菜单仍向上展开 */
+  .weather-menu{min-width:calc(var(--fs)*6.4)}
 }
 
 /* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
@@ -530,19 +559,31 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
         </button>
       </div>
 
-      <label class="field" title="天气 / 时间">
-        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
-        <select id="weatherSelect" aria-label="天气与时间">
-          <option value="sunny">☀ 晴天</option>
-          <option value="cloudy">☁ 多云</option>
-          <option value="rainy">☂ 雨天</option>
-          <option value="foggy">≈ 雾天</option>
-          <option value="snowy">❄ 雪天</option>
-          <option value="dusk">◐ 黄昏</option>
-          <option value="night">☾ 夜晚</option>
-        </select>
-        <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-      </label>
+      <div class="field" id="weatherField">
+        <button id="btnWeather" type="button" title="天气 / 时间" aria-haspopup="listbox" aria-expanded="false">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.4M12 19.6V22M2 12h2.4M19.6 12H22M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg>
+          <span class="lbl w-lbl">
+            <span class="w-i" data-w="sunny">晴天</span>
+            <span class="w-i" data-w="cloudy">多云</span>
+            <span class="w-i" data-w="rainy">雨天</span>
+            <span class="w-i" data-w="foggy">雾天</span>
+            <span class="w-i" data-w="snowy">雪天</span>
+            <span class="w-i" data-w="dusk">黄昏</span>
+            <span class="w-i" data-w="night">夜晚</span>
+          </span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <!-- 自定义菜单：向上展开（系统原生 select 在底部栏会往屏幕外展开，手机上根本点不到） -->
+        <div class="weather-menu" id="weatherMenu" role="listbox" aria-label="天气与时间">
+          <button type="button" class="w-opt" data-w="sunny">☀ 晴天</button>
+          <button type="button" class="w-opt" data-w="cloudy">☁ 多云</button>
+          <button type="button" class="w-opt" data-w="rainy">☂ 雨天</button>
+          <button type="button" class="w-opt" data-w="foggy">≈ 雾天</button>
+          <button type="button" class="w-opt" data-w="snowy">❄ 雪天</button>
+          <button type="button" class="w-opt" data-w="dusk">◐ 黄昏</button>
+          <button type="button" class="w-opt" data-w="night">☾ 夜晚</button>
+        </div>
+      </div>
 
       <button id="btnSpeed" title="播放速度（点击切换 0.5× / 1× / 2× / 4×）">
         <svg viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.4-5.4"/><circle cx="12" cy="17" r="1.2"/></svg>
@@ -4399,13 +4440,34 @@ $('btnCam').addEventListener('click', () => {
   refreshCamUi(next);
 });
 
-const weatherSelect = $('weatherSelect');
-weatherSelect.value = currentWeather;
-weatherSelect.addEventListener('change', () => {
-  currentWeather = weatherSelect.value;
-  try { localStorage.setItem('coasterWeather', currentWeather); } catch (e) {}
-  if (session) session.weather.setWeather(currentWeather);
+/* 天气菜单：底部栏里向上展开（自定义，不用原生 select） */
+const weatherField = $('weatherField');
+const weatherMenu = $('weatherMenu');
+const weatherOpts = [...weatherMenu.querySelectorAll('.w-opt')];
+function applyWeather(w) {
+  if (!WEATHER[w]) w = 'sunny';
+  currentWeather = w;
+  weatherField.dataset.w = w;
+  for (const o of weatherOpts) o.classList.toggle('on', o.dataset.w === w);
+  try { localStorage.setItem('coasterWeather', w); } catch (e) {}
+  if (session) session.weather.setWeather(w);
+}
+function setWeatherMenu(open) {
+  weatherField.classList.toggle('open', open);
+  $('btnWeather').setAttribute('aria-expanded', String(open));
+}
+$('btnWeather').addEventListener('click', () => {
+  setWeatherMenu(!weatherField.classList.contains('open'));
 });
+weatherOpts.forEach((o) => o.addEventListener('click', () => {
+  applyWeather(o.dataset.w);
+  setWeatherMenu(false);
+}));
+// 点外部 / Esc 关闭
+window.addEventListener('pointerdown', (e) => {
+  if (weatherField.classList.contains('open') && !weatherField.contains(e.target)) setWeatherMenu(false);
+}, true);
+applyWeather(currentWeather);
 
 $('btnRide').addEventListener('click', () => { if (session) session.reset(); });
 $('btnMapTop').addEventListener('click', backToMap);
@@ -4505,7 +4567,8 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'u') {
     btnHideHud.click();
   } else if (e.key === 'Escape') {
-    // 全屏时 Esc 交给浏览器退出全屏，不要顺手把人踢回地图
+    // 菜单开着先关菜单；全屏时 Esc 交给浏览器退出全屏，不要顺手把人踢回地图
+    if (weatherField.classList.contains('open')) { setWeatherMenu(false); return; }
     if (!isFullscreen()) backToMap();
   }
 });
