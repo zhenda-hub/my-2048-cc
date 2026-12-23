@@ -25,25 +25,27 @@
   --card-shadow: 0 calc(var(--s) * 0.25) calc(var(--s) * 1.1) rgba(13, 50, 80, 0.1);
   --scroll-track: #eef4fb;
   --scroll-thumb: #a8bed3;
+  --font-title: inherit;
 }
 
 :root[data-theme="dark"] {
-  --bg-a: #16203a;
-  --bg-b: #0b0f1a;
-  --surface: #0b0f1a;
-  --surface-glass: rgba(11, 15, 26, 0.72);
-  --bar: #0b0f1a;
-  --text: #eafcff;
-  --text-dim: #7fa8c8;
-  --text-mute: rgba(234, 252, 255, 0.62);
-  --accent: #00e5ff;
-  --accent-text: #9feaff;
-  --line: rgba(94, 242, 255, 0.22);
-  --line-strong: rgba(94, 242, 255, 0.45);
-  --glow: rgba(0, 229, 255, 0.25);
-  --card-shadow: none;
-  --scroll-track: #101825;
-  --scroll-thumb: #2a4a63;
+  --bg-a: #161d2e;
+  --bg-b: #070910;
+  --surface: #101624;
+  --surface-glass: rgba(16, 22, 36, 0.78);
+  --bar: #0b0e17;
+  --text: #ece5d8;
+  --text-dim: #a29c90;
+  --text-mute: rgba(236, 229, 216, 0.55);
+  --accent: #d9a35a;
+  --accent-text: #efcb8e;
+  --line: rgba(201, 170, 116, 0.18);
+  --line-strong: rgba(201, 170, 116, 0.38);
+  --glow: rgba(217, 163, 90, 0.14);
+  --card-shadow: 0 calc(var(--s) * 0.5) calc(var(--s) * 1.6) rgba(0, 0, 0, 0.5);
+  --scroll-track: #0b0e17;
+  --scroll-thumb: #33313a;
+  --font-title: 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', Georgia, serif;
 }
 
 * {

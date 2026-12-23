@@ -170,6 +170,7 @@ function goUpdates() {
 
 /* 主视觉标题：跟 --fs 放大，同时用 vw 封顶防止手机上一行放不下 */
 .lib-title {
+  font-family: var(--font-title);
   font-size: min(calc(var(--fs) * 1.9), 10.5vw);
   letter-spacing: 0.04em;
   line-height: 1.2;
