@@ -11,6 +11,8 @@ export interface GameEntry {
   icon: string;
   /** classic = 经典复刻，original = 本库原创 */
   origin: 'classic' | 'original';
+  /** 游戏画面主方向（首页横屏 / 竖屏筛选） */
+  screen: 'landscape' | 'portrait';
   /**
    * component: 直接渲染 Vue 组件（状态和 2048 共享一套工具链）
    * iframe:    加载 public/games 下的独立 HTML 游戏（自带引擎，互不污染）
@@ -31,6 +33,7 @@ export const GAMES: GameEntry[] = [
     desc: '经典数字合成益智游戏',
     icon: '🔢',
     origin: 'classic',
+    screen: 'portrait',
     kind: 'component',
     component: Game2048,
   },
@@ -40,6 +43,7 @@ export const GAMES: GameEntry[] = [
     desc: '无尽跑酷 · 跳跃 / 滑铲 · 收集金币',
     icon: '🏃',
     origin: 'original',
+    screen: 'portrait',
     kind: 'iframe',
     entry: 'games/neon-runner.html',
     fullscreen: true,
@@ -50,6 +54,7 @@ export const GAMES: GameEntry[] = [
     desc: '二万五千里 · 泸定桥急行军 · 3D 跑酷',
     icon: '🚩',
     origin: 'original',
+    screen: 'portrait',
     kind: 'iframe',
     entry: 'games/changzheng/index.html',
     fullscreen: true,
@@ -60,6 +65,7 @@ export const GAMES: GameEntry[] = [
     desc: '霓虹贪吃蛇 · 方向键或滑屏',
     icon: '🐍',
     origin: 'original',
+    screen: 'portrait',
     kind: 'iframe',
     entry: 'games/snake.html',
     fullscreen: true,
@@ -70,6 +76,7 @@ export const GAMES: GameEntry[] = [
     desc: '16 条传奇轨道 · 地图选乘 · 第一视角飞驰',
     icon: '🎢',
     origin: 'original',
+    screen: 'landscape',
     kind: 'iframe',
     entry: 'games/coaster/index.html',
     fullscreen: true,
@@ -80,6 +87,7 @@ export const GAMES: GameEntry[] = [
     desc: '第三人称海滨乐园 · 坐遍设施 · 昼夜切换 · 自动巡航',
     icon: '🎡',
     origin: 'original',
+    screen: 'landscape',
     kind: 'iframe',
     entry: 'games/seabreeze/index.html',
     fullscreen: true,
@@ -90,6 +98,7 @@ export const GAMES: GameEntry[] = [
     desc: '新春烟花贺岁页 · 倒计时 · 6 套配色',
     icon: '🧧',
     origin: 'original',
+    screen: 'landscape',
     kind: 'iframe',
     entry: 'games/newyear/index.html',
     fullscreen: true,

@@ -20,6 +20,18 @@
         {{ f.label }}<span class="chip-count">{{ counts[f.id] }}</span>
       </button>
     </div>
+    <div class="lib-filters" role="group" aria-label="按屏幕方向筛选">
+      <button
+        v-for="s in SCREENS"
+        :key="s.id"
+        class="filter-chip"
+        :class="{ active: screen === s.id }"
+        :aria-pressed="screen === s.id"
+        @click="screen = s.id"
+      >
+        {{ s.label }}<span class="chip-count">{{ screenCounts[s.id] }}</span>
+      </button>
+    </div>
     <div class="game-grid">
       <button
         v-for="game in filteredGames"
@@ -73,13 +85,41 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'original', label: '原创' },
 ];
 const filter = ref<Filter>('all');
-const counts = computed<Record<Filter, number>>(() => ({
-  all: GAMES.length,
-  classic: GAMES.filter((g) => g.origin === 'classic').length,
-  original: GAMES.filter((g) => g.origin === 'original').length,
-}));
+
+/* ---- 屏幕方向筛选：全部 / 横屏 / 竖屏 ---- */
+type Screen = GameEntry['screen'];
+type ScreenFilter = Screen | 'all';
+const SCREENS: { id: ScreenFilter; label: string }[] = [
+  { id: 'all', label: '全部' },
+  { id: 'landscape', label: '横屏' },
+  { id: 'portrait', label: '竖屏' },
+];
+const screen = ref<ScreenFilter>('all');
+
+const counts = computed<Record<Filter, number>>(() => {
+  const list =
+    screen.value === 'all' ? GAMES : GAMES.filter((g) => g.screen === screen.value);
+  return {
+    all: list.length,
+    classic: list.filter((g) => g.origin === 'classic').length,
+    original: list.filter((g) => g.origin === 'original').length,
+  };
+});
+const screenCounts = computed<Record<ScreenFilter, number>>(() => {
+  const list =
+    filter.value === 'all' ? GAMES : GAMES.filter((g) => g.origin === filter.value);
+  return {
+    all: list.length,
+    landscape: list.filter((g) => g.screen === 'landscape').length,
+    portrait: list.filter((g) => g.screen === 'portrait').length,
+  };
+});
 const filteredGames = computed(() =>
-  filter.value === 'all' ? GAMES : GAMES.filter((g) => g.origin === filter.value)
+  GAMES.filter(
+    (g) =>
+      (filter.value === 'all' || g.origin === filter.value) &&
+      (screen.value === 'all' || g.screen === screen.value)
+  )
 );
 
 /* 进游戏走路由（改 URL），这样链接可分享、浏览器后退键可用 */
@@ -161,6 +201,10 @@ function goUpdates() {
   flex-wrap: wrap;
   justify-content: center;
   gap: calc(var(--s) * 0.8);
+}
+
+.lib-filters + .lib-filters {
+  margin-top: calc(var(--s) * 0.8);
 }
 
 .filter-chip {
