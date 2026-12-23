@@ -23,10 +23,10 @@ test('首页：默认全部 7 张卡片，横屏 3 / 竖屏 4 + 顶部公告入�
   expect(up).not.toBeNull();
   expect(theme).not.toBeNull();
   expect(title).not.toBeNull();
-  // 同一水平线、公告在左主题在右、都在标题上方
+  // 同一行、公告在主题左、栏头顶条不再把卡片挤下去
   expect(Math.abs(up!.y - theme!.y)).toBeLessThan(8);
   expect(theme!.x).toBeGreaterThan(up!.x);
-  expect(up!.y).toBeLessThan(title!.y);
+  expect(Math.abs(up!.y + up!.height / 2 - (title!.y + title!.height / 2))).toBeLessThan(30);
   await expect(page.locator('.updates-link')).toContainText('更新公告');
 });
 

@@ -1,36 +1,44 @@
 <template>
   <div class="home">
-    <!-- 顶部一条：公告入口在左、主题切换在右（原来是公告压在页脚、主题单独占一行） -->
-    <div class="home-top">
-      <button class="updates-link" @click="goUpdates">更新公告 · {{ CHANGELOG.length }} 条 ›</button>
-      <button class="theme-btn" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
-    </div>
-    <h1 class="lib-title">星图与尘埃的游戏库</h1>
-    <p class="lib-sub">Starmap &amp; Dust Game Library</p>
-    <p class="lib-note">支持电脑 · 平板 · 手机，任意尺寸自适应</p>
-    <div class="lib-filters" role="group" aria-label="按来源筛选">
-      <button
-        v-for="f in FILTERS"
-        :key="f.id"
-        class="filter-chip"
-        :class="{ active: filter === f.id }"
-        :aria-pressed="filter === f.id"
-        @click="filter = f.id"
-      >
-        {{ f.label }}<span class="chip-count">{{ counts[f.id] }}</span>
-      </button>
-    </div>
-    <div class="lib-filters" role="group" aria-label="按屏幕方向筛选">
-      <button
-        v-for="s in SCREENS"
-        :key="s.id"
-        class="filter-chip"
-        :class="{ active: screen === s.id }"
-        :aria-pressed="screen === s.id"
-        @click="screen = s.id"
-      >
-        {{ s.label }}<span class="chip-count">{{ screenCounts[s.id] }}</span>
-      </button>
+    <!-- 马头：标题在左、公告与主题切换在右，同一行，不再把游戏卡片挤到下面 -->
+    <header class="masthead">
+      <div class="masthead-title">
+        <h1 class="lib-title">星图与尘埃的游戏库</h1>
+        <div class="masthead-sub">
+          <p class="lib-sub">Starmap &amp; Dust Game Library</p>
+          <p class="lib-note">支持电脑 · 平板 · 手机，任意尺寸自适应</p>
+        </div>
+      </div>
+      <div class="home-top">
+        <button class="updates-link" @click="goUpdates">更新公告 · {{ CHANGELOG.length }} 条 ›</button>
+        <button class="theme-btn" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
+      </div>
+    </header>
+    <div class="filter-bar">
+      <div class="lib-filters" role="group" aria-label="按来源筛选">
+        <button
+          v-for="f in FILTERS"
+          :key="f.id"
+          class="filter-chip"
+          :class="{ active: filter === f.id }"
+          :aria-pressed="filter === f.id"
+          @click="filter = f.id"
+        >
+          {{ f.label }}<span class="chip-count">{{ counts[f.id] }}</span>
+        </button>
+      </div>
+      <div class="lib-filters" role="group" aria-label="按屏幕方向筛选">
+        <button
+          v-for="s in SCREENS"
+          :key="s.id"
+          class="filter-chip"
+          :class="{ active: screen === s.id }"
+          :aria-pressed="screen === s.id"
+          @click="screen = s.id"
+        >
+          {{ s.label }}<span class="chip-count">{{ screenCounts[s.id] }}</span>
+        </button>
+      </div>
     </div>
     <div class="game-grid">
       <button
@@ -143,12 +151,46 @@ function goUpdates() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: calc(var(--s) * 2.1);
+  justify-content: flex-start;
+  padding: calc(var(--s) * 1.5) calc(var(--s) * 2);
   background: radial-gradient(80% 80% at 50% 30%, var(--bg-a) 0%, var(--bg-b) 70%);
   color: var(--text);
-  text-align: center;
+  text-align: left;
   box-sizing: border-box;
+}
+
+/* 内容带：统一最大宽度，标题 / 筛选 / 卡片左边缘对齐 */
+.home > * {
+  width: 100%;
+  max-width: 1120px;
+}
+
+/* PC 宽屏：内容带放宽到 1360，卡片固定 4 列 —— 避免党 1120 时 3 列留下一个孤卡，
+   也避免马头标题 + 按钮被挤成两行 */
+@media (min-width: 1200px) {
+  .home > * {
+    max-width: 1360px;
+  }
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--s) * 1.2);
+  flex-wrap: wrap;
+}
+
+.masthead-title {
+  min-width: 0;
+}
+
+.masthead-sub {
+  margin-top: calc(var(--s) * 0.35);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: calc(var(--s) * 1.1);
 }
 
 /* 页脚：正常文档流 + margin-top:auto —— 内容不满一屏时贴视口底部，
@@ -171,41 +213,53 @@ function goUpdates() {
 /* 主视觉标题：跟 --fs 放大，同时用 vw 封顶防止手机上一行放不下 */
 .lib-title {
   font-family: var(--font-title);
-  font-size: min(calc(var(--fs) * 1.9), 10.5vw);
+  font-size: min(calc(var(--fs) * 1.45), 8vw);
   letter-spacing: 0.04em;
-  line-height: 1.2;
+  line-height: 1.15;
   color: var(--accent);
   text-shadow: 0 0 calc(var(--s) * 2.5) var(--glow);
 }
 
 .lib-sub {
-  margin-top: calc(var(--s) * 0.7);
-  font-size: calc(var(--fs) * 0.72);
-  letter-spacing: 0.22em;
-  line-height: 1.6;
+  font-size: calc(var(--fs) * 0.68);
+  letter-spacing: 0.18em;
+  line-height: 1.5;
   color: var(--text-dim);
 }
 
 /* 能力说明：跟卡片区分开，字号小一号、颜色弱一级 */
 .lib-note {
-  margin-top: calc(var(--s) * 1.5);
-  font-size: calc(var(--fs) * 0.85);
+  font-size: calc(var(--fs) * 0.68);
   letter-spacing: 0.06em;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--text-mute);
 }
 
-/* 来源筛选：胶囊按钮，选中态用强调色描边 + 微光，与 game-card 的 hover 同一语言 */
-.lib-filters {
-  margin-top: calc(var(--s) * 2.1);
+/* 筛选条：两组胶囊并排一行，中间细竖线分隔 */
+.filter-bar {
+  margin-top: calc(var(--s) * 1.3);
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: calc(var(--s) * 0.8);
+  align-items: center;
+  gap: calc(var(--s) * 0.7) calc(var(--s) * 1.1);
+}
+
+.lib-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--s) * 0.6);
 }
 
 .lib-filters + .lib-filters {
-  margin-top: calc(var(--s) * 0.8);
+  padding-left: calc(var(--s) * 1.1);
+  border-left: 1px solid var(--line);
+}
+
+@media (max-width: 560px) {
+  .lib-filters + .lib-filters {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 
 .filter-chip {
@@ -244,16 +298,23 @@ function goUpdates() {
 }
 
 .game-grid {
-  margin-top: calc(var(--s) * 2.6);
-  display: flex;
-  gap: calc(var(--s) * 2.1);
-  flex-wrap: wrap;
-  justify-content: center;
+  margin-top: calc(var(--s) * 1.4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--fs) * 10.5)), 1fr));
+  grid-auto-rows: 1fr;   /* 每行等高：描述多一行不会把整行拉长 */
+  gap: calc(var(--s) * 1.4);
+}
+
+/* PC 宽屏固定 4 列（必须写在 .game-grid 之后才压得住 auto-fill） */
+@media (min-width: 1200px) {
+  .game-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .game-card {
-  width: calc(var(--fs) * 14);
-  padding: calc(var(--s) * 2.6) calc(var(--s) * 1.75);
+  width: auto;
+  padding: calc(var(--s) * 2) calc(var(--s) * 1.4);
   border-radius: 16px;
   position: relative;
   cursor: pointer;
@@ -274,7 +335,9 @@ function goUpdates() {
 
 /* Star 引导：一行文字链，不加框不加底气，hover 才亮 */
 .star-link {
-  margin-top: calc(var(--s) * 2.6);
+  align-self: center;
+  margin-top: calc(var(--s) * 1.8);
+  width: auto;
   display: inline-flex;
   align-items: center;
   gap: calc(var(--s) * 0.55);
@@ -295,14 +358,12 @@ function goUpdates() {
   flex: none;   /* 防止被 flex 压扁 */
 }
 
-/* 顶部一条：公告入口在左、主题切换在右 */
+/* 更新公告入口 + 主题切换：马头右侧一行 */
 .home-top {
-  align-self: stretch;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: calc(var(--s) * 1);
-  margin-bottom: calc(var(--s) * 1.4);
+  gap: calc(var(--s) * 0.8);
+  flex: none;
 }
 
 /* 更新公告入口：顶部左侧的次级文字按钮 */
