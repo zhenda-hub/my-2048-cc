@@ -383,7 +383,19 @@ h1,h2,h3,p{margin:0}
 }
 
 /* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
+/* 返回游戏库：只在顶部居中品牌的地图页出现（乘坐页左上角改放「世界地图」） */
 body:has(#rideScreen.active) #backlib{display:none}
+/* 乘坐页左上角「← 世界地图」：同 backlib 的位置与字形，点它回地图 */
+#btnMapTop{position:absolute;top:0;left:0;z-index:40;display:inline-flex;align-items:center;
+  min-height:calc(var(--s)*3.89);
+  padding:0 calc(var(--s)*1.24);
+  padding-top:env(safe-area-inset-top,0px);
+  padding-left:calc(calc(var(--s)*1.24) + env(safe-area-inset-left,0px));
+  color:#8fd8ff;font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.76);
+  letter-spacing:.08em;text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:.72;
+  background:transparent;border:0;border-radius:0}
+#btnMapTop:hover,#btnMapTop:active{opacity:1;background:transparent}
+.ride-head{padding-left:calc(var(--s)*9.2)}
 .ride-head>.ride-tools{margin-left:auto;margin-right:calc(var(--hide-w) + var(--s)*0.62);display:flex;align-items:center;gap:calc(var(--s)*0.62);flex:none}
 /* 清屏钮钉在屏幕右上角（头部 padding 位置），不随头部按钮排走 */
 .hide-btn{position:absolute;top:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px));
@@ -415,6 +427,7 @@ body.hud-hidden .vignette,
 body.hud-hidden .hud,
 body.hud-hidden #ridePanel,
 body.hud-hidden .ride-title,
+body.hud-hidden #btnMapTop,
 body.hud-hidden .ride-tools,
 body.hud-hidden #backlib,
 body.hud-hidden #toast{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
@@ -528,10 +541,12 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
       <p id="rideMeta">—</p>
     </div>
     <div class="ride-tools">
-      <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
       <button class="fs-btn ghost-btn" id="btnFsRide" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤡ 退出</span></span></button>
     </div>
   </header>
+
+  <!-- 左上角：回世界地图（与地图页的「← 游戏库」同位，方便退出） -->
+  <button id="btnMapTop" type="button" title="返回世界地图">← 世界地图</button>
 
   <!-- 清屏：屏幕右上角常驻（清屏后只剩它，点它恢复界面） -->
   <button class="ghost-btn hide-btn" id="btnHideHud" type="button" title="清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)" aria-pressed="false">
