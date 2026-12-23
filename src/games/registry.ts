@@ -11,6 +11,10 @@ export interface GameEntry {
   icon: string;
   /** classic = 经典复刻，original = 本库原创 */
   origin: 'classic' | 'original';
+  /** 限时游戏（首页可筛「限时」） */
+  limited?: boolean;
+  /** 限时截止日（YYYY-MM-DD，当地时间的当天结束前可见；过期后首页自动不展示，直链仍可玩） */
+  limitedUntil?: string;
   /** 游戏画面主方向（首页横屏 / 竖屏筛选） */
   screen: 'landscape' | 'portrait';
   /**
@@ -87,6 +91,8 @@ export const GAMES: GameEntry[] = [
     desc: '第三人称海滨乐园 · 坐遍设施 · 昼夜切换 · 自动巡航',
     icon: '🎡',
     origin: 'original',
+    limited: true,
+    limitedUntil: '2027-01-24',   // 限时一个月（2026-12-24 上线）
     screen: 'landscape',
     kind: 'iframe',
     entry: 'games/seabreeze/index.html',
@@ -98,6 +104,8 @@ export const GAMES: GameEntry[] = [
     desc: '新春烟花贺岁页 · 倒计时 · 6 套配色',
     icon: '🧧',
     origin: 'original',
+    limited: true,
+    limitedUntil: '2027-02-06',   // 到过年（2027 春节）
     screen: 'landscape',
     kind: 'iframe',
     entry: 'games/newyear/index.html',
@@ -107,6 +115,13 @@ export const GAMES: GameEntry[] = [
 
 export function getGame(id: string): GameEntry | undefined {
   return GAMES.find((game) => game.id === id);
+}
+
+/** 限时是否已过期（截止日当天仍可玩，次日零点起过期） */
+export function isLimitedExpired(game: GameEntry, now: number = Date.now()): boolean {
+  if (!game.limitedUntil) return false;
+  const end = new Date(`${game.limitedUntil}T23:59:59.999`).getTime();
+  return Number.isFinite(end) && now > end;
 }
 
 /** 卡片角标文案：经典（复刻） / 原创（自制玩法） */

@@ -48,7 +48,6 @@
         @click="open(game.id)"
       >
         <div class="card-icon">{{ game.icon }}</div>
-        <span class="card-badge" :class="game.origin">{{ originLabel(game.origin) }}</span>
         <div class="card-title">{{ game.name }}</div>
         <div class="card-desc">{{ game.desc }}</div>
       </button>
@@ -75,7 +74,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { GAMES, originLabel } from '@/games/registry';
+import { GAMES, isLimitedExpired } from '@/games/registry';
 import type { GameEntry, GameId } from '@/games/registry';
 import { CHANGELOG } from '@/data/changelog';
 import { useTheme } from '@/composables/useTheme';
@@ -85,14 +84,27 @@ const { themeIcon, themeLabel, toggleTheme } = useTheme();
 
 const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
-/* ---- 来源筛选：全部 / 经典 / 原创 ---- */
-type Filter = 'all' | GameEntry['origin'];
+/* ---- 分类筛选：全部 / 经典 / 原创 / 限时（卡片上不再挂角标，靠这排过滤钮） ---- */
+type Filter = 'all' | GameEntry['origin'] | 'limited';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: '全部' },
   { id: 'classic', label: '经典' },
   { id: 'original', label: '原创' },
+  { id: 'limited', label: '限时' },
 ];
 const filter = ref<Filter>('all');
+
+/* 限时到期的游戏从首页隐掉（直链 #/game/xxx 仍可玩）；计数、筛选都只算还在架的 */
+const liveGames = computed(() => {
+  const now = Date.now();
+  return GAMES.filter((g) => !isLimitedExpired(g, now));
+});
+
+function matchFilter(g: GameEntry, f: Filter) {
+  if (f === 'all') return true;
+  if (f === 'limited') return !!g.limited;
+  return g.origin === f;
+}
 
 /* ---- 屏幕方向筛选：全部 / 横屏 / 竖屏 ---- */
 type Screen = GameEntry['screen'];
@@ -106,16 +118,16 @@ const screen = ref<ScreenFilter>('all');
 
 const counts = computed<Record<Filter, number>>(() => {
   const list =
-    screen.value === 'all' ? GAMES : GAMES.filter((g) => g.screen === screen.value);
+    screen.value === 'all' ? liveGames.value : liveGames.value.filter((g) => g.screen === screen.value);
   return {
     all: list.length,
-    classic: list.filter((g) => g.origin === 'classic').length,
-    original: list.filter((g) => g.origin === 'original').length,
+    classic: list.filter((g) => matchFilter(g, 'classic')).length,
+    original: list.filter((g) => matchFilter(g, 'original')).length,
+    limited: list.filter((g) => matchFilter(g, 'limited')).length,
   };
 });
 const screenCounts = computed<Record<ScreenFilter, number>>(() => {
-  const list =
-    filter.value === 'all' ? GAMES : GAMES.filter((g) => g.origin === filter.value);
+  const list = liveGames.value.filter((g) => matchFilter(g, filter.value));
   return {
     all: list.length,
     landscape: list.filter((g) => g.screen === 'landscape').length,
@@ -123,10 +135,8 @@ const screenCounts = computed<Record<ScreenFilter, number>>(() => {
   };
 });
 const filteredGames = computed(() =>
-  GAMES.filter(
-    (g) =>
-      (filter.value === 'all' || g.origin === filter.value) &&
-      (screen.value === 'all' || g.screen === screen.value)
+  liveGames.value.filter(
+    (g) => matchFilter(g, filter.value) && (screen.value === 'all' || g.screen === screen.value)
   )
 );
 
@@ -391,25 +401,7 @@ function goUpdates() {
   line-height: 1;
 }
 
-/* 角标：经典 = 中性描边，原创 = 强调色 */
-.card-badge {
-  position: absolute;
-  top: calc(var(--s) * 0.8);
-  right: calc(var(--s) * 0.8);
-  padding: calc(var(--s) * 0.18) calc(var(--s) * 0.6);
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  font-size: calc(var(--fs) * 0.72);   /* 手机 12.2px，触底但不再小 */
-  line-height: 1.6;
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-}
-
-.card-badge.original {
-  border-color: var(--line-strong);
-  color: var(--accent-text);
-}
-
+/* 面标已去掉：分类只看顶部过滤钮（卡片上不挂「经典 / 原创」） */
 .card-title {
   margin-top: calc(var(--s) * 1.25);
   font-size: calc(var(--fs) * 1.18);
