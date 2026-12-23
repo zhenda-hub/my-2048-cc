@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D 过山车 · 环球旅程 | Global Coaster Atlas</title>
 <meta name="description" content="全球 16 条传奇过山车第一视角飞驰：Formula Rossa、Kingda Ka、Steel Dragon 2000，实时显示速度 / 高度 / G 力。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23080d16%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%222.5%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223%22%20fill%3D%22%23fbbf24%22/%3E%3C/svg%3E">
@@ -378,11 +378,60 @@ h1,h2,h3,p{margin:0}
 
 /* 乘坐页右上角现在是「世界地图」；#backlib 只在顶部居中品牌的地图页出现 */
 body:has(#rideScreen.active) #backlib{display:none}
-.ride-head>#btnMapTop{margin-left:auto}
+.ride-head>.ride-tools{margin-left:auto;display:flex;align-items:center;gap:calc(var(--s)*0.62);flex:none}
+.map-toolbar button.fs-btn.on{color:var(--teal);border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.12)}
 /* module（含 691KB three）就绪前，页面上所有控件都还没有监听器：先置灰不响应，
    启动完摘掉 .notready。否则就是「点了没反应，过一会才能点」。
    长征/跑酷是给开始按钮排队点击；这边入口控件是动态生成的 chip、数量多，统一按未就绪处理更省事 */
 body.notready button,body.notready select{opacity:.45;pointer-events:none}
+
+/* ==========================================================================
+   4. 全屏按钮 / 横屏提示 / 提示条（做法同海风湾）
+   ========================================================================== */
+/* 视角开关：一个按钮在两档间切，两个静态文案节点 + 两个图标只切 class（不重建 textContent） */
+.cam-lbl{position:relative;display:inline-block;overflow:hidden;line-height:1.2;vertical-align:middle}
+.cam-lbl .cam-i{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap}
+#camSeg[data-mode="pov"] .cam-i[data-cam="pov"],#camSeg[data-mode="third"] .cam-i[data-cam="third"]{position:static;opacity:1;visibility:visible}
+#camSeg .cam-ic{display:none}
+#camSeg[data-mode="pov"] .cam-ic[data-cam="pov"],#camSeg[data-mode="third"] .cam-ic[data-cam="third"]{display:block}
+
+/* 全屏按钮：两个静态文案节点切 class（不重建 textContent，翻译才活） */
+.fs-lbl{position:relative;display:inline-block;overflow:hidden;line-height:1.2;vertical-align:middle}
+.fs-lbl .fs-i{position:absolute;left:0;top:0;opacity:0;visibility:hidden;white-space:nowrap}
+.fs-btn:not(.on) .fs-i[data-f="off"],.fs-btn.on .fs-i[data-f="on"]{position:static;opacity:1;visibility:visible}
+.fs-btn.on{color:var(--teal);border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.12)}
+
+/* 横屏提示（竖屏触摸设备）：继续竖屏后加 body.allow-portrait 不再弹 */
+#rotate-hint{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:calc(var(--s)*2);
+  background:radial-gradient(ellipse at 50% 40%,#12283d 0%,#04070d 72%);text-align:center;
+  opacity:0;visibility:hidden;pointer-events:none}
+@media (orientation:portrait){
+  body.touch:not(.allow-portrait) #rotate-hint{opacity:1;visibility:visible;pointer-events:auto}
+}
+.rotate-card{max-width:min(calc(var(--s)*26),86vw);display:flex;flex-direction:column;align-items:center;gap:calc(var(--s)*1.2)}
+.rotate-phone{width:calc(var(--s)*3.6);height:calc(var(--s)*6.4);border-radius:calc(var(--s)*0.8);border:3px solid var(--text);
+  position:relative;animation:rotatePhone 2.2s ease-in-out infinite}
+.rotate-phone::before{content:"";position:absolute;left:50%;bottom:calc(var(--s)*-0.9);width:30%;height:2px;
+  border-radius:2px;background:var(--text);transform:translateX(-50%)}
+@keyframes rotatePhone{0%,20%{transform:rotate(0deg)}55%,100%{transform:rotate(-90deg)}}
+.rotate-card h2{font-size:calc(var(--fs)*1.3);letter-spacing:.02em;color:var(--text)}
+.rotate-card p{font-size:calc(var(--fs)*0.78);line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+#rotate-dismiss{margin-top:calc(var(--s)*0.4);padding:calc(var(--s)*0.62) calc(var(--s)*1.4);
+  min-height:calc(var(--fs)*2.4);font:inherit;font-size:calc(var(--fs)*0.76);font-weight:600;
+  color:var(--teal);background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.45);border-radius:11px;cursor:pointer}
+
+/* 提示条（不支持网页全屏时的说明） */
+#toast{position:fixed;left:50%;bottom:calc(calc(var(--s)*2.4) + env(safe-area-inset-bottom));z-index:70;
+  transform:translateX(-50%);width:max-content;max-width:min(calc(var(--s)*40),86vw);
+  padding:calc(var(--s)*0.71) calc(var(--s)*1.24);border-radius:12px;border:1px solid var(--line);
+  background:rgba(8,15,25,.92);backdrop-filter:blur(16px);color:var(--text);
+  font-size:calc(var(--fs)*0.66);line-height:1.5;text-align:center;
+  opacity:0;visibility:hidden;transition:opacity .25s ease,visibility .25s ease;pointer-events:none}
+#toast.on{opacity:1;visibility:visible}
+
+@media (prefers-reduced-motion: reduce){
+  .rotate-phone{animation:none}
+}
 </style>
 </head>
 <body class="notready">
@@ -412,6 +461,7 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
         <button id="zoomIn" title="放大" aria-label="放大">+</button>
         <button id="zoomOut" title="缩小" aria-label="缩小">−</button>
         <button id="zoomReset" title="重置" aria-label="重置视图">⟲</button>
+        <button class="fs-btn" id="btnFsMap" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶</span><span class="fs-i" data-f="on">⤡</span></span></button>
       </div>
       <div class="map-hint">拖动平移 · 滚轮缩放 · 点击标记开始乘坐</div>
     </div>
@@ -451,7 +501,10 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
       <h2 id="rideName">—</h2>
       <p id="rideMeta">—</p>
     </div>
-    <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
+    <div class="ride-tools">
+      <button class="fs-btn ghost-btn" id="btnFsRide" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤡ 退出</span></span></button>
+      <button id="btnMapTop" class="ghost-btn">← 世界地图</button>
+    </div>
   </header>
 
   <!-- 实时数据 -->
@@ -466,14 +519,11 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
 
   <!-- 悬浮控制台（手机上默认收起，见 #rideScreen.panel-off） -->
   <aside class="panel" id="ridePanel" aria-label="控制台">
-    <div class="seg" id="camSeg">
-      <button data-cam="pov" title="第一人称">
-        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
-        <span class="lbl">第一人称</span>
-      </button>
-      <button data-cam="third" class="active" title="第三人称">
-        <svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
-        <span class="lbl">第三人称</span>
+    <div class="seg" id="camSeg" data-mode="third">
+      <button id="btnCam" type="button" title="切换视角（C）">
+        <svg class="cam-ic" data-cam="pov" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>
+        <svg class="cam-ic" data-cam="third" viewBox="0 0 24 24"><path d="M3 9l9-5 9 5v10l-9 4-9-4z"/><path d="M3 9l9 5 9-5M12 14v9"/></svg>
+        <span class="lbl cam-lbl"><span class="cam-i" data-cam="pov">第一人称</span><span class="cam-i" data-cam="third">第三人称</span></span>
       </button>
     </div>
 
@@ -529,6 +579,19 @@ body.notready button,body.notready select{opacity:.45;pointer-events:none}
     </div>
   </div>
 </div>
+
+<!-- 横屏提示（竖屏触摸设备）：继续竖屏后 body.allow-portrait 不再弹 -->
+<div id="rotate-hint" role="dialog" aria-label="请横屏游玩">
+  <div class="rotate-card">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <h2>请把设备横过来</h2>
+    <p>横屏游玩：地图可拖动缩放，乘坐时右侧拖动转视角、双指缩放，底部控制台随时可收起</p>
+    <button id="rotate-dismiss" type="button">继续竖屏</button>
+  </div>
+</div>
+
+<!-- 提示条（不支持网页全屏时） -->
+<div id="toast" role="status" aria-live="polite"><span class="toast-i">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span></div>
 
 <!-- Three.js（ES Module） -->
 <script type="importmap">
@@ -1848,6 +1911,9 @@ function buildTrain(def) {
    ========================================================================== */
 const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
                  Math.min(innerWidth, innerHeight) < 700;
+/* 触摸设备（对照海风湾）：横屏提示 / 全屏后锁横屏只看这个，不看 UA */
+const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches); } catch (_) { return false; } })();
+document.body.classList.toggle('touch', isTouch);
 
 /** 灰度噪声贴图：配合材质 color 产生地表斑驳质感 */
 function makeGroundTexture() {
@@ -4273,6 +4339,11 @@ async function startRide(def) {
   }
   audio.init();
   currentDef = def;
+  // 触屏：点标记/卡片进乘坐这一刻（用户手势内）顺手进一次全屏，失败静默
+  if (isTouch && fsSupported && !fsAutoTried && !isFullscreen()) {
+    fsAutoTried = true;
+    attemptFullscreen(true);
+  }
 
   mapScreen.classList.remove('active');
   rideScreen.classList.add('active');
@@ -4301,14 +4372,7 @@ async function startRide(def) {
   $('rideMeta').innerHTML = `${def.park} · ${def.country} &nbsp;|&nbsp; ${def.record}`;
   $('hudLen').textContent = def.stats.length;
   $('lapInfo').textContent = 'LAP 1';
-  $('panelHint').textContent = session.camMode === 'third'
-    ? '拖动旋转视角 · 滚轮缩放 · C 切换视角'
-    : '点击「第三人称」可自由观察轨道 · C 切换视角';
-
-  // 相机按钮状态
-  document.querySelectorAll('#camSeg button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.cam === session.camMode);
-  });
+  refreshCamUi(session.camMode);
 
   loading.classList.remove('show');
 }
@@ -4322,16 +4386,19 @@ function backToMap() {
   currentDef = null;
 }
 
+function refreshCamUi(mode) {
+  $('camSeg').dataset.mode = mode;
+  $('panelHint').textContent = mode === 'third'
+    ? '拖动旋转视角 · 滚轮缩放 · C 切换视角'
+    : '点一下「第一人称」切回第三人称 · C 切换视角';
+}
+
 /* ---- 控制面板 ---- */
-document.querySelectorAll('#camSeg button').forEach((b) => {
-  b.addEventListener('click', () => {
-    if (!session) return;
-    session.setCam(b.dataset.cam);
-    document.querySelectorAll('#camSeg button').forEach((x) => x.classList.toggle('active', x === b));
-    $('panelHint').textContent = b.dataset.cam === 'third'
-      ? '拖动旋转视角 · 滚轮缩放 · C 切换视角'
-      : '点击「第三人称」可自由观察轨道 · C 切换视角';
-  });
+$('btnCam').addEventListener('click', () => {
+  if (!session) return;
+  const next = session.camMode === 'third' ? 'pov' : 'third';
+  session.setCam(next);
+  refreshCamUi(next);
 });
 
 const weatherSelect = $('weatherSelect');
@@ -4430,8 +4497,7 @@ window.addEventListener('keydown', (e) => {
   if (!session) return;
   const k = e.key.toLowerCase();
   if (k === 'c') {
-    const mode = session.camMode === 'pov' ? 'third' : 'pov';
-    document.querySelector(`#camSeg button[data-cam="${mode}"]`)?.click();
+    $('btnCam').click();
   } else if (k === 'r') {
     session.reset();
   } else if (k === 'm') {
@@ -4451,6 +4517,77 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+
+/* ---- 全屏（Fullscreen API + webkit 兜底；iPhone 无元素全屏 → 提示条） ---- */
+const fsBtns = [...document.querySelectorAll('.fs-btn')];
+const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
+let fsAutoTried = false;   // 触屏：手势内自动请求全屏只试一次
+let fsWasOn = false;       // 只在状态翻转时锁/解锁横屏
+const toastEl = $('toast');
+let toastTimer = 0;
+function showToast(ms = 5200) {
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
+}
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function isFullscreen() { return !!fsElement(); }
+function syncFullscreenUi() {
+  const on = isFullscreen();
+  const changed = on !== fsWasOn;
+  fsWasOn = on;
+  document.documentElement.classList.toggle('fullscreen', on);
+  document.body.classList.toggle('fullscreen', on);
+  for (const b of fsBtns) {
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
+    b.title = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
+  }
+  if (changed && on) {
+    // best effort：全屏后触屏锁横屏（桌面/不支持会 reject，忽略）
+    if (isTouch) {
+      try {
+        const o = screen.orientation;
+        const p = o && o.lock && o.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) { /* ignore */ }
+    }
+  } else if (changed && !on) {
+    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) { /* ignore */ }
+  }
+  onResize();
+}
+function attemptFullscreen(quiet) {
+  if (isFullscreen()) return true;
+  const el = document.documentElement;
+  try {
+    let p = null;
+    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
+    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
+    else { if (!quiet) showToast(); return false; }
+    if (p && typeof p.then === 'function') p.then(syncFullscreenUi, () => { if (!quiet && !isFullscreen()) showToast(); });
+    syncFullscreenUi();
+    return true;
+  } catch (_) {
+    if (!quiet) showToast();
+    return false;
+  }
+}
+function toggleFullscreen() {
+  if (isFullscreen()) {
+    try {
+      const fn = document.exitFullscreen || document.webkitExitFullscreen;
+      const p = fn && fn.call(document);
+      if (p && p.catch) p.catch(() => {});
+    } catch (_) { /* ignore */ }
+  } else {
+    attemptFullscreen(false);
+  }
+}
+for (const b of fsBtns) b.addEventListener('click', toggleFullscreen);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
+$('rotate-dismiss').addEventListener('click', () => document.body.classList.add('allow-portrait'));
 
 /* ---- 主循环 ---- */
 let last = performance.now();
