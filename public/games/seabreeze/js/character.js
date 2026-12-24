@@ -45,9 +45,13 @@ export function createPlayer(scene, col) {
   // head
   const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
   const skull = add(head, new THREE.SphereGeometry(0.135, 14, 10), mSkin, 0, 0, 0); skull.scale.set(0.95, 1.06, 1.0);
-  const hair = add(head, new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.40), mHair, 0, 0.02, -0.01);
-  // back + sides only, down to ear level: hairline is higher at the front than at the sides (no bowl cut)
+  // hair: smooth cap + scalloped fringe (three rounded lobes, middle one hangs lower) + back/sides to ear level
+  add(head, new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.40), mHair, 0, 0.02, -0.01);
   add(head, new THREE.SphereGeometry(0.141, 16, 10, Math.PI * 0.95, Math.PI * 1.1, 0, Math.PI * 0.52), mHair, 0, 0.02, -0.01);
+  for (const [fx, fy, fz] of [[-0.058, 0.086, 0.084], [0, 0.076, 0.099], [0.058, 0.086, 0.084]]) {
+    const lobe = add(head, new THREE.SphereGeometry(0.042, 10, 8), mHair, fx, fy, fz);
+    lobe.scale.set(1.35, 0.9, 0.45);
+  }
   // face: ears + dot eyes + small nose + flat mouth, each half-embedded in the skull so nothing floats
   for (const sx of [-1, 1]) {
     const ear = add(head, new THREE.SphereGeometry(0.032, 8, 6), mSkin, sx * 0.125, -0.005, -0.005);
