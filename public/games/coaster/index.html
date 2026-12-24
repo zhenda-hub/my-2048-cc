@@ -960,7 +960,7 @@ const COASTERS = [
   },
   {
     id: 'red-force', name: 'Red Force', station: 'Red Force Station', park: 'PortAventura World',
-    country: '西班牙 · 塔拉戈纳', continent: '欧洲', type: 'launch', lat: 41.09, lon: 1.16, jitter: [0, 0],
+    country: '西班牙 · 塔拉戈纳', continent: '欧洲', type: 'launch', lat: 41.19, lon: 1.16, jitter: [0, 0],
     record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
     opened: 2017, maker: 'Intamin', duration: 39, maxG: 4.5,
     desc: '红色支撑托起112米垂直塔，5秒弹射至180km/h。短暂而暴烈的爬升与俯冲令人窒息。',
@@ -4016,6 +4016,20 @@ const MAP_VB_H = (500 * (MAP_LAT_N - MAP_LAT_S)) / 180;
 const projX = (lon) => ((lon + 180) / 360) * 1000;
 const projY = (lat) => ((MAP_LAT_N - lat) / 180) * 500;
 
+/* 陆地多边形（预先投影）：给标记聚合扇开时挑“落在陆地上”的位置，
+   否则东部沿海那几个点会被扇到海里（16 个点里 6 个踩过）。 */
+const LAND_PX = LAND_RINGS.map((r) => r.map((p) => [projX(p[0]), projY(p[1])]));
+function inLand(x, y) {
+  let c = false;
+  for (const r of LAND_PX) {
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+  }
+  return c;
+}
+
 const mapMarkers = new Map();
 
 function buildMap() {
@@ -4064,7 +4078,9 @@ function buildMap() {
   const projected = COASTERS.map((def) => ({ def, x: projX(def.lon), y: projY(def.lat) }));
   const clusters = [];
   projected.forEach((p) => {
-    let cl = clusters.find((c) => Math.hypot(c.cx - p.x, c.cy - p.y) < 10.5);
+    // 阈值 5：只聚真正重合/相邻的（俄亥俄 3 个同坐标、纽约 2 个、奥兰多 2 个、国王岛 2 个），
+    // 日本两个（相隔 5.9）不聚，各自画在真实位置
+    let cl = clusters.find((c) => Math.hypot(c.cx - p.x, c.cy - p.y) < 5);
     if (!cl) { cl = { items: [], cx: 0, cy: 0 }; clusters.push(cl); }
     cl.items.push(p);
     cl.cx = cl.items.reduce((a, b) => a + b.x, 0) / cl.items.length;
@@ -4077,6 +4093,7 @@ function buildMap() {
   svg.appendChild(markerG);
 
   const allMarkers = [];
+  const placed = [];
   clusters.forEach((cl) => {
     // 按真实方位排序，避免引线交叉
     cl.items.sort((a, b) =>
@@ -4084,15 +4101,29 @@ function buildMap() {
     cl.items.forEach((p, i) => {
       let x = p.x, y = p.y;
       if (cl.items.length > 1) {
-        const ang = -Math.PI / 2 + (i / cl.items.length) * Math.PI * 2;
-        const rad = 26 + cl.items.length * 4;
-        x = cl.cx + Math.cos(ang) * rad;
-        y = cl.cy + Math.sin(ang) * rad * 0.8;
-        leaderG.appendChild(svgEl('line', {
-          x1: p.x, y1: p.y, x2: x, y2: y,
-          stroke: 'rgba(94,234,212,.28)', 'stroke-width': 0.7, 'stroke-dasharray': '1.5 2.2',
-        }));
+        // 扇开：先试小半径（7），不行再放大；每个候选位置都要求在陆地上、且与已放的标记不叠
+        const base = -Math.PI / 2 + (i / cl.items.length) * Math.PI * 2;
+        let spot = null;
+        for (const rad of [7, 10, 14, 19, 25]) {
+          for (let t = 0; t < 8 && !spot; t++) {
+            const ang = base + (t % 2 ? 1 : -1) * Math.ceil(t / 2) * (Math.PI / 4);
+            const cx = cl.cx + Math.cos(ang) * rad;
+            const cy = cl.cy + Math.sin(ang) * rad * 0.8;
+            if (!inLand(cx, cy)) continue;
+            if (placed.some((q) => Math.hypot(q.x - cx, q.y - cy) < 8)) continue;
+            spot = { x: cx, y: cy };
+          }
+          if (spot) break;
+        }
+        if (spot) {
+          x = spot.x; y = spot.y;
+          leaderG.appendChild(svgEl('line', {
+            x1: p.x, y1: p.y, x2: x, y2: y,
+            stroke: 'rgba(94,234,212,.28)', 'stroke-width': 0.7, 'stroke-dasharray': '1.5 2.2',
+          }));
+        }
       }
+      placed.push({ x, y });
       allMarkers.push({ def: p.def, x, y });
       createMarker(p.def, x, y, markerG);
     });
