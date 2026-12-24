@@ -15,6 +15,8 @@
 - 国内投票「中国好玩刺激的十大过山车」：上海迪士尼创极速光轮 **1762 票**（第 1）
 - Captain Coaster「China Ranked」榜单：Tron Lightcycle Power Run 前列（另一份第 5）
 
+**POV 视频**：https://www.youtube.com/watch?v=SeHizzqPrgA（FULL POV） · https://www.youtube.com/watch?v=PVNzJCtrAhA（4K On-Ride） · https://www.youtube.com/watch?v=ImXjeJjo6Pg
+
 **数据（原文摘录）**
 - Opened: 16 June 2016 · Manufacturer: Vekoma · Model: Motorbike Coaster（Custom Designed Family Coaster）
 - Height: 23.8 m (78.1 ft) · Top speed: 95.4 km/h (59.3 mph) · Length: 966 m (3,169 ft)
@@ -53,6 +55,8 @@
 - Wikipedia：<https://en.wikipedia.org/wiki/Monimo_Rush>（2026-04-27 由 T Express 改名）
 - Coasterpedia：<https://coasterpedia.net/wiki/Monimo_RUSH>
 - Coasteride 摘要 / Captain Coaster 韩国榜：**#1 Monimo RUSH**
+
+**POV 视频**：https://www.youtube.com/watch?v=j7YcY7bkz8I（Monimo Rush POV，原名 T Express）
 
 **数据（原文摘录）**
 - Opened: 14 March 2008（原名 T Express）· Manufacturer: Intamin（设计 Ing.-Büro Stengel）
@@ -496,7 +500,7 @@
 翻转数：`roll`×3 + `corkscrew`×1 = 4 次 360°，与 `stats.inv = 4` 一致。结束高度：y=14 −10 −8? 实际 8+54−48−10+10−6=8 ✔（`lift 54` → 62，`drop 48` → 14，`drop 10` → 4，`turn dy +10` → 14，`drop 6` → 8）。
 长度估算 ≈ 1950–2000 m（含 close 回站尾段），真实 1750 m，约 +12%。
 
-**POV**：Wikipedia 条目页内有 RCDB 视频外链（infobox Video 行）；YouTube 搜索 "Steel Vengeance POV"（未能在本轮网络内确证具体 watch id，勿凭空写入）。
+**POV**：https://www.youtube.com/watch?v=RTXTbzctl0c（Official POV） · https://www.youtube.com/watch?v=1m1DWbDSM2E（Front Row 4K） · https://www.youtube.com/watch?v=VC2p6gfadJk（2022 Sunset 4K）
 
 ---
 
@@ -562,7 +566,7 @@ Intamin 预制木轨（Plug and Play，RMC 承建），墨西哥主题。出站�
 无 loop/corkscrew/roll（真实 0 翻转 ✔）。高度全程 y=8（lift 47 后 drop 47 归位，hills 不改高度）。
 长度估算 ≈ 1400 m（含 close），真实 1300 m，约 +8%。
 
-**POV**：Wikipedia 条目 infobox 有 RCDB 视频外链；YouTube 搜索 "El Toro Six Flags Great Adventure POV"（本轮未确证具体 watch id）。
+**POV**：https://www.youtube.com/watch?v=4ZEzpuhGFPI（Official 4K 60fps） · https://www.youtube.com/watch?v=ocekc_o9HPc（Front Seat HD） · https://www.youtube.com/watch?v=nNLgc6_qm8k（front seat 4K）
 
 ---
 
@@ -638,7 +642,7 @@ Intamin 预制木轨（Plug and Play，RMC 承建），墨西哥主题。出站�
 无 loop/corkscrew/roll（真实 0 翻转 ✔）。全程结束 y=8 ✔。
 长度估算 ≈ 2150 m（含 close），真实 2244 m，约 −4%。
 
-**POV**：Wikipedia 条目 infobox 有 RCDB 视频外链；YouTube 搜索 "The Beast Kings Island POV"（本轮未确证具体 watch id）。
+**POV**：https://www.youtube.com/watch?v=ZJuhNpWMfdE（Front Row HD） · https://www.youtube.com/watch?v=4vOiyblA3Xk（2017 POV） · https://www.youtube.com/watch?v=pUot8eKgwEc（Front Seat HD）
 
 ---
 
