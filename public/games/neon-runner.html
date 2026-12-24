@@ -33,16 +33,18 @@
   .iconbtn.on { background: rgba(0,229,255,.35); color: #fff; box-shadow: 0 0 12px rgba(0,229,255,.65); }
 
   /* ---------- HUD ---------- */
-  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .3s;
+    /* HUD 首行统一抬到左上角「← 游戏库」下面（backlib 高 fs*2.6），不再与它重叠 */
+    --hud-top: calc(var(--fs) * 2.6 + var(--s) * 1.4 + env(safe-area-inset-top, 0px)); }
   #hud.on { opacity: 1; }
-  .scorebox { position: absolute; left: calc(var(--s) * 1.6); top: calc(var(--s) * 1.4 + env(safe-area-inset-top, 0px)); }
+  .scorebox { position: absolute; left: calc(var(--s) * 1.6); top: var(--hud-top); }
   .scorebox .k { font-size: calc(var(--fs) * 0.65); letter-spacing: .3em; color: #6fb6d8; }
   .scorebox .v { font-size: min(calc(var(--fs) * 1.9), 10.5vw); font-weight: 800; color: #00e5ff;
     font-variant-numeric: tabular-nums; text-shadow: 0 0 16px rgba(0,229,255,.7); }
   .subrow { display: flex; gap: calc(var(--s) * 1.6); margin-top: calc(var(--s) * 0.55);
     font-size: calc(var(--fs) * 0.82); letter-spacing: .08em; }
   .subrow b { color: #ffd54a; font-variant-numeric: tabular-nums; }
-  .combo { position: absolute; left: calc(var(--s) * 1.6); top: calc(var(--s) * 10.4 + env(safe-area-inset-top, 0px));
+  .combo { position: absolute; left: calc(var(--s) * 1.6); top: calc(var(--hud-top) + var(--s) * 9);
     max-width: calc(100% - var(--s) * 3.2);   /* 英译后变长，允许折行而不是溢出屏外 */
     font-size: calc(var(--fs) * 1.06); font-weight: 800;
     color: #ff2bd6; text-shadow: 0 0 14px rgba(255,43,214,.8); opacity: 0; transition: opacity .15s; }
