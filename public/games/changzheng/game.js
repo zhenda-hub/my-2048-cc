@@ -1372,8 +1372,6 @@ function resetGame() {
 
 function startGame() {
   if (S.running) return;
-  // 点「出发 / 再来一遍」这一刻（用户手势内）顺手进一次全屏（桌面也一样），失败静默
-  if (fsSupported && !fsTried && !isFullscreen()) { fsTried = true; attemptFs(true); }
   resetGame();
   $('start').classList.add('hide');
   $('over').classList.add('hide');
@@ -1486,54 +1484,6 @@ function togglePause() {
 }
 if (muteBtn) muteBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
 if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); togglePause(); });
-
-/* ---------- 全屏（照海风湾 / 过山车：Fullscreen API + webkit 兜底；iPhone 无元素全屏 → 提示条） ---------- */
-const ICON_FS_OFF = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5\"/></svg>";
-const ICON_FS_ON = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5\"/></svg>";
-const fsBtn = $('fsBtn');
-const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
-let fsTried = false;      // 手势内自动请求只试一次，失败静默
-function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
-function isFullscreen() { return !!fsElement(); }
-function syncFs() {
-  const on = isFullscreen();
-  document.documentElement.classList.toggle('fullscreen', on);
-  if (fsBtn) {
-    fsBtn.innerHTML = on ? ICON_FS_ON : ICON_FS_OFF;
-    fsBtn.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
-    fsBtn.title = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
-  }
-  // 竖屏游戏（三跑道）：全屏后**不要**锁横屏 —— 锁 landscape 会把手机硬转成横屏
-  syncViewport();
-}
-function attemptFs(quiet) {
-  if (isFullscreen()) return true;
-  const el = document.documentElement;
-  try {
-    let p = null;
-    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
-    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
-    else { if (!quiet) showTipKey('fs-unsupported', 3); return false; }
-    if (p && typeof p.then === 'function') p.then(syncFs, () => { if (!quiet && !isFullscreen()) showTipKey('fs-unsupported', 3); });
-    syncFs();
-    return true;
-  } catch (_) {
-    if (!quiet) showTipKey('fs-unsupported', 3);
-    return false;
-  }
-}
-function toggleFs() {
-  if (isFullscreen()) {
-    try {
-      const fn = document.exitFullscreen || document.webkitExitFullscreen;
-      const p = fn && fn.call(document);
-      if (p && p.catch) p.catch(() => {});
-    } catch (_) {}
-  } else attemptFs(false);
-}
-if (fsBtn) fsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFs(); });
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFs);
-syncFs();
 
 syncCtl();
 

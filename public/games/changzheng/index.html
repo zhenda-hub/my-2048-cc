@@ -331,7 +331,6 @@
     </div>
   </div>
   <div id="ctl">
-    <button class="ctl-btn" id="fsBtn" aria-label="进入全屏"></button>
     <button class="ctl-btn" id="muteBtn" aria-label="静音"><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="currentColor" aria-hidden="true"><path d="M4 9.2h3.2L12 5.4v13.2L7.2 14.8H4z"/><path d="M15.4 8.6a4.6 4.6 0 010 6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
     <button class="ctl-btn" id="pauseBtn" aria-label="暂停"><svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="currentColor" aria-hidden="true"><rect x="7" y="5" width="3.4" height="14" rx="1.1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1.1"/></svg></button>
   </div>
@@ -367,7 +366,6 @@
     <div class="tip-item" data-tip="hit">撞墙 · 行军中断</div>
     <div class="tip-item" data-tip="mute">静音</div>
     <div class="tip-item" data-tip="unmute">音效开</div>
-    <div class="tip-item" data-tip="fs-unsupported">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后全屏打开</div>
   </div>
 </div>
 
@@ -428,6 +426,7 @@
     if (window.__czStart) window.__czStart(); else window.__czQueued++;
   });
 </script>
+<script src="../_shared/fullscreen.js" data-pos="bl" data-auto="gesture" data-auto-selector="#startBtn, #againBtn"></script>
 <script type="module" src="./game.js"></script>
 
 </body>

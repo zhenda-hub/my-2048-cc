@@ -23,6 +23,7 @@
     autoSelector: ds.autoSelector || '',
     target: ds.target || '',
     when: ds.when || '',
+    sync: ds.sync || '',
     button: ds.button !== 'off',
     lock: ds.lock || 'none',
   };
@@ -99,6 +100,10 @@
     toastTimer = setTimeout(function () { toast.classList.remove('on'); }, 5200);
   }
 
+  /* 页面已有自己的全屏按钮时（data-sync），帮它们同步 .on / aria / title */
+  var syncBtns = [];
+  if (cfg.sync) { try { syncBtns = Array.prototype.slice.call(document.querySelectorAll(cfg.sync)); } catch (_) {} }
+
   /* ---------- 状态同步 ---------- */
   var wasOn = false;
   function sync() {
@@ -107,6 +112,13 @@
     wasOn = on;
     docEl.classList.toggle('fs-on', on);
     if (document.body) document.body.classList.toggle('fs-on', on);
+    for (var bi = 0; bi < syncBtns.length; bi++) {
+      var sb = syncBtns[bi];
+      sb.classList.toggle('on', on);
+      sb.setAttribute('aria-pressed', String(on));
+      sb.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
+      sb.title = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
+    }
     if (btn) {
       btn.classList.toggle('on', on);
       btn.setAttribute('aria-pressed', String(on));

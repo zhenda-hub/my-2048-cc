@@ -436,8 +436,7 @@ body.hud-hidden #ridePanel,
 body.hud-hidden .ride-title,
 body.hud-hidden #btnMapTop,
 body.hud-hidden .ride-tools,
-body.hud-hidden #backlib,
-body.hud-hidden #toast{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+body.hud-hidden #backlib{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 body.hud-hidden #btnHideHud{opacity:.55}
 body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opacity:1}
 
@@ -656,10 +655,8 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
   </div>
 </div>
 
-<!-- 提示条（不支持网页全屏时） -->
-<div id="toast" role="status" aria-live="polite"><span class="toast-i">当前浏览器不支持网页全屏 · iPhone 可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</span></div>
-
 <!-- Three.js（ES Module） -->
+<script src="../_shared/fullscreen.js" data-button="off" data-sync=".fs-btn" data-auto="gesture" data-auto-selector=".chip, .marker" data-lock="landscape"></script>
 <script type="importmap">
 {
   "imports": {
@@ -4436,11 +4433,6 @@ async function startRide(def) {
   }
   audio.init();
   currentDef = def;
-  // 点标记/卡片进乘坐这一刻（用户手势内）顺手进一次全屏（桌面也一样），失败静默
-  if (fsSupported && !fsAutoTried && !isFullscreen()) {
-    fsAutoTried = true;
-    attemptFullscreen(true);
-  }
 
   mapScreen.classList.remove('active');
   rideScreen.classList.add('active');
@@ -4643,96 +4635,18 @@ function onResize() {
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
 
-/* ---- 全屏（Fullscreen API + webkit 兜底；iPhone 无元素全屏 → 提示条） ---- */
-const fsBtns = [...document.querySelectorAll('.fs-btn')];
-const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
-let fsAutoTried = false;   // 触屏：手势内自动请求全屏只试一次
-let fsWasOn = false;       // 只在状态翻转时锁/解锁横屏
-const toastEl = $('toast');
-let toastTimer = 0;
-function showToast(ms = 5200) {
-  toastEl.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
+/* ---- 全屏：用共享模块 games/_shared/fullscreen.js（图标钮 .fs-btn 由 data-sync 同步 .on/aria） ---- */
+const fsKit = () => window.FullscreenKit;
+const isFullscreen = () => (fsKit() ? fsKit().isOn() : !!document.fullscreenElement);
+for (const b of document.querySelectorAll('.fs-btn')) {
+  b.addEventListener('click', () => { if (fsKit()) fsKit().toggle(); });
 }
-function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
-function isFullscreen() { return !!fsElement(); }
-function syncFullscreenUi() {
-  const on = isFullscreen();
-  const changed = on !== fsWasOn;
-  fsWasOn = on;
-  document.documentElement.classList.toggle('fullscreen', on);
-  document.body.classList.toggle('fullscreen', on);
-  for (const b of fsBtns) {
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
-    b.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
-    b.title = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
-  }
-  if (changed && on) {
-    // best effort：全屏后触屏锁横屏（桌面/不支持会 reject，忽略）
-    if (isTouch) {
-      try {
-        const o = screen.orientation;
-        const p = o && o.lock && o.lock('landscape');
-        if (p && p.catch) p.catch(() => {});
-      } catch (_) { /* ignore */ }
-    }
-  } else if (changed && !on) {
-    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) { /* ignore */ }
-  }
-  onResize();
-}
-function attemptFullscreen(quiet) {
-  if (isFullscreen()) return true;
-  const el = document.documentElement;
-  try {
-    let p = null;
-    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
-    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
-    else { if (!quiet) showToast(); return false; }
-    if (p && typeof p.then === 'function') p.then(syncFullscreenUi, () => { if (!quiet && !isFullscreen()) showToast(); });
-    syncFullscreenUi();
-    return true;
-  } catch (_) {
-    if (!quiet) showToast();
-    return false;
-  }
-}
-function toggleFullscreen() {
-  if (isFullscreen()) {
-    try {
-      const fn = document.exitFullscreen || document.webkitExitFullscreen;
-      const p = fn && fn.call(document);
-      if (p && p.catch) p.catch(() => {});
-    } catch (_) { /* ignore */ }
-  } else {
-    attemptFullscreen(false);
-  }
-}
-for (const b of fsBtns) b.addEventListener('click', toggleFullscreen);
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
 $('rotate-full').addEventListener('click', () => {
-  // 用户主动点「横屏全屏」：进全屏 + 尽力锁横屏，并把提示关掉（锁横屏失败也能竖屏玩）
-  const ok = attemptFullscreen(false);
-  if (ok) {
-    try { const o = screen.orientation; const p = o && o.lock && o.lock('landscape'); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ }
-  }
+  // 用户主动点「横屏全屏」：进全屏（共享模块按 data-lock 锁横屏）并把提示关掉（锁横屏失败也能竖屏玩）
+  if (fsKit()) fsKit().enter(false);
   document.body.classList.add('allow-portrait');
-  fsAutoTried = true;
 });
 $('rotate-dismiss').addEventListener('click', () => document.body.classList.add('allow-portrait'));
-
-/* 游戏首页（地图页）第一次在空白处点击/触碰也顺手进一次全屏（桌面也一样），失败静默；
-   按钮 / 线路胶囊 / 标记 / 横屏提示自己处理手势，不在这里抢 */
-window.addEventListener('click', (e) => {
-  if (!fsSupported || fsAutoTried || isFullscreen()) return;
-  if (!mapScreen.classList.contains('active')) return;
-  const t = e.target;
-  if (t && t.closest && t.closest('button, a, input, select, textarea, .chip, .marker, #rotate-hint')) return;
-  fsAutoTried = true;
-  attemptFullscreen(true);
-}, true);
 
 /* ---- 主循环 ---- */
 let last = performance.now();

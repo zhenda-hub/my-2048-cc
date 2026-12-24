@@ -496,88 +496,14 @@ helpBtn.setAttribute('aria-expanded', 'false');
 helpBtn.addEventListener('click', () => toggleHelp());
 helpCloseBtn.addEventListener('click', () => closeHelp());
 
-// ---------------------------------------------------------------- fullscreen (mobile app-like)
-// Fullscreen API with webkit fallback; the browser hides the status bar / URL bar, HUD re-flows via syncViewportSize().
-// iPhone Safari has no element fullscreen → the button shows a graceful hint (toast) instead of throwing.
-const fsBtn = $('btn-fullscreen');
-const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
-let fsAutoTried = false;   // touch: auto-request fullscreen at most once inside a user gesture
-let fsWasOn = false;       // last synced fullscreen state (lock/unlock only on transitions)
-function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
-function isFullscreen() { return !!fsElement(); }
-function syncFullscreenUi() {
-  const on = isFullscreen();
-  const changed = on !== fsWasOn;
-  fsWasOn = on;
-  document.documentElement.classList.toggle('fullscreen', on);
-  document.body.classList.toggle('fullscreen', on);
-  fsBtn.classList.toggle('on', on);
-  fsBtn.setAttribute('aria-pressed', String(on));
-  const label = on ? '退出全屏' : '进入全屏';
-  if (fsBtn.getAttribute('aria-label') !== label) fsBtn.setAttribute('aria-label', label);
-  const tip = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
-  if (fsBtn.title !== tip) fsBtn.title = tip;
-  if (changed && on) {
-    // best effort: lock landscape in fullscreen on touch devices (rejects on desktop / unsupported browsers)
-    if (isTouch) {
-      try {
-        const o = screen.orientation;
-        const p = o && o.lock && o.lock('landscape');
-        if (p && p.catch) p.catch(() => {});
-      } catch (_) { /* ignore */ }
-    }
-  } else if (changed && !on) {
-    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) { /* ignore */ }
-  }
-  syncViewportSize();
-}
-// `quiet` = auto-request from a gesture: a rejection is swallowed (no toast, never blocks the game)
-function attemptFullscreen(quiet) {
-  if (isFullscreen()) return true;
-  const el = document.documentElement;
-  try {
-    let p = null;
-    if (el.requestFullscreen) p = el.requestFullscreen({ navigationUI: 'hide' });
-    else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
-    else { if (!quiet) toast('fs-unsupported', 5200); return false; }
-    if (p && typeof p.then === 'function') p.then(syncFullscreenUi, () => { if (!quiet && !isFullscreen()) toast('fs-unsupported', 5200); });
-    return true;
-  } catch (_) {
-    if (!quiet) toast('fs-unsupported', 5200);
-    return false;
-  }
-}
-function exitFullscreenSafe() {
-  if (!isFullscreen()) return;
-  try {
-    const fn = document.exitFullscreen || document.webkitExitFullscreen;
-    if (fn) {
-      const p = fn.call(document);
-      if (p && p.catch) p.catch(() => {});
-    }
-  } catch (_) { /* ignore */ }
-}
-function toggleFullscreen() {
+// ---------------------------------------------------------------- fullscreen（用共享模块 games/_shared/fullscreen.js）
+// 页面里 #btn-fullscreen 仍是自己的按钮：点击 → FullscreenKit.toggle()；
+// 状态（.on / aria / title）由共享模块的 data-sync="#btn-fullscreen" 同步；
+// 自动全屏（关掉开局说明的「开始游玩」或首次触碰非按钮区域）也由共享模块接管（data-auto / data-auto-selector）。
+$('btn-fullscreen').addEventListener('click', () => {
   audio.unlock();
-  if (isFullscreen()) exitFullscreenSafe();
-  else attemptFullscreen(false);
-}
-fsBtn.addEventListener('click', () => toggleFullscreen());
-for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
-// onboarding (ALL platforms — desktop included): closing the how-to-play card (「开始游玩」, a real click gesture)
-// auto-enters fullscreen once; failure is swallowed (quiet) and only ever tried once (fsAutoTried)
-helpCloseBtn.addEventListener('click', () => {
-  if (!fsSupported || fsAutoTried || isFullscreen()) return;
-  fsAutoTried = true;
-  attemptFullscreen(true);
+  if (window.FullscreenKit) window.FullscreenKit.toggle();
 });
-// first tap anywhere else after onboarding also tries once (skips buttons/links — they handle their own gesture)
-window.addEventListener('click', (e) => {
-  if (!isTouch || !fsSupported || fsAutoTried || isFullscreen() || isHelpOpen()) return;
-  if (e.target && e.target.closest && e.target.closest('button, a, input, select, textarea')) return;
-  fsAutoTried = true;
-  attemptFullscreen(true);
-}, true);
 
 const btnMute = $('btn-mute');
 // mute button: two static labels, only the button class flips (no textContent rebuild → translation survives)
@@ -2334,7 +2260,7 @@ setTimeout(() => {
 toast('welcome', 5200);
 refreshNavUi();
 drawMinimap(0);
-syncFullscreenUi();
+if (window.FullscreenKit) window.FullscreenKit.sync();
 frame();
 
 // ---------------------------------------------------------------- debug / self-test API
@@ -2481,10 +2407,10 @@ window.__park = {
   get hideHud() { return hudHidden; },
   setHideHud(on) { return setHudHidden(on); },
   toggleHideHud: toggleHudHidden,
-  get fullscreen() { return { active: isFullscreen(), supported: fsSupported, autoTried: fsAutoTried }; },
-  enterFullscreen() { return attemptFullscreen(true); },
-  exitFullscreen() { exitFullscreenSafe(); },
-  toggleFullscreen,
+  get fullscreen() { const k = window.FullscreenKit; return { active: !!(k && k.isOn()), supported: !!(k && k.supported), autoTried: false }; },
+  enterFullscreen() { if (window.FullscreenKit) window.FullscreenKit.enter(true); return true; },
+  exitFullscreen() { if (window.FullscreenKit) window.FullscreenKit.exit(); },
+  toggleFullscreen() { if (window.FullscreenKit) window.FullscreenKit.toggle(); },
   get mapZoom() { return mapZoom; },
   get mapZoomMax() { return mapZoomMax(); },
   get mapOpen() { return isMapZoomed(); },
