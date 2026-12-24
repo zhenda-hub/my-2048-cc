@@ -142,6 +142,7 @@ const filteredGames = computed(() =>
 
 /* 进游戏走路由（改 URL），这样链接可分享、浏览器后退键可用 */
 function open(id: GameId) {
+  // 全部游戏一个行为：进页后首次触碰 / 点开始 → 自动全屏（由 _shared/fullscreen.js 接管）
   router.push({ name: 'game', params: { id } });
 }
 

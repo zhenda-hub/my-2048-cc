@@ -33,6 +33,8 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- 全屏共享模块（2048 用顶欄图标按钮调 FullscreenKit.toggle()；自动全屏=游戏视图内首次触碰/点开始） -->
+    <script src="./games/_shared/fullscreen.js" data-button="off" data-target=".game-view" data-when=".game-view" data-auto="gesture" data-auto-selector=".cover-btn"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

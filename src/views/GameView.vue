@@ -3,6 +3,14 @@
     <div class="game-bar">
       <button class="back-btn" @click="goHome">← 返回游戏库</button>
       <span class="game-name">{{ activeGame.name }}</span>
+      <button
+        v-if="activeGame.kind === 'component'"
+        class="fs-btn"
+        :aria-label="isFs ? '退出全屏' : '进入全屏'"
+        :aria-pressed="isFs"
+        :title="isFs ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏浏览器地址栏'"
+        @click="toggleFs"
+      >{{ isFs ? '⤡' : '⛶' }}</button>
       <button class="theme-btn inline" :aria-label="themeLabel" @click="toggleTheme">{{ themeIcon }}</button>
     </div>
 
@@ -12,10 +20,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { getGame } from '@/games/registry';
 import { useTheme } from '@/composables/useTheme';
+import { fsKit } from '@/utils/fullscreenKit';
 
 /* 路由 /game/:id 的 id（router 里 props: true 传进来的） */
 const props = defineProps<{ id: string }>();
@@ -47,6 +56,25 @@ if (activeGame.value?.kind === 'iframe') {
 function goHome() {
   router.push('/');
 }
+
+/* ---- 全屏（2048 同文档内切路由，点卡片就已全屏；顶栏按钮手动开关） ---- */
+const isFs = ref(false);
+function syncFs() {
+  isFs.value = !!(document.fullscreenElement || (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement);
+}
+function toggleFs() {
+  fsKit()?.toggle();
+  syncFs();
+}
+onMounted(() => {
+  syncFs();
+  document.addEventListener('fullscreenchange', syncFs);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', syncFs);
+  // 离开游戏视图（回库）时若仍处全屏则退出，不在首页里把人锁在全屏
+  if (fsKit()?.isOn()) fsKit()?.exit();
+});
 </script>
 
 <style scoped>
@@ -96,13 +124,39 @@ function goHome() {
   background: var(--glow);
 }
 
+/* 全屏切换（仅组件类游戏）：圆形图标钮，与主题切换同款，钉在顶栏最右 */
+.fs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-left: auto;
+  width: calc(var(--fs) * 2.2);
+  height: calc(var(--fs) * 2.2);
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-glass);
+  color: var(--accent-text);
+  font-size: calc(var(--fs) * 0.88);
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fs-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 calc(var(--s) * 1.6) var(--glow);
+}
+
 /* 主题切换（游戏视图里作顶栏内联按钮） */
 .theme-btn.inline {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  margin-left: auto;
+  margin-left: calc(var(--s) * 0.7);
   width: calc(var(--fs) * 2.2);
   height: calc(var(--fs) * 2.2);
   border-radius: 999px;
