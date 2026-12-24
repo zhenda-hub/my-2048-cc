@@ -1491,27 +1491,19 @@ if (pauseBtn) pauseBtn.addEventListener('click', (e) => { e.stopPropagation(); t
 const ICON_FS_OFF = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5\"/></svg>";
 const ICON_FS_ON = "<svg viewBox=\"0 0 24 24\" width=\"1.15em\" height=\"1.15em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5\"/></svg>";
 const fsBtn = $('fsBtn');
-const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches); } catch (_) { return false; } })();
 const fsSupported = (() => { try { return !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); } catch (_) { return false; } })();
 let fsTried = false;      // 手势内自动请求只试一次，失败静默
-let fsWasOn = false;      // 只在状态翻转时锁/解锁横屏
 function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
 function isFullscreen() { return !!fsElement(); }
 function syncFs() {
   const on = isFullscreen();
-  const changed = on !== fsWasOn;
-  fsWasOn = on;
   document.documentElement.classList.toggle('fullscreen', on);
   if (fsBtn) {
     fsBtn.innerHTML = on ? ICON_FS_ON : ICON_FS_OFF;
     fsBtn.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
     fsBtn.title = on ? '退出全屏（Esc 亦可退出）' : '进入全屏，隐藏手机状态栏与浏览器地址栏';
   }
-  if (changed && on) {
-    if (isTouch) { try { const o = screen.orientation; const p = o && o.lock && o.lock('landscape'); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
-  } else if (changed && !on) {
-    try { const o = screen.orientation; if (o && o.unlock) o.unlock(); } catch (_) {}
-  }
+  // 竖屏游戏（三跑道）：全屏后**不要**锁横屏 —— 锁 landscape 会把手机硬转成横屏
   syncViewport();
 }
 function attemptFs(quiet) {
