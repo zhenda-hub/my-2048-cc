@@ -34,7 +34,7 @@ export function createPlayer(scene, col) {
   const root = new THREE.Group(); root.name = 'player'; scene.add(root);
   const body = new THREE.Group(); root.add(body);
   // pelvis / shorts
-  add(body, B(0.36, 0.2, 0.25), mShorts, 0, 0.92, 0);
+  add(body, B(0.36, 0.2, 0.23), mShorts, 0, 0.92, 0);   // depth 0.23 < shirt 0.25: coplanar waist faces z-fought
   // torso group
   const torso = new THREE.Group(); torso.position.set(0, 1.0, 0); body.add(torso);
   add(torso, B(0.4, 0.46, 0.25), mShirt, 0, 0.22, 0);
