@@ -305,10 +305,14 @@ export class SignAtlas {
     [this.c, this.x] = makeCanvas(this.cols * this.cw, this.rows * this.ch);
     this.x.fillStyle = '#222'; this.x.fillRect(0, 0, this.c.width, this.c.height);
     this.next = 0;
+    this.cache = new Map();   // 同文案 + 同配色只占一格：正/背面重复调用 B.sign 时不浪费 atlas 格子
     this.texture = tex(this.c, { repeat: false, aniso: 8 });
   }
   // opts: { bg, fg, sub, accent }
   add(text, opts = {}) {
+    const key = [text, opts.bg || '', opts.fg || '', opts.accent || '', opts.sub || ''].join('|');
+    const hit = this.cache.get(key);
+    if (hit) { this.last = hit; return hit; }
     const idx = this.next++;
     if (idx >= this.cols * this.rows) throw new Error('sign atlas full');
     const col = idx % this.cols, row = (idx / this.cols) | 0;
@@ -341,6 +345,7 @@ export class SignAtlas {
     const u0 = ox / this.c.width, u1 = (ox + w) / this.c.width;
     const v1 = 1 - oy / this.c.height, v0 = 1 - (oy + h) / this.c.height;
     const rect = { u0, v0, u1, v1 };
+    this.cache.set(key, rect);
     this.last = rect;
     return rect;
   }

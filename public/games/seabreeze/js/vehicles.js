@@ -637,7 +637,10 @@ function rentalSign(ctx, sx, sz, ry) {
   }
   B.box('stuccoNavy', 2.7, 0.86, 0.09, 0, 1.86, 0);
   B.box('brass', 2.76, 0.06, 0.11, 0, 2.31, 0);
-  B.sign('租车点 · 免费骑行', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'BIKE & MOTO RENTAL · FREE RIDE' }, 2.55, 0.78, 0, 1.86, 0.055, 0);
+  const signOpts = { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'BIKE & MOTO RENTAL · FREE RIDE' };
+  // 两面都要看得见（B.sign 只把两片平面放在同一个 z，背面那面会被 stuccoNavy 板箱遮住 → 前后各写一次）
+  B.sign('租车点 · 免费骑行', signOpts, 2.55, 0.78, 0, 1.86, 0.055, 0);
+  B.sign('租车点 · 免费骑行', signOpts, 2.55, 0.78, 0, 1.86, -0.055, 0);
   B.popFrame();
   // post colliders (world positions of the local ±1.15 posts)
   const cx = Math.cos(ry), sn = Math.sin(ry);
@@ -659,7 +662,9 @@ function buildNorthRentalZone(ctx) {
     B.box('planks', 0.05, 0.08, z1 - z0 + 0.2, fx, 0.4, (z0 + z1) / 2);
     col.addSeg(fx, z0, fx, z1, 0.1, 'bike-fence');
   }
-  rentalSign(ctx, 5.2, -103.95, 0.28);   // facing south toward walkers coming up the path
+  // 租车点牌：搬到车位南端外侧、朝南（人沿长廊上来先看到牌，再拐进车位），
+  // 不占车位出口转弯区、也不压观景台圆台边缘（原来在 (5.2,-103.95) 贴着车位北端）
+  rentalSign(ctx, 7.2, -96.7, 0);
 }
 function buildRentalZone(ctx) {
   const { B, col, M } = ctx;

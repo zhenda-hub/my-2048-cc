@@ -366,6 +366,7 @@ export function buildPark(ctx) {
     B.box('steelNavy', 3.5, 2.5, 0.16, mx, y0 + 2.25, mz);
     B.box('stuccoCoral', 3.8, 0.22, 0.3, mx, y0 + 3.55, mz);
     B.plane('mapBoard', 2.64, 2.2, mx, y0 + 2.25, mz + 0.09, 0, 0, 0);   // 768×640 texture → 1.2:1, no stretch
+    B.plane('mapBoard', 2.64, 2.2, mx, y0 + 2.25, mz - 0.09, 0, Math.PI, 0);   // 背面也放地图（从园内出来也看得到）
     B.box('stuccoNavy', 3.8, 0.5, 0.2, mx, y0 + 3.95, mz);
     B.sign('园区导览图', { bg: '#1f3556', fg: '#fff6e0', accent: '#f2b84b', sub: 'PARK MAP · OUTSIDE THE GATE' }, 3.7, 0.48, mx, y0 + 3.95, mz + 0.13, 0);
     B.sphere('bulbWarm', 0.11, mx - 1.78, y0 + 3.68, mz + 0.2, { seg: 6 }); fx.bulbs.push(mx - 1.78, y0 + 3.68, mz + 0.2);
@@ -775,9 +776,25 @@ export function buildPark(ctx) {
       B.sphere('brass', 0.2, 2 + sx, 1.2, -108.4, { seg: 8, sx: 0.8, sy: 0.7 });
       B.cyl('brass', 0.06, 0.12, 0.9, 2 + sx, 1.45, -108.7, { seg: 8, rx: -1.0 });
     }
-    B.sign('观景台', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'LOOKOUT · 望向大海与灯塔' }, 3.2, 0.8, 0, 2.75, -100.4, 0);
-    for (const sx of [-1.7, 1.7]) B.boxB('steelDark', 0.12, 2.5, 0.12, sx, 0, -100.5);
-    col.addBox(0, -100.5, 1.85, 0.14, 0, 'sign');
+    // 观景台匾牌：从正门口搬到圆台西缘切线方向（让开长廊正门 5.8m 与北租车点向西的出车线），
+    // 牌面抬高（下沿 2.7m）+ 两柱之间可从底下穿行：碰撞只给两根柱子（Colliders 是 2D 的，中间不加盒）。
+    {
+      const signW = 3.6, signH = 0.9, signCy = 3.15;                             // 牌面 y 2.7…3.6
+      const postW = 0.16, postH = 3.6, postX = signW / 2 - postW / 2 - 0.06;    // 柱插进牌面两端（重叠 0.06）
+      const sx = -3.17, sz = -103.12, sry = -1.22;                              // 圆台西缘切线
+      B.pushFrame(sx, 0, sz, sry);
+      for (const px of [-postX, postX]) {
+        B.boxB('steelDark', postW, postH, postW, px, 0, 0);
+        B.boxB('concrete', 0.34, 0.16, 0.34, px, 0, 0);
+      }
+      // 上下横梁把两柱连成框，牌面贴框上（柱与牌不再分离）
+      B.box('steelDark', signW - postW, 0.1, 0.08, 0, signCy + signH / 2 - 0.07, 0);
+      B.box('steelDark', signW - postW, 0.1, 0.08, 0, signCy - signH / 2 + 0.07, 0);
+      B.sign('观景台', { bg: '#1f8a86', fg: '#fff6e0', accent: '#ffd98a', sub: 'LOOKOUT · 望向大海与灯塔' }, signW, signH, 0, signCy, 0.05, 0);
+      B.popFrame();
+      const cx = Math.cos(sry), sn = Math.sin(sry);
+      for (const px of [-postX, postX]) col.addCircle(sx + px * cx, sz - px * sn, 0.16, 'sign');
+    }
     // flower clock at (19,-98): hedge ring + clock face
     const cx = 19, cz = -98;
     const cg = new THREE.CircleGeometry(4.4, 32); cg.rotateX(-Math.PI / 2); B.geo('soil', cg, cx, 0.04, cz);

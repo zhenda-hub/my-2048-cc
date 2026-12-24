@@ -431,10 +431,12 @@ export function createJetski(ctx, opts = {}) {
       B.pushFrame(sx, sy, sz, ry);
       for (const px of [-1.05, 1.05]) { B.boxB('steelWhite', 0.1, 1.75, 0.1, px, 0, 0); B.boxB('concrete', 0.28, 0.18, 0.28, px, 0, 0); }
       B.box('stuccoNavy', 2.35, 0.66, 0.09, 0, 1.72, 0);
-      B.box('stuccoNavy', 2.35, 0.66, 0.09, 0, 1.72, -0.005);
       const signTitle = D.signTitle || '海风摩托艇';
       const signSub = D.signSub || ('JET SKI · ' + RIDE_NAME.replace('海风摩托艇 · ', '') + ' · 骑上出发');
-      B.sign(signTitle, { bg: PAL.signBg || '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: signSub }, 2.2, 0.6, 0, 1.72, 0.055, 0);
+      const signOpts = { bg: PAL.signBg || '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: signSub };
+      // 两面都看得见：海滩上从园内走过来 / 从海侧回来都能读（板箱前后各 0.055）
+      B.sign(signTitle, signOpts, 2.2, 0.6, 0, 1.72, 0.055, 0);
+      B.sign(signTitle, signOpts, 2.2, 0.6, 0, 1.72, -0.055, 0);
       B.popFrame();
       col.addCircle(sx + Math.cos(ry) * 1.05, sz - Math.sin(ry) * 1.05, 0.2, 'watercraft-sign');
       col.addCircle(sx - Math.cos(ry) * 1.05, sz + Math.sin(ry) * 1.05, 0.2, 'watercraft-sign');
