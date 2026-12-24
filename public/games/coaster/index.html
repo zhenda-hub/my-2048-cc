@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D 过山车 · 环球旅程 | Global Coaster Atlas</title>
-<meta name="description" content="全球 16 条传奇过山车第一视角飞驰：Formula Rossa、Kingda Ka、Steel Dragon 2000，实时显示速度 / 高度 / G 力。">
+<meta name="description" content="全球 12 条传奇过山车第一视角飞驰：Formula Rossa、Fury 325、Steel Dragon 2000，实时显示速度 / 高度 / G 力。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23080d16%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%222.5%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223%22%20fill%3D%22%23fbbf24%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -503,7 +503,7 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
         <h1>3D 过山车 · 环球旅程</h1>
       </div>
     </div>
-    <div class="topstats"><i></i>16 条传奇轨道<span style="opacity:.4">/</span>3 大洲<span style="opacity:.4">/</span>实时物理</div>
+    <div class="topstats"><i></i><span id="statTracks">16 条传奇轨道</span><span style="opacity:.4">/</span><span id="statConts">3 大洲</span><span style="opacity:.4">/</span>实时物理</div>
   </header>
 
   <!-- 地图页的全屏钮：钉在屏幕右上角（地图框之外），与乘坐页的清屏钮同一角落位 -->
@@ -833,6 +833,7 @@ const COASTERS = [
     id: 'kingda-ka', name: 'Kingda Ka', station: 'Ka Station', park: 'Six Flags Great Adventure',
     country: '美国 · 新泽西', continent: '北美洲', type: 'launch', lat: 40.14, lon: -74.44, jitter: [-10, 0],
     status: '已拆除 · 2025',
+    hidden: true,
     record: '前世界最高过山车 — 139 m 垂直扭转塔，3.5 秒弹射至 206 km/h。',
     opened: 2005, maker: 'Intamin', duration: 28, maxG: 4.0,
     desc: '曾经的绿色钢铁巨塔以3.5秒弹射至206km/h，直冲139米高空。2025年爆破拆除，只余传说。',
@@ -983,6 +984,7 @@ const COASTERS = [
   {
     id: 'magnum-xl', name: 'Magnum XL-200', station: 'Magnum Station', park: 'Cedar Point',
     country: '美国 · 俄亥俄', continent: '北美洲', type: 'steel', lat: 41.48, lon: -82.68, jitter: [13, -5],
+    hidden: true,
     record: '世界首座 200 英尺过山车（1989）— 62 m，穿越湖畔隧道的经典。',
     opened: 1989, maker: 'Arrow Dynamics', duration: 120, maxG: 4.0,
     desc: '猩红色轨道沿湖岸延伸，1989年首次将过山车推过60米。七座连绵小坡带来经典失重。',
@@ -1000,6 +1002,7 @@ const COASTERS = [
   {
     id: 'expedition-everest', name: 'Expedition Everest', station: 'Serka Zong Station', park: "Disney's Animal Kingdom",
     country: '美国 · 奥兰多', continent: '北美洲', type: 'steel', lat: 28.36, lon: -81.59, jitter: [9, 5],
+    hidden: true,
     record: '喜马拉雅主题过山车 — 34 m 雪山，倒行段与雪人洞穴。',
     opened: 2006, maker: 'Vekoma', duration: 170, maxG: 3.0,
     desc: '穿越喜马拉雅村落的暗乘过山车，在雪峰内遭遇雪人。轨道先倒退坠落，再以80km/h冲出山洞。',
@@ -1051,6 +1054,7 @@ const COASTERS = [
   {
     id: 'banshee', name: 'Banshee', station: 'Banshee Station', park: 'Kings Island',
     country: '美国 · 俄亥俄', continent: '北美洲', type: 'invert', lat: 39.34, lon: -84.27, jitter: [0, 10],
+    hidden: true,
     record: '世界最快最长的倒挂过山车 — 109 km/h，7 次倒挂。',
     opened: 2014, maker: 'Bolliger & Mabillard', duration: 160, maxG: 4.5,
     desc: '紫色悬挂列车从51米高空俯冲，七次翻转贴地飞掠。墓园主题与长轨布局带来持续压迫感。',
@@ -4081,7 +4085,7 @@ function buildMap() {
   svg.appendChild(landPath);
 
   // 标记：自动聚合相近点位，扇形展开并画引线，保证每个标记都可点击
-  const projected = COASTERS.map((def) => ({ def, x: projX(def.lon), y: projY(def.lat) }));
+  const projected = COASTERS.filter((d) => !d.hidden).map((def) => ({ def, x: projX(def.lon), y: projY(def.lat) }));
   const clusters = [];
   projected.forEach((p) => {
     // 阈值 5：只聚真正重合/相邻的（俄亥俄 3 个同坐标、纽约 2 个、奥兰多 2 个、国王岛 2 个），
@@ -4311,17 +4315,21 @@ let activeType = null;   // null = 全部类型
 function buildChips() {
   const tabs = document.getElementById('contTabs');
   const row = document.getElementById('chipRow');
+  const visibleCoasters = COASTERS.filter((d) => !d.hidden);   // hidden: true 的不上地图/胶囊/计数
   const groups = CONTINENT_ORDER
     .map((c) => ({
       c,
-      items: COASTERS.filter((d) => d.continent === c)
+      items: visibleCoasters.filter((d) => d.continent === c)
         .sort((a, b) => a.country.localeCompare(b.country, 'zh') || a.name.localeCompare(b.name)),
     }))
     .filter((g) => g.items.length);
   if (!groups.length) return;
+  const stT = document.getElementById('statTracks'), stC = document.getElementById('statConts');
+  if (stT) stT.textContent = visibleCoasters.length + ' 条传奇轨道';
+  if (stC) stC.textContent = groups.length + ' 大洲';
 
   /* activeContinent === null 表示「全部」，默认就是它 */
-  const all = { c: null, items: COASTERS.slice() };
+  const all = { c: null, items: visibleCoasters.slice() };
   const active = activeContinent === null
     ? all
     : (groups.find((g) => g.c === activeContinent) || groups[0]);
