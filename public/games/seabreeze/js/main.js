@@ -302,6 +302,7 @@ window.addEventListener('keydown', (e) => {
   audio.unlock();
   const c = e.code;
   if (e.repeat) return;
+  if (isLookOpen()) return;                  // start screen: must pick a character first
   if (isHelpOpen()) {                        // how-to-play dialog is modal: only close it (H / Esc / its focused button)
     if (c === 'KeyH' || c === 'Escape') { e.preventDefault(); closeHelp(); return; }
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') return;   // native activation of the focused 开始游玩 button
@@ -475,6 +476,7 @@ $('btn-cruise').addEventListener('click', () => setCruise(game.mode !== 'cruise'
 
 // how-to-play dialog (#help): auto-opened once after loading, re-opened with H / the ? 说明 button, closed with 开始游玩 / Esc / H
 const helpEl = $('help'), helpCloseBtn = $('help-close'), helpBtn = $('btn-help');
+let pendingLook = false;   // first close of the opening help card → show the character picker
 function isHelpOpen() { return helpEl.classList.contains('show'); }
 function openHelp() {
   if (isHelpOpen()) return;
@@ -490,11 +492,23 @@ function closeHelp() {
   helpBtn.setAttribute('aria-expanded', 'false');
   if (helpEl.contains(document.activeElement)) document.activeElement.blur();
   audio.click();
+  if (pendingLook) { pendingLook = false; openLook(); }   // onboarding: pick a character right after the how-to card
 }
 function toggleHelp() { if (isHelpOpen()) closeHelp(); else openHelp(); }
 helpBtn.setAttribute('aria-expanded', 'false');
 helpBtn.addEventListener('click', () => toggleHelp());
 helpCloseBtn.addEventListener('click', () => closeHelp());
+
+// start-screen character picker (#look): must pick before the how-to card / gameplay opens
+const lookEl = $('look');
+function isLookOpen() { return lookEl.classList.contains('show'); }
+function openLook() { lookEl.classList.add('show'); keys.clear(); jumpQueued = false; }
+function closeLook() { lookEl.classList.remove('show'); }
+lookEl.querySelectorAll('.look-btn').forEach((b) => b.addEventListener('click', () => {
+  player.setLook(b.dataset.look);
+  audio.unlock(); audio.click();
+  closeLook();
+}));
 
 // ---------------------------------------------------------------- fullscreen（用共享模块 games/_shared/fullscreen.js）
 // 页面里 #btn-fullscreen 仍是自己的按钮：点击 → FullscreenKit.toggle()；
@@ -2254,7 +2268,8 @@ const loadingEl = $('loading');
 loadingEl.classList.add('done');
 setTimeout(() => {
   loadingEl.remove();
-  openHelp();   // onboarding: show the how-to-play card once the loading veil is gone
+  pendingLook = true;
+  openHelp();   // onboarding: how-to card first, then the character picker (see closeHelp)
   setTimeout(warmNightShaders, 600);   // after the veil + help card are up (doesn't block the first frames)
 }, 900);
 toast('welcome', 5200);
