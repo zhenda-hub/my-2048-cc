@@ -1,5 +1,7 @@
 # 过山车：补景点（欧洲 5 + 中国 4 + 韩国 2 + 日本 1）+ 北美隐藏 4
 
+> 调研依据（来源链接 / 原文描述 / 描述 → build 元素映射）见 [coaster-research.md](coaster-research.md)。已完成的创极速光轮、Monimo RUSH 两条已记在里面。
+
 目标：北美过山车太多（现在 10/16），改为**隐藏** 4 条而非删除；补中国、韩国线路；顺带把 TODO 里原定的欧洲 5 条补上。
 选线依据：**Golden Ticket Awards 2025**（Amusement Today 主办，官网 2025 结果页，钢制 Top 50 / 木制 Top 50）+ Captain Coaster 中国/韩国榜单 + 国内「中国好玩刺激的十大过山车」投票。
 
