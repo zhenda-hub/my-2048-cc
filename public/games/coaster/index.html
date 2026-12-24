@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D 过山车 · 环球旅程 | Global Coaster Atlas</title>
-<meta name="description" content="全球 12 条传奇过山车第一视角飞驰：Formula Rossa、Fury 325、Steel Dragon 2000，实时显示速度 / 高度 / G 力。">
+<meta name="description" content="全球 14 条传奇过山车第一视角飞驰：Formula Rossa、Fury 325、创极速光轮、Steel Dragon 2000，实时显示速度 / 高度 / G 力。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%23080d16%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%229%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%222.5%22/%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%223%22%20fill%3D%22%23fbbf24%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -325,7 +325,7 @@ h1,h2,h3,p{margin:0}
    3. 响应式
    ========================================================================== */
 @media (max-width: 1100px){
-  /* 统计条只是参考信息（16 条 / 3 大洲 / 实时物理），放不下就不放 —— 否则 900~1300 区间它向左溢出、盖住标题 */
+  /* 统计条只是参考信息（条数/大洲数由 buildChips 动态写入），放不下就不放 —— 否则 900~1300 区间它向左溢出、盖住标题 */
   .topstats{display:none}
 }
 @media (max-width: 900px){
@@ -1067,6 +1067,60 @@ const COASTERS = [
       B.roll(28, 360); B.hill(18, 100);
       B.corkscrew(10, 1, 18); B.turn(42, -180, 0, 1);
       B.loop(16); B.hill(10, 82); B.brake(55);
+    },
+  },
+  {
+    id: 'tron-lightcycle', name: '创极速光轮', station: 'Tomorrowland Station', park: '上海迪士尼乐园',
+    country: '中国 · 上海', continent: '亚洲', type: 'launch', lat: 31.14, lon: 121.56, jitter: [0, 0],
+    record: '迪士尼全球最快过山车 — LSM 弹射 0→95 km/h，966 m 光轨无翻转。',
+    opened: 2016, maker: 'Vekoma', duration: 60, maxG: 4.0,
+    desc: '骑上光轮摩托被弹进蓝色游戏网格穹顶，上海迪士尼明日世界招牌：纯速度、零翻转。',
+    stats: { speed: 95, height: 24, length: 966, inv: 0 },
+    theme: 'lakeside', colors: { rail: 0x38bdf8, track: 0x0284c7, support: 0x1e293b, car: 0x22d3ee },
+    launchSpeed: 95 / 3.6,
+    build: (B) => {
+      // 照真实走向：LSM 弹射 → 爬升入右向大弯（峰 ~22m）→ 扫弯 → 小起伏 S 弯 → 户外蓝色 canopy 大倾角弯 → 下降回站 → 刹车；无驼峰、无翻转
+      B.station(36);
+      B.launch(140);
+      B.turn(34, 90, 14, 1);
+      B.turn(34, 90, -14, 1);
+      B.straight(18);
+      B.turn(30, 180, 0, -1);
+      B.turn(22, 90, 3, 1);
+      B.turn(22, 90, -3, -1);
+      B.turn(36, 180, 12, 1);
+      B.turn(28, 90, -12, 1);
+      B.straight(40);
+      B.brake(45);
+    },
+  },
+  {
+    id: 'monimo-rush', name: 'Monimo RUSH', station: 'Alpine Station', park: 'Everland 爱宝乐园',
+    country: '韩国 · 龙仁', continent: '亚洲', type: 'wood', lat: 37.29, lon: 127.20, jitter: [0, 0],
+    record: '韩国首座木制过山车（原名 T Express）— 56 m 升举、77° 俯冲、104 km/h。',
+    opened: 2008, maker: 'Intamin', duration: 110, maxG: 4.8,
+    desc: '爱宝乐园的木质巨兽：56 米升举后 46 米 77° 近乎垂直下坠，1.6 公里贴地起伏，原名 T Express。',
+    stats: { speed: 104, height: 56, length: 1641, inv: 0 },
+    theme: 'pineforest', colors: { rail: 0xb07a4a, track: 0x7a4f2a, support: 0x5b4632, car: 0xd9482b },
+    liftSpeed: 3.8,
+    build: (B) => {
+      // 照真实走向：缆索提升 56m → 46m 陡降（~77°）→ 底部大半径回头弯（爬升）→ 连续 airtime 驼峰 + 侧倾回头弯 → 结尾大螺旋降回站台
+      B.station(42);
+      B.lift(56, 150);
+      B.drop(46, 18);
+      B.turn(40, 180, 14, 1);
+      B.hill(22, 100);
+      B.hill(14, 88);
+      B.turn(38, 180, -6, -1);
+      B.hill(18, 96);
+      B.hill(10, 82);
+      B.turn(34, 90, 0, 1);
+      B.hill(14, 86);
+      B.turn(34, 90, 0, 1);
+      B.hill(8, 74);
+      B.helix(26, 0.85, -18, 1);
+      B.straight(48);
+      B.brake(48);
     },
   },
 ];

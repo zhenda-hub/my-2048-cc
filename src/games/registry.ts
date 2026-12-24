@@ -77,7 +77,7 @@ export const GAMES: GameEntry[] = [
   {
     id: 'coaster',
     name: '过山车 3D',
-    desc: '16 条传奇轨道 · 地图选乘 · 第一视角飞驰',
+    desc: '14 条传奇轨道 · 地图选乘 · 第一视角飞驰',
     icon: '🎢',
     origin: 'original',
     screen: 'landscape',
