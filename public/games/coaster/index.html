@@ -462,6 +462,11 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
 @keyframes rotatePhone{0%,20%{transform:rotate(0deg)}55%,100%{transform:rotate(-90deg)}}
 .rotate-card h2{font-size:calc(var(--fs)*1.3);letter-spacing:.02em;color:var(--text)}
 .rotate-card p{font-size:calc(var(--fs)*0.78);line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+#rotate-full{padding:calc(var(--s)*0.72) calc(var(--s)*1.9);min-height:calc(var(--fs)*2.6);
+  font:inherit;font-size:calc(var(--fs)*0.92);font-weight:700;color:#04121a;
+  background:var(--teal);border:1px solid var(--teal);border-radius:11px;cursor:pointer;
+  box-shadow:0 0 calc(var(--s)*1.4) var(--glow)}
+#rotate-full:active{transform:translateY(1px)}
 #rotate-dismiss{margin-top:calc(var(--s)*0.4);padding:calc(var(--s)*0.62) calc(var(--s)*1.4);
   min-height:calc(var(--fs)*2.4);font:inherit;font-size:calc(var(--fs)*0.76);font-weight:600;
   color:var(--teal);background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.45);border-radius:11px;cursor:pointer}
@@ -646,6 +651,7 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
     <div class="rotate-phone" aria-hidden="true"></div>
     <h2>请把设备横过来</h2>
     <p>横屏游玩：地图可拖动缩放，乘坐时右侧拖动转视角、双指缩放，底部控制台随时可收起</p>
+    <button id="rotate-full" type="button">横屏全屏游玩</button>
     <button id="rotate-dismiss" type="button">继续竖屏</button>
   </div>
 </div>
@@ -4706,7 +4712,27 @@ function toggleFullscreen() {
 }
 for (const b of fsBtns) b.addEventListener('click', toggleFullscreen);
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, syncFullscreenUi);
+$('rotate-full').addEventListener('click', () => {
+  // 用户主动点「横屏全屏」：进全屏 + 尽力锁横屏，并把提示关掉（锁横屏失败也能竖屏玩）
+  const ok = attemptFullscreen(false);
+  if (ok) {
+    try { const o = screen.orientation; const p = o && o.lock && o.lock('landscape'); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ }
+  }
+  document.body.classList.add('allow-portrait');
+  fsAutoTried = true;
+});
 $('rotate-dismiss').addEventListener('click', () => document.body.classList.add('allow-portrait'));
+
+/* 游戏首页（地图页）第一次在空白处点击/触碰也顺手进一次全屏（桌面也一样），失败静默；
+   按钮 / 线路胶囊 / 标记 / 横屏提示自己处理手势，不在这里抢 */
+window.addEventListener('click', (e) => {
+  if (!fsSupported || fsAutoTried || isFullscreen()) return;
+  if (!mapScreen.classList.contains('active')) return;
+  const t = e.target;
+  if (t && t.closest && t.closest('button, a, input, select, textarea, .chip, .marker, #rotate-hint')) return;
+  fsAutoTried = true;
+  attemptFullscreen(true);
+}, true);
 
 /* ---- 主循环 ---- */
 let last = performance.now();
