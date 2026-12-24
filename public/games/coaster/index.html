@@ -797,36 +797,44 @@ const COASTERS = [
   {
     id: 'formula-rossa', name: 'Formula Rossa', station: 'Maranello Station', park: 'Ferrari World',
     country: '阿联酋 · 阿布扎比', continent: '亚洲', type: 'launch', lat: 24.49, lon: 54.61, jitter: [0, 0],
-    record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，最高 52 m。',
+    record: '世界最快过山车 — 4.9 秒弹射至 240 km/h，52 m 主坡，2,074 m 轨道。',
     opened: 2010, maker: 'Intamin', duration: 92, maxG: 4.8,
-    desc: '红色F1赛车主题的液压弹射过山车，4.9秒加速至240km/h。穿越沙漠赛道，需戴护目镜抵御风沙。',
-    stats: { speed: 240, height: 52, length: 2200, inv: 0 },
+    desc: '红色 F1 赛车主题液压弹射过山车：0 到 240 km/h 仅 4.9 秒，约 400 米加速段冲出室内冲进沙漠，52 米主坡后是连续高速弯与侧向 G。',
+    stats: { speed: 240, height: 52, length: 2074, inv: 0 },
     theme: 'desert', colors: { rail: 0xd93a2b, track: 0xb5261b, support: 0xe8e2d4, car: 0xff2d1a },
     launchSpeed: 240 / 3.6,
     build: (B) => {
-      B.station(50); B.launch(250);
-      B.hill(52, 160); B.turn(95, 180, 0, 1);
-      B.hill(26, 140); B.turn(85, 180, 0, -1);
-      B.hill(22, 130); B.turn(70, 130, 8, 1);
-      B.hill(16, 110); B.turn(80, 90, -6, -1);
+      // 按 Wikipedia / Captain Coaster 描述：~400 m 超长液压弹射 → 52 m 主坡（trim 削顶）→ 连续高速弯/侧向 G → 小 airtime 坡 → 刹车
+      B.station(45); B.launch(220);
+      B.hill(52, 190); B.turn(70, 180, 0, 1);
+      B.turn(62, 180, 0, -1); B.turn(55, 90, 0, 1);
+      B.hill(14, 120); B.turn(50, 90, 0, -1);
       B.straight(70);
     },
   },
   {
     id: 'falcons-flight', name: "Falcon's Flight", station: 'Tuwaiq Station', park: 'Six Flags Qiddiya City',
     country: '沙特阿拉伯 · 利雅得', continent: '亚洲', type: 'launch', lat: 24.60, lon: 46.40, jitter: [0, 0],
-    record: '世界最高 · 最快 · 最长记录保持者 — 250 km/h，195 m 落差，4.3 km。',
+    record: '世界最高 · 最快 · 最长过山车 — 163 m 高、158 m 落差、250 km/h、4,250 m。',
     opened: 2025, maker: 'Intamin', duration: 215, maxG: 4.5,
-    desc: '从图瓦伊格悬崖俯冲而下的三连弹射巨兽，最高时速250km/h。4.25公里轨道横跨沙漠峡谷，如猎鹰掠过。',
-    stats: { speed: 250, height: 195, length: 4300, inv: 0 },
+    desc: '三连弹射的沙漠巨兽：先小弹射上 55 米扭转俯冲，再弹上 Tuwaiq 悬崖（160 km/h）、悬崖边 90° 垂直冲入隧道，第三弹射冲到 249 km/h 后攀上 163 米巨型驼峰。',
+    stats: { speed: 250, height: 163, length: 4250, inv: 0 },
     theme: 'canyon', colors: { rail: 0xf0b323, track: 0xc88a12, support: 0x5b5148, car: 0x1b3a5c },
     launchSpeed: 250 / 3.6,
     build: (B) => {
-      B.station(55); B.launch(330);
-      B.hill(195, 640); B.turn(150, 90, 0, 1);
-      B.hill(82, 320); B.turn(140, 180, 0, 1);
-      B.hill(46, 280); B.turn(120, 90, 12, -1);
-      B.straight(230);
+      // 按 Wikipedia「Ride experience」：出站右转 → 第 1 次小弹射 → 55 m 扭转俯冲 → airtime hills / turns / wave turn
+      // → 第 2 次弹射冲上悬崖 → 崖顶弯道与 hills（含外侧高倾角弯）→ 崖边刹车 → 90° 垂直坠落进隧道
+      // → 第 3 次弹射（249 km/h）→ 163 m 巨型驼峰 → 一串 hills 与弯道 → 末刹 + 右转回站
+      B.station(45); B.turn(30, 90, 0, 1);
+      B.launch(55); B.lift(55, 55); B.drop(55, 55);
+      B.hill(20, 125); B.hill(14, 115); B.turn(42, 90, 0, 1); B.hill(10, 100);
+      B.launch(180); B.turn(46, 120, 55, 1);
+      B.hill(18, 125); B.turn(46, 180, 0, -1);
+      B.brake(85); B.drop(55, 13);
+      B.launch(200); B.hill(163, 300);
+      B.hill(40, 160); B.hill(24, 135); B.turn(65, 180, 0, 1);
+      B.hill(18, 125); B.turn(55, 90, 0, -1);
+      B.straight(110); B.brake(90); B.turn(28, 90, 0, 1);
     },
   },
   {
@@ -850,35 +858,54 @@ const COASTERS = [
   {
     id: 'millennium-force', name: 'Millennium Force', station: 'Millennium Station', park: 'Cedar Point',
     country: '美国 · 俄亥俄', continent: '北美洲', type: 'steel', lat: 41.48, lon: -82.68, jitter: [-13, -4],
-    record: '世界首座突破 300 英尺的过山车 — 94 m 提升，80° 落差，149 km/h。',
+    record: '世界首座 Giga 过山车 — 94 m 缆索提升，91 m 落差 / 80°，150 km/h，2,010 m。',
     opened: 2000, maker: 'Intamin', duration: 140, maxG: 4.5,
-    desc: '蓝色轨道沿伊利湖岸爬升94米，以80°俯冲掠过湖面。三座大坡与隧道带来持续失重。',
-    stats: { speed: 149, height: 94, length: 2010, inv: 0 },
-    theme: 'lakeside', colors: { rail: 0xf2e6c8, track: 0x2f5c8a, support: 0x1b3a5c, car: 0xf5b400 },
+    desc: '45° 缆索提升直上 94 米，80° 俯冲后接 122° 右倾斜弯与 55 米零重力坡，再经 27 米螺旋、两座隧道与 21 米收尾倾斜弯。',
+    stats: { speed: 150, height: 94, length: 2010, inv: 0 },
+    theme: 'lakeside', colors: { rail: 0xf2e6c8, track: 0x2f5c8a, support: 0xcfd4da, car: 0xf5b400 },
     liftSpeed: 4.6,
     build: (B) => {
-      B.station(50); B.lift(94, 175); B.drop(88, 175);
-      B.turn(125, 90, 0, 1); B.hill(58, 210);
-      B.turn(115, 180, 0, -1); B.hill(36, 170);
-      B.turn(100, 90, -4, 1); B.hill(22, 150);
-      B.turn(90, 90, 0, 1); B.straight(90);
+      // 水平长度/半径整体 × 0.6 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Layout」：45° 缆索提升 94 m → 80° 俯冲 91 m（谷底约 3 m 高）
+      // → 169 ft(52 m) 右倾斜弯（122°）→ 隧道（跨 Frontier Trail）→ 182 ft(55 m) 零重力坡跨泻湖进 Adventure Island
+      // → 87 ft(27 m) 360° 右螺旋 → 100 ft(30 m) 122° 左倾斜弯 → 小右弯 + 离岛小坡
+      // → 左转进第二隧道（抓拍点）→ 左弯 + 小坡 → 68 ft(21 m) 右倾斜弯越过排队区 → 磁刹回站
+      B.station(28); B.lift(94, 84); B.drop(91, 25.2);
+      B.turn(67.2, 122, 52, 1); B.straight(25.2);
+      B.drop(18, 50.4); B.hill(18, 128.8);
+      B.helix(24.6, 1, -14, 1);
+      B.turn(29.1, 122, 6, -1);
+      B.turn(23.5, 90, 0, 1); B.hill(14, 78.4);
+      B.turn(28, 90, 0, -1); B.straight(28);
+      B.turn(25.2, 90, 0, -1); B.hill(10, 72.8);
+      B.drop(8, 33.6); B.turn(40.3, 122, 0, 1);
+      B.drop(21, 44.8); B.brake(58.8);
     },
   },
   {
     id: 'steel-dragon', name: 'Steel Dragon 2000', station: 'Dragon Station', park: 'Nagashima Spa Land',
     country: '日本 · 三重县', continent: '亚洲', type: 'steel', lat: 35.05, lon: 136.69, jitter: [0, 0],
-    record: '世界最长钢制过山车 — 2,479 m，97 m 高度，152 km/h。',
+    record: '世界最长过山车（2000–2025）— 2,479 m 轨道，97 m 高，68° 俯冲，152.9 km/h。',
     opened: 2000, maker: 'D.H. Morgan Manufacturing', duration: 240, maxG: 3.5,
-    desc: '白色钢龙盘踞长岛温泉，97米提升后以153km/h俯冲。双螺旋与连绵坡道构成经典往返布局。',
-    stats: { speed: 152, height: 97, length: 2479, inv: 0 },
+    desc: '出站右转上 97 米提升坡，68° 俯冲 93.5 米后连过 77 米与 64 米两座大坡，接一正一反双螺旋，回程是贴着去程的连绵小坡。',
+    stats: { speed: 153, height: 97, length: 2479, inv: 0 },
     theme: 'japan', colors: { rail: 0xe8eef2, track: 0x2f8f6e, support: 0x1d5a47, car: 0x0f6b52 },
     liftSpeed: 4.4,
     build: (B) => {
-      B.station(50); B.lift(97, 185); B.drop(92, 200);
-      B.hill(48, 230); B.turn(125, 180, 0, 1);
-      B.hill(32, 210); B.turn(115, 180, 0, -1);
-      B.hill(24, 190); B.turn(105, 90, -10, 1);
-      B.hill(18, 170); B.straight(160);
+      // 水平长度/半径整体 × 0.6 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Layout」：出站右转上进提升坡（双链条 97 m）→ 68° 俯冲 94 m 到地面
+      // → 253 ft(77 m) 失重坡 → 210 ft(64 m) 坡 → 向右落入双螺旋（先顺时针、后逆时针）
+      // → 穿过第一螺旋与第三坡的支架 → 左转进中段刹车（回程开始）
+      // → 与去程平行的一串失重小坡 → 提升坡脚下的末刹 → 移车轨/存车区 → 左转回站
+      B.station(31.3); B.turn(21.7, 90, 0, 1);
+      B.lift(97, 91.2); B.drop(93.5, 28.5);
+      B.hill(73.5, 133.9); B.hill(60.5, 122.5);
+      B.turn(28.5, 90, 0, 1);
+      B.helix(20.5, 1.5, -3.5, 1); B.helix(19.4, 1.5, 0, -1);
+      B.turn(27.4, 90, 0, 1); B.hill(16, 99.7);
+      B.turn(26.2, 90, 0, -1); B.brake(45.6);
+      B.hill(22, 91.2); B.hill(18, 85.5); B.hill(15, 79.8); B.hill(12, 74.1); B.hill(10, 68.4);
+      B.brake(59.8);
     },
   },
   {
@@ -891,12 +918,31 @@ const COASTERS = [
     theme: 'english', colors: { rail: 0xffc72c, track: 0x3a3f4b, support: 0x2a2e38, car: 0xf5f5f5 },
     liftSpeed: 3.6,
     build: (B) => {
-      B.station(45); B.lift(24, 65); B.drop(24, 52);
-      B.loop(14); B.turn(42, 90); B.corkscrew(10, 1, 20);
-      B.loop(13); B.turn(40, 90); B.corkscrew(9, 1, 18);
-      B.loop(12); B.corkscrew(9, -1, 18); B.turn(40, 90);
-      B.roll(26, 360); B.loop(11); B.corkscrew(8, 1, 16);
-      B.turn(45, 90); B.loop(10); B.brake(55);
+      // 按 Wikipedia「Ride experience」：180° 左弯俯冲中夹 heartline roll(1) → block brakes → 第 1 提升坡
+      // → 180° 右转 → 下旋 corkscrew(2) → 两个 dive loop(3,4) → trimmed airtime hill → Batwing = sidewinder(5)+reverse sidewinder(6)
+      // → corkscrew(7) → block brakes → 第 2 提升坡 → 180° 左转 → corkscrew(8) → sea serpent(9,10) → trimmed hill
+      // → cobra roll(11,12) → 连续两个 corkscrew(13,14) → 左转进末刹
+      B.station(40);
+      B.turn(24, 90, -2, -1); B.roll(26, 360); B.turn(24, 90, -2, -1);
+      B.straight(20);
+      B.lift(12, 40); B.drop(8, 25);
+      B.turn(22, 180, 0, 1);
+      B.corkscrew(9, 1, 18);
+      B.loop(10); B.loop(10);
+      B.hill(10, 58);
+      B.corkscrew(9, 1, 18);
+      B.corkscrew(9, -1, 18);
+      B.corkscrew(9, 1, 18);
+      B.straight(20);
+      B.lift(22, 55); B.drop(22, 45);
+      B.turn(22, 180, 0, -1);
+      B.corkscrew(9, 1, 18);
+      B.corkscrew(9, 1, 18); B.corkscrew(9, -1, 18);
+      B.hill(9, 50);
+      B.corkscrew(9, 1, 18); B.corkscrew(9, -1, 18);
+      B.corkscrew(9, 1, 18); B.corkscrew(9, 1, 18);
+      B.turn(24, 45, 0, -1);
+      B.brake(45);
     },
   },
   {
@@ -909,44 +955,88 @@ const COASTERS = [
     theme: 'alpine', colors: { rail: 0xef4444, track: 0x9f1239, support: 0xf1f5f9, car: 0xb91c1c },
     launchSpeed: 100 / 3.6,
     build: (B) => {
-      B.station(45); B.launch(130); B.lift(43, 95);
-      B.drop(42, 34); B.loop(16); B.turn(45, 120);
-      B.hill(18, 95); B.corkscrew(9, 1, 17); B.turn(50, -120);
-      B.hill(12, 85); B.corkscrew(8, -1, 15); B.brake(50);
+      // 按 Wikipedia「Ride」：暗处突然下坠 → 慢速 heartline roll(1) → 63 m 隧道内 LSM 弹射到 100 km/h
+      // → 大 corkscrew(2) → banana roll(3) → 另一 corkscrew(4) → 两个 airtime hills → block brakes
+      // → 180° 右转 → 43 m 垂直提升坡 → 121° 超垂直俯冲 → dive loop(5) → inverted top hat(6) → immelmann(7)
+      B.station(40);
+      B.drop(3, 18);
+      B.roll(24, 360);
+      B.launch(63);
+      B.corkscrew(9, 1, 18);
+      B.roll(26, 360);
+      B.corkscrew(9, -1, 18);
+      B.hill(10, 50); B.hill(8, 42);
+      B.brake(30);
+      B.turn(20, 180, 0, 1);
+      B.lift(43, 70);
+      B.drop(42, 34);
+      B.loop(10); B.loop(10); B.loop(10);
+      B.turn(24, 90, 2, 1);
+      B.brake(35);
     },
   },
   {
     id: 'steel-vengeance', name: 'Steel Vengeance', station: 'Frontier Station', park: 'Cedar Point',
-    country: '美国 · 俄亥俄', continent: '北美洲', type: 'wood', lat: 41.48, lon: -82.68, jitter: [0, 12],
-    record: '钢木混合纪录打破者 — 27.4 m 落差、4 次倒挂、满程失重。',
+    country: '美国 · 俄亥俄', continent: '北美洲', type: 'steel', lat: 41.48, lon: -82.68, jitter: [0, 12],
+    record: '世界最长钢木混合过山车 — 62 m 提升，90° 落差，4 次倒挂，1,750 m 轨道。',
     opened: 2018, maker: 'Rocky Mountain Construction', duration: 150, maxG: 3.5,
-    desc: '橙红钢轨架在旧木结构之上，90°俯冲后连续四次翻转。1.75公里的疯狂扭转让失重感不断。',
-    stats: { speed: 74, height: 31, length: 1750, inv: 4 },
+    desc: '橙红 I-Box 钢轨架在旧木结构之上：90° 俯冲后是外倾驼峰、零 G 翻滚与失重坡，1.75 公里疯狂扭转。',
+    stats: { speed: 119, height: 62, length: 1750, inv: 4 },
     theme: 'frontier', colors: { rail: 0xd9482b, track: 0x8f2f1c, support: 0x5b4632, car: 0x2b2b2b },
     liftSpeed: 3.8,
     build: (B) => {
-      B.station(45); B.lift(31, 80); B.drop(28, 48);
-      B.hill(14, 75); B.hill(17, 85); B.roll(22, 360);
-      B.hill(12, 78); B.turn(52, 130); B.hill(10, 72);
-      B.corkscrew(7, 1, 15); B.hill(8, 62); B.turn(46, -130);
-      B.hill(7, 58); B.brake(50);
+      // 水平长度/半径整体 × 0.6 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Ride experience」：出站 180° 右转 → 两个小兔坡 → 62 m 链式提升 → 90° 俯冲 61 m
+      // → speed hill → 大 airtime 驼峰 → 左转 35 m 外倾驼峰 → double-up → 零 G 翻滚(1)
+      // → 右倾 wave turn → 零 G 失速翻滚(2) → double-up → 中段刹车 → 急左转 + 短陡落 → 上升左转 + 驼峰
+      // → 小落 + 高速外倾左弯 → 零 G 翻滚(3) → double-up + 外倾左弯 → 零 G 翻滚(4) → 外倾左弯 + 6 个小 airtime 坡 → 末刹
+      B.station(27.4); B.turn(19.5, 180, 0, 1);
+      B.hill(5, 20.7); B.hill(5, 20.7);
+      B.lift(54, 67.1); B.drop(48, 31.7);
+      B.hill(9, 30.5); B.hill(26, 54.9);
+      B.turn(22, 150, 0, 1); B.hill(30, 57.9);
+      B.hill(8, 25.6); B.roll(13.4, 360);
+      B.turn(24.4, -120, 0, 1); B.hill(8, 25.6);
+      B.corkscrew(5.5, 1, 13.4); B.hill(7, 24.4);
+      B.brake(27.4); B.turn(20.7, 150, 0, -1);
+      B.drop(10, 22); B.turn(20.7, 120, 10, 1);
+      B.hill(18, 45.8); B.turn(22, 110, 0, 1);
+      B.drop(6, 20.7); B.turn(19.5, 180, 0, 1);
+      B.roll(13.4, 360); B.hill(10, 22);
+      B.turn(19.5, 180, 0, 1); B.roll(13.4, 360);
+      B.turn(18.3, 180, 0, 1);
+      B.hill(5, 14.6); B.hill(5, 14.6); B.hill(5, 14.6);
+      B.hill(5, 14.6); B.hill(5, 14.6); B.hill(5, 14.6);
+      B.brake(30.5);
     },
   },
   {
     id: 'fury-325', name: 'Fury 325', station: 'Carolina Station', park: 'Carowinds',
     country: '美国 · 北卡罗来纳', continent: '北美洲', type: 'steel', lat: 35.10, lon: -80.94, jitter: [0, 0],
-    record: '世界最高 Giga 过山车之一 — 99 m 提升，154 km/h，5.5G。',
+    record: '世界最高 Giga 过山车 — 99 m 提升、98 m 落差 / 81°，153 km/h，2,012 m，金票奖年度最佳钢制。',
     opened: 2015, maker: 'Bolliger & Mabillard', duration: 95, maxG: 4.0,
-    desc: '青蓝色轨道从99米高塔俯冲，以153km/h穿越南北州界。高速弯与蜂巢主题构成纯粹速度体验。',
-    stats: { speed: 154, height: 99, length: 2010, inv: 0 },
-    theme: 'carolina', colors: { rail: 0x7dd3fc, track: 0x0e7490, support: 0x155e75, car: 0x0891b2 },
+    desc: '325 英尺链条提升后 81° 俯冲，接 58 米桶形弯与跨州界 S 弯、48 米高 91° 马蹄弯、入口蜂巢隧道，尾段双螺旋加双驼峰。',
+    stats: { speed: 153, height: 99, length: 2012, inv: 0 },
+    theme: 'carolina', colors: { rail: 0x7dd3fc, track: 0x0e7490, support: 0xf1f5f9, car: 0x0891b2 },
     liftSpeed: 4.5,
     build: (B) => {
-      B.station(50); B.lift(99, 190); B.drop(93, 185);
-      B.turn(135, 90, 0, 1); B.hill(62, 225);
-      B.turn(125, 180, 0, 1); B.hill(38, 190);
-      B.turn(105, 90, -4, 1); B.hill(24, 150);
-      B.turn(95, 90, 0, -1); B.straight(100);
+      // 水平长度/半径整体 × 0.6 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Ride description」：过移车轨 → 325 ft(99 m) 链条提升 → 320 ft(98 m) 81° 俯冲
+      // → 190 ft(58 m) 桶形弯 → 高速 S 弯跨南北州界 → 越过北入口 → 左转接 91° 马蹄弯（离地 157 ft / 48 m）
+      // → 下潜穿入口步道/蜂巢隧道（hive dive）→ 101 ft(31 m) 第二座左倾斜弯再跨州界
+      // → 直道 → 111 ft(34 m) 驼峰 → 双螺旋回旋（carousel）+ 双驼峰 → 末刹回站
+      B.station(33); B.lift(99, 90); B.drop(98, 27);
+      B.turn(42, 150, 57, 1);
+      B.turn(51, 60, -20, -1); B.turn(51, 60, -14, 1);
+      B.turn(39.6, 90, 0, -1);
+      B.turn(36, 180, 24, -1);
+      B.drop(42, 54);
+      B.turn(34.8, 90, 25, -1);
+      B.straight(36);
+      B.drop(12, 36); B.hill(15, 96);
+      B.helix(22.8, 2, -19, 1);
+      B.hill(14, 84); B.hill(10, 78);
+      B.brake(66);
     },
   },
   {
@@ -955,30 +1045,56 @@ const COASTERS = [
     record: '最高双弹射过山车 — 0→112 km/h，47 m 高，穿越迅猛龙围场。',
     opened: 2021, maker: 'Intamin', duration: 90, maxG: 4.55,
     desc: '两次LSM弹射将列车推至112km/h，冲上47米高顶帽。迅猛龙追逐中完成四次翻转与湖面翻滚。',
-    stats: { speed: 112, height: 47, length: 1430, inv: 2 },
+    stats: { speed: 112, height: 47, length: 1400, inv: 4 },
     theme: 'tropical', colors: { rail: 0xf5f5f4, track: 0x2b3a42, support: 0x8a9aa3, car: 0x1f6f5c },
     launchSpeed: 112 / 3.6,
     build: (B) => {
-      B.station(45); B.launch(150); B.hill(47, 200);
-      B.turn(60, 120, 0, 1); B.launch(85); B.roll(30, 360);
-      B.hill(30, 165); B.turn(55, -120, 6, 1);
-      B.hill(18, 125); B.brake(55);
+      // 按 Wikipedia「Layout」：S 弯 → 第 1 弹射(0→80 km/h) → immelmann(1) → dive loop(2) → 钻过自身 S 弯(拍摄点)
+      // → 外侧高倾角弯 → off-axis airtime hill → 岩石间回头弯 → 下坡 S 弯 → 高倾角弯 → 外倾坡 → 隧道内第 2 弹射(64→113 km/h)
+      // → 47 m 高帽坡 + 80° 俯冲 → 30 m zero-g stall(3) → 125° 高倾角弯 → 倾斜 airtime hill → 133° 高倾角弯 → speed hill
+      // → 水面上 Mosasaurus Roll(4) → off-axis airtime hill → 末刹
+      B.station(40);
+      B.turn(26, 60, 0, 1);
+      B.launch(45);
+      B.loop(12);
+      B.loop(11);
+      B.turn(26, 90, 0, 1);
+      B.hill(16, 70);
+      B.turn(24, 180, 0, 1);
+      B.turn(26, 90, 0, -1);
+      B.turn(28, 120, 0, -1);
+      B.hill(10, 80);
+      B.turn(26, 90, 0, 1);
+      B.launch(65);
+      B.hill(47, 95);
+      B.corkscrew(10, 1, 30);
+      B.turn(28, 125, 0, -1);
+      B.hill(12, 65);
+      B.turn(28, 133, 0, -1);
+      B.hill(8, 50);
+      B.roll(28, 360);
+      B.hill(8, 55);
+      B.brake(40);
     },
   },
   {
     id: 'red-force', name: 'Red Force', station: 'Red Force Station', park: 'PortAventura World',
     country: '西班牙 · 塔拉戈纳', continent: '欧洲', type: 'launch', lat: 41.19, lon: 1.16, jitter: [0, 0],
-    record: '欧洲最快最高过山车 — 180 km/h，112 m 垂直塔。',
+    record: '欧洲最高 · 最快过山车 — 112 m 高帽坡，5 秒 LSM 弹射至 180 km/h。',
     opened: 2017, maker: 'Intamin', duration: 39, maxG: 4.5,
-    desc: '红色支撑托起112米垂直塔，5秒弹射至180km/h。短暂而暴烈的爬升与俯冲令人窒息。',
+    desc: 'LSM 5 秒弹射至 180 km/h，冲上 112 米高帽坡：上升与下降各扭转 90°，回程与弹射段平行反向，再平刹、小 airtime 坡、末刹。',
     stats: { speed: 180, height: 112, length: 880, inv: 0 },
     theme: 'mediterranean', colors: { rail: 0xe11d48, track: 0x9f1239, support: 0xf1f5f9, car: 0xd6194e },
     launchSpeed: 180 / 3.6,
     build: (B) => {
-      B.station(50); B.launch(270);
-      B.hill(112, 330); B.hill(32, 200);
-      B.turn(105, 180, 0, 1); B.hill(18, 150);
-      B.brake(80);
+      // 按 Wikipedia「Ride experience」：LSM 弹射 0→180 → 冲上 112 m 高帽坡（**不能用 lift**：lift 段被锁在链速 ~15 km/h，
+      // 会把弹射动能吃掉变成慢慢爬坡；用 hill 让物理自由滑行：冲上去削峰过顶再俯冲下来）→ 平直刹车段 → 小 airtime 坡 → 末刹
+      // （真实：上升/下降各扭转 90°，回程与弹射段平行反向；builder 没有竖直扭转，用 hill 近似高帽坡 + close 回站）
+      B.station(40); B.launch(150);
+      B.hill(112, 90);
+      B.brake(50); B.turn(28, 180, 0, 1);
+      B.straight(10); B.hill(10, 56);
+      B.brake(50);
     },
   },
   {
@@ -1020,35 +1136,60 @@ const COASTERS = [
   {
     id: 'el-toro', name: 'El Toro', station: 'Plaza del Toro', park: 'Six Flags Great Adventure',
     country: '美国 · 新泽西', continent: '北美洲', type: 'wood', lat: 40.14, lon: -74.44, jitter: [10, 0],
-    record: '世界最陡木质下降之一 — 76°，113 km/h，纯木质失重弹跳。',
+    record: '世界最陡木质下降之一 — 76°，113 km/h，1,300 m 预制木轨。',
     opened: 2006, maker: 'Intamin', duration: 102, maxG: 4.5,
-    desc: '预制木轨带来钢轨般顺滑，76°陡降直插谷底。连续驼峰与-2g弹射坡道是木质经典。',
-    stats: { speed: 113, height: 55, length: 1100, inv: 0 },
+    desc: '预制木轨带来钢轨般顺滑：出站左转入结构，缆索提升 55 米后 76° 陡降贴轨“切头”，两座大驼峰接 -2G 弹射坡道与末端扭麻花。',
+    stats: { speed: 113, height: 55, length: 1300, inv: 0 },
     theme: 'pineforest', colors: { rail: 0xc0a37a, track: 0x8a6a48, support: 0x6b5238, car: 0x8b1e1e },
-    liftSpeed: 4.0,
+    liftSpeed: 5.8,
     build: (B) => {
-      B.station(45); B.lift(55, 120); B.drop(52, 62);
-      B.hill(31, 95); B.turn(62, 120, 0, 1);
-      B.hill(25, 100); B.turn(56, -120, 0, 1);
-      B.hill(17, 92); B.turn(52, 180, 0, 1);
-      B.hill(11, 82); B.brake(50);
+      // 水平长度/半径整体 × 0.6 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Ride layout」：出站左转穿过结构 → 55 m 缆索提升（约 13 mph）→ 短暂前直 + 顶部 180° 左转
+      // → 76° 陡降 54 m（贴近上方轨道 headchopper）→ 34 m 驼峰 → 30 m 驼峰 → 180° 下倾右转 → 左倾弯
+      // → 掠过站台与湖边的小坡 → 再转 + -2G 弹射坡（跨过原 Rolling Thunder 轨道）→ 拧麻花段 → 小 S 弯驼峰 → 刹车
+      B.station(28.8); B.turn(19.2, -90, 0, 1);
+      B.lift(47, 76.8); B.straight(11.5); B.turn(21.8, 180, 0, -1);
+      B.drop(47, 21.8);
+      B.hill(30, 51.2); B.hill(26, 48.6);
+      B.turn(24.3, 180, 0, 1); B.turn(23, 180, 0, -1);
+      B.hill(16, 38.4); B.turn(21.8, 120, 0, 1);
+      B.hill(20, 44.8);
+      B.turn(17.9, -90, 0, 1); B.turn(16.6, 90, 0, -1);
+      B.turn(17.9, 120, 0, 1); B.hill(10, 30.7);
+      B.hill(8, 25.6); B.turn(16.6, 60, 0, -1);
+      B.hill(8, 25.6); B.turn(16.6, -60, 0, 1);
+      B.brake(28.8);
     },
   },
   {
     id: 'the-beast', name: 'The Beast', station: 'Beast Station', park: 'Kings Island',
     country: '美国 · 俄亥俄', continent: '北美洲', type: 'wood', lat: 39.34, lon: -84.27, jitter: [0, -10],
-    record: '世界最长木质过山车之一 — 2,260 m 穿越森林，105 km/h。',
+    record: '世界最长木质过山车 — 2,244 m 穿越森林，两段提升，105 km/h。',
     opened: 1979, maker: 'Kings Island (in-house)', duration: 250, maxG: 3.6,
-    desc: '木制巨兽在俄亥俄山林中蜿蜒2.2公里，两次提升穿越隧道。夜间乘坐如坠入黑暗森林。',
-    stats: { speed: 105, height: 33, length: 2260, inv: 0 },
+    desc: '木制巨兽在俄亥俄山林中蜿蜒 2.2 公里：两段链式提升、两条地下隧道、53° 俯冲与标志性双螺旋，夜间如坠黑暗森林。',
+    stats: { speed: 105, height: 34, length: 2244, inv: 0 },
     theme: 'deepforest', colors: { rail: 0xb9a27e, track: 0x7a5f42, support: 0x5c4630, car: 0x5b3a1e },
     liftSpeed: 3.7,
     build: (B) => {
-      B.station(45); B.lift(33, 92); B.drop(30, 72);
-      B.turn(52, 180, 0, 1); B.hill(20, 125);
-      B.turn(46, 180, 0, -1); B.hill(15, 108);
-      B.turn(42, -90, -2, 1); B.hill(11, 95);
-      B.turn(62, 180, 0, 1); B.hill(9, 90); B.brake(60);
+      // 水平长度/半径整体 × 0.8 缩放（高度/落差保持真实）——让 build 总长贴近真实长度
+      // 按 Wikipedia「Layout」：出站右转穿过 switch track → 小左转 → 第 1 段链式提升 34 m → 53° 俯冲入 38 m 地下隧道
+      // → 急左转 + 19 m airtime 驼峰 → 爬升右转进带 trim 的刹车棚 → 右转穿林 → 偏左入 82 m 第 2 条隧道 → 偏右
+      // → 略上倾的急右转 → 降-升过 trim → 第 2 段提升 33 m → 左转 → 18.5° 缓降 → 逆时针两圈双螺旋（含两条隧道）
+      // → 末尾小坡 → 末刹
+      B.station(36.9); B.turn(24.6, 90, 0, 1);
+      B.straight(24.6); B.turn(23, -90, 0, 1);
+      B.lift(26, 65.6); B.drop(26, 27.9);
+      B.turn(24.6, -110, 0, -1); B.hill(19, 57.4); B.hill(14, 65.6);
+      B.turn(26.2, 90, 0, 1); B.straight(49.2);
+      B.turn(27.9, 120, 0, -1); B.turn(24.6, -60, 0, 1);
+      B.straight(82); B.turn(26.2, 90, 0, 1);
+      B.turn(23, 120, 0, 1); B.hill(12, 49.2);
+      B.straight(32.8); B.turn(31.2, 180, 0, 1);
+      B.lift(20, 57.4); B.turn(24.6, 90, 0, -1);
+      B.drop(20, 61.5);
+      B.helix(36.1, 2, 0, 1);
+      B.hill(9, 57.4); B.turn(27.9, 180, 0, 1);
+      B.brake(49.2);
     },
   },
   {
