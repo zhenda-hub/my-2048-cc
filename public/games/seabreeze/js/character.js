@@ -48,17 +48,10 @@ export function createPlayer(scene, col, look = 'man') {
   // head
   const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
   const skull = add(head, new THREE.SphereGeometry(0.135, 14, 10), mSkin, 0, 0, 0); skull.scale.set(0.95, 1.06, 1.0);
-  // hair: smooth cap + scalloped fringe (three rounded lobes, middle one hangs lower) + back/sides to ear level
-  add(head, new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.40), mHair, 0, 0.02, -0.01);
-  add(head, new THREE.SphereGeometry(0.141, 16, 10, Math.PI * 0.95, Math.PI * 1.1, 0, Math.PI * 0.52), mHair, 0, 0.02, -0.01);
-  for (const [fx, fy, fz] of [[-0.058, 0.086, 0.084], [0, 0.076, 0.099], [0.058, 0.086, 0.084]]) {
-    const lobe = add(head, new THREE.SphereGeometry(0.042, 10, 8), mHair, fx, fy, fz);
-    lobe.scale.set(1.35, 0.9, 0.45);
-  }
-  // face: ears + dot eyes + small nose + flat mouth, each half-embedded in the skull so nothing floats
+  // face: ears + dot eyes + small nose + flat mouth, each half-embedded in the skull
   for (const sx of [-1, 1]) {
-    const ear = add(head, new THREE.SphereGeometry(0.032, 8, 6), mSkin, sx * 0.125, -0.005, -0.005);
-    ear.scale.set(0.42, 1.0, 0.72);
+    const ear = add(head, new THREE.SphereGeometry(0.03, 8, 6), mSkin, sx * 0.121, -0.008, -0.004);
+    ear.scale.set(0.34, 0.9, 0.62);
     const eye = add(head, new THREE.SphereGeometry(0.02, 10, 8), mPupil, sx * 0.046, 0.022, 0.119);
     eye.scale.set(0.9, 1.2, 0.6);
     add(head, new THREE.SphereGeometry(0.005, 6, 4), mGlint, sx * 0.046 - 0.006, 0.032, 0.131);
@@ -67,20 +60,29 @@ export function createPlayer(scene, col, look = 'man') {
   nose.scale.set(1, 0.85, 0.9);
   const mouth = add(head, new THREE.SphereGeometry(0.026, 10, 6), mMouth, 0, -0.07, 0.112);
   mouth.scale.set(1, 0.32, 0.4);
-  const manOnly = [
-    add(head, new THREE.CylinderGeometry(0.2, 0.21, 0.03, 14), mHat, 0, 0.125, 0), // sun hat brim
-    add(head, new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), mHat, 0, 0.17, 0),
-  ];
-  // woman-only: no hat — long back hair to the shoulders, two face-framing locks, a hair clip
+  // hair = crown cap (its front edge IS the hairline) + a back/sides shell that wraps the skull but leaves the
+  // face window open. The head stays the plain skull sphere, so the side profile is a round head — only the
+  // nose sticks out (no muzzle / no protruding face ellipsoid).
+  const mkShell = (phiStart, phiLen, thStart, thLen) => {
+    const m = add(head, new THREE.SphereGeometry(0.146, 20, 12, phiStart, phiLen, thStart, thLen), mHair, 0, 0.005, -0.005);
+    m.scale.set(0.94, 1.0, 0.98);
+    return m;
+  };
+  const hairCap = mkShell(0, Math.PI * 2, 0, Math.PI * 0.34);
+  hairCap.rotation.z = 0.07;                                   // slightly parted hairline
+  // man: short hair — sides/back shell cut at ear level
+  const manOnly = [mkShell(Math.PI * 0.70, Math.PI * 1.60, Math.PI * 0.30, Math.PI * 0.18)];
+  // woman: longer shell down to the shoulders + back mass + strands framing the face
   const womanOnly = [
-    add(head, new THREE.SphereGeometry(0.145, 14, 10, Math.PI * 0.98, Math.PI * 1.04, Math.PI * 0.45, Math.PI * 0.5), mHair, 0, 0, -0.02),
+    mkShell(Math.PI * 0.70, Math.PI * 1.60, Math.PI * 0.30, Math.PI * 0.32),
+    add(head, new THREE.SphereGeometry(0.15, 16, 12), mHair, 0, -0.06, -0.04),
   ];
+  womanOnly[1].scale.set(0.92, 1.0, 0.6);
   for (const sx of [-1, 1]) {
-    const lock = add(head, new THREE.SphereGeometry(0.048, 8, 8), mHair, sx * 0.112, -0.065, 0.04);
-    lock.scale.set(0.45, 1.7, 0.7);
+    const lock = add(head, new THREE.SphereGeometry(0.04, 8, 10), mHair, sx * 0.105, -0.09, 0.052);
+    lock.scale.set(0.5, 1.9, 0.7);
     womanOnly.push(lock);
   }
-  womanOnly.push(add(head, new THREE.SphereGeometry(0.022, 8, 6), mShirt, 0.098, 0.088, 0.055)); // hair clip
   // limbs
   const mkArm = (sx) => {
     const arm = new THREE.Group(); arm.position.set(sx * 0.265, 0.42, 0); torso.add(arm);
