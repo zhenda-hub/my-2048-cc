@@ -26,7 +26,8 @@ export function createPlayer(scene, col) {
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, ...o });
   const mSkin = mat(0xf0c097, { roughness: 0.7 }), mShirt = mat(0xe2604c), mShirt2 = mat(0xfff3dd), mShorts = mat(0x22395f),
     mShoe = mat(0xf6f2e8), mSole = mat(0xd94f3d), mHair = mat(0x3a2a22, { roughness: 0.9 }), mPack = mat(0x1f8a86),
-    mHat = mat(0xf2b84b), mGlass = mat(0x14202e, { roughness: 0.15, metalness: 0.6 });
+    mHat = mat(0xf2b84b), mPupil = mat(0x241a16, { roughness: 0.25 }),
+    mGlint = mat(0xffffff, { roughness: 0.1 }), mMouth = mat(0x8a3a30);
   const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = false; parent.add(mesh); return mesh; };
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
@@ -44,9 +45,21 @@ export function createPlayer(scene, col) {
   // head
   const head = new THREE.Group(); head.position.set(0, 0.62, 0); torso.add(head);
   const skull = add(head, new THREE.SphereGeometry(0.135, 14, 10), mSkin, 0, 0, 0); skull.scale.set(0.95, 1.06, 1.0);
-  const hair = add(head, new THREE.SphereGeometry(0.14, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mHair, 0, 0.02, -0.01);
-  add(head, B(0.2, 0.05, 0.05), mGlass, 0, 0.03, 0.115);     // sunglasses
-  add(head, new THREE.SphereGeometry(0.035, 6, 5), mSkin, 0, -0.03, 0.13); // nose
+  const hair = add(head, new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.40), mHair, 0, 0.02, -0.01);
+  // back + sides only, down to ear level: hairline is higher at the front than at the sides (no bowl cut)
+  add(head, new THREE.SphereGeometry(0.141, 16, 10, Math.PI * 0.95, Math.PI * 1.1, 0, Math.PI * 0.52), mHair, 0, 0.02, -0.01);
+  // face: ears + dot eyes + small nose + flat mouth, each half-embedded in the skull so nothing floats
+  for (const sx of [-1, 1]) {
+    const ear = add(head, new THREE.SphereGeometry(0.032, 8, 6), mSkin, sx * 0.125, -0.005, -0.005);
+    ear.scale.set(0.42, 1.0, 0.72);
+    const eye = add(head, new THREE.SphereGeometry(0.02, 10, 8), mPupil, sx * 0.046, 0.022, 0.119);
+    eye.scale.set(0.9, 1.2, 0.6);
+    add(head, new THREE.SphereGeometry(0.005, 6, 4), mGlint, sx * 0.046 - 0.006, 0.032, 0.131);
+  }
+  const nose = add(head, new THREE.SphereGeometry(0.026, 8, 6), mSkin, 0, -0.018, 0.132);
+  nose.scale.set(1, 0.85, 0.9);
+  const mouth = add(head, new THREE.SphereGeometry(0.026, 10, 6), mMouth, 0, -0.07, 0.112);
+  mouth.scale.set(1, 0.32, 0.4);
   add(head, new THREE.CylinderGeometry(0.2, 0.21, 0.03, 14), mHat, 0, 0.125, 0); // sun hat brim
   add(head, new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), mHat, 0, 0.17, 0);
   // limbs
