@@ -149,7 +149,11 @@
       else if (el.webkitRequestFullscreen) p = el.webkitRequestFullscreen();
       else { if (!quiet) showToast(); return false; }
       if (p && typeof p.then === 'function') {
-        p.then(sync, function () { if (!quiet && !isOn()) showToast(); });
+        p.then(sync, function () {
+          /* 自动请求被拒（例如触摸设备 pointerdown 还没拿到用户激活）→ 允许下一次点击重试 */
+          if (quiet) autoTried = false;
+          else if (!isOn()) showToast();
+        });
       }
       sync();
       return true;
@@ -180,20 +184,26 @@
     enter(true);
   }
   /* 用 pointerdown（而非 click）：手指一碰就进全屏，不用等抬手；click 作为老浏览器兜底 */
-  var EV = ('PointerEvent' in window) ? 'pointerdown' : 'click';
+  /* pointerdown 抢先（手指一碰就进全屏）；同时听 click 兜底 —— 触摸设备上 pointerdown 可能还没拿到
+     用户激活（被拒后上面会把 autoTried 复位），click 时一定有了，重试即可成功 */
+  var EVS = ('PointerEvent' in window) ? ['pointerdown', 'click'] : ['click'];
   if (cfg.auto === 'gesture') {
-    document.addEventListener(EV, function (e) {
-      var t = e.target;
-      if (t && t.closest && t.closest('button, a, input, select, textarea, #fsKitBtn')) return;
-      tryAuto();
-    }, true);
+    EVS.forEach(function (evName) {
+      document.addEventListener(evName, function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest('button, a, input, select, textarea, #fsKitBtn')) return;
+        tryAuto();
+      }, true);
+    });
   }
   /* 选择器可与 gesture 同时生效：点开始按钮也立即全屏（按钮本身被 gesture 排除） */
   if (cfg.autoSelector) {
-    document.addEventListener(EV, function (e) {
-      var t = e.target;
-      if (t && t.closest && t.closest(cfg.autoSelector)) tryAuto();
-    }, true);
+    EVS.forEach(function (evName) {
+      document.addEventListener(evName, function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest(cfg.autoSelector)) tryAuto();
+      }, true);
+    });
   }
 
   sync();

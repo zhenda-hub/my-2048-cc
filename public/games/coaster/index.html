@@ -403,12 +403,17 @@ body:has(#rideScreen.active) #backlib{display:none}
   background:transparent;border:0;border-radius:0}
 #btnMapTop:hover,#btnMapTop:active{opacity:1;background:transparent}
 .ride-head{padding-left:calc(var(--s)*9.2)}
-.ride-head>.ride-tools{margin-left:auto;margin-right:calc(var(--hide-w) + var(--s)*0.62);display:flex;align-items:center;gap:calc(var(--s)*0.62);flex:none}
+.ride-head{padding-right:calc(var(--hide-w) + var(--s)*2.2)}
 /* 清屏钮钉在屏幕右上角（头部 padding 位置），不随头部按钮排走 */
 .hide-btn{position:absolute;top:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px));
   right:calc(calc(var(--s)*1.24) + env(safe-area-inset-right, 0px));z-index:12;
   width:var(--hide-w);display:inline-flex;align-items:center;justify-content:center}
-.map-toolbar button.fs-btn.on{color:var(--teal);border-color:rgba(94,234,212,.45);background:rgba(94,234,212,.12)}
+/* 全屏钮只在游戏首页（地图页）：固定屏幕右上角（地图框外）；乘坐页不再放全屏按钮 */
+#btnFsMap{position:fixed;top:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px));
+  right:calc(calc(var(--s)*1.24) + env(safe-area-inset-right, 0px));z-index:40}
+body:has(#rideScreen.active) #btnFsMap{display:none}
+/* 宽屏 topstats 在右上角：给固定的全屏钮让出位置 */
+@media (min-width:1101px){ .topbar{padding-right:calc(calc(var(--s)*1.42) + calc(var(--fs)*3.8))} }
 /* module（含 691KB three）就绪前，页面上所有控件都还没有监听器：先置灰不响应，
    启动完摘掉 .notready。否则就是「点了没反应，过一会才能点」。
    长征/跑酷是给开始按钮排队点击；这边入口控件是动态生成的 chip、数量多，统一按未就绪处理更省事 */
@@ -435,7 +440,6 @@ body.hud-hidden .hud,
 body.hud-hidden #ridePanel,
 body.hud-hidden .ride-title,
 body.hud-hidden #btnMapTop,
-body.hud-hidden .ride-tools,
 body.hud-hidden #backlib{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 body.hud-hidden #btnHideHud{opacity:.55}
 body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opacity:1}
@@ -502,6 +506,9 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
     <div class="topstats"><i></i>16 条传奇轨道<span style="opacity:.4">/</span>3 大洲<span style="opacity:.4">/</span>实时物理</div>
   </header>
 
+  <!-- 地图页的全屏钮：钉在屏幕右上角（地图框之外），与乘坐页的清屏钮同一角落位 -->
+  <button class="ghost-btn fs-btn" id="btnFsMap" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤡ 退出</span></span></button>
+
   <main class="map-stage">
     <div class="map-frame">
       <div id="mapViewport">
@@ -511,7 +518,6 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
         <button id="zoomIn" title="放大" aria-label="放大">+</button>
         <button id="zoomOut" title="缩小" aria-label="缩小">−</button>
         <button id="zoomReset" title="重置" aria-label="重置视图">⟲</button>
-        <button class="fs-btn" id="btnFsMap" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶</span><span class="fs-i" data-f="on">⤡</span></span></button>
       </div>
       <div class="map-hint">拖动平移 · 滚轮缩放 · 点击标记开始乘坐</div>
     </div>
@@ -550,9 +556,6 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
     <div class="ride-title">
       <h2 id="rideName">—</h2>
       <p id="rideMeta">—</p>
-    </div>
-    <div class="ride-tools">
-      <button class="fs-btn ghost-btn" id="btnFsRide" type="button" title="进入全屏，隐藏手机状态栏与浏览器地址栏" aria-label="进入全屏" aria-pressed="false"><span class="fs-lbl"><span class="fs-i" data-f="off">⛶ 全屏</span><span class="fs-i" data-f="on">⤡ 退出</span></span></button>
     </div>
   </header>
 
