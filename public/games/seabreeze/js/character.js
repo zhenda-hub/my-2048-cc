@@ -22,7 +22,10 @@ const SWIM_ENTER = 0.95, SWIM_EXIT = 0.72;
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
-export function createPlayer(scene, col) {
+const LOOK_MAN = { skin: 0xf0c097, shirt: 0xe2604c, shirt2: 0xfff3dd, shorts: 0x22395f, pack: 0x1f8a86, hat: 0xf2b84b, hair: 0x3a2a22, shoe: 0xf6f2e8, sole: 0xd94f3d };
+const LOOK_WOMAN = { skin: 0xf4c9a4, shirt: 0xf27c9a, shirt2: 0xfff3dd, shorts: 0x2f4a7a, pack: 0x7d5bb5, hat: 0xf2b84b, hair: 0x5a2f24, shoe: 0xf6f2e8, sole: 0xd94f3d };
+
+export function createPlayer(scene, col, look = 'man') {
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, ...o });
   const mSkin = mat(0xf0c097, { roughness: 0.7 }), mShirt = mat(0xe2604c), mShirt2 = mat(0xfff3dd), mShorts = mat(0x22395f),
     mShoe = mat(0xf6f2e8), mSole = mat(0xd94f3d), mHair = mat(0x3a2a22, { roughness: 0.9 }), mPack = mat(0x1f8a86),
@@ -64,8 +67,20 @@ export function createPlayer(scene, col) {
   nose.scale.set(1, 0.85, 0.9);
   const mouth = add(head, new THREE.SphereGeometry(0.026, 10, 6), mMouth, 0, -0.07, 0.112);
   mouth.scale.set(1, 0.32, 0.4);
-  add(head, new THREE.CylinderGeometry(0.2, 0.21, 0.03, 14), mHat, 0, 0.125, 0); // sun hat brim
-  add(head, new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), mHat, 0, 0.17, 0);
+  const manOnly = [
+    add(head, new THREE.CylinderGeometry(0.2, 0.21, 0.03, 14), mHat, 0, 0.125, 0), // sun hat brim
+    add(head, new THREE.CylinderGeometry(0.115, 0.135, 0.1, 14), mHat, 0, 0.17, 0),
+  ];
+  // woman-only: no hat — long back hair to the shoulders, two face-framing locks, a hair clip
+  const womanOnly = [
+    add(head, new THREE.SphereGeometry(0.145, 14, 10, Math.PI * 0.98, Math.PI * 1.04, Math.PI * 0.45, Math.PI * 0.5), mHair, 0, 0, -0.02),
+  ];
+  for (const sx of [-1, 1]) {
+    const lock = add(head, new THREE.SphereGeometry(0.048, 8, 8), mHair, sx * 0.112, -0.065, 0.04);
+    lock.scale.set(0.45, 1.7, 0.7);
+    womanOnly.push(lock);
+  }
+  womanOnly.push(add(head, new THREE.SphereGeometry(0.022, 8, 6), mShirt, 0.098, 0.088, 0.055)); // hair clip
   // limbs
   const mkArm = (sx) => {
     const arm = new THREE.Group(); arm.position.set(sx * 0.265, 0.42, 0); torso.add(arm);
@@ -762,6 +777,17 @@ const _ikE = new THREE.Euler(), _ikQ = new THREE.Quaternion(), _ikM = new THREE.
   P.balloonWorldPos = () => { const v = new THREE.Vector3(0.6, 2.6, 0); return balloons.localToWorld(v); };
   // world positions of the two hand centres (used to verify the handlebar grip pose)
   P.hands = () => [AL.hand.getWorldPosition(new THREE.Vector3()), AR.hand.getWorldPosition(new THREE.Vector3())];
+  // character looks: same skeleton/rig, only colours + man/woman hair & hat swap
+  P.setLook = (v) => {
+    const w = v === 'woman', L = w ? LOOK_WOMAN : LOOK_MAN;
+    mSkin.color.setHex(L.skin); mShirt.color.setHex(L.shirt); mShirt2.color.setHex(L.shirt2);
+    mShorts.color.setHex(L.shorts); mPack.color.setHex(L.pack); mHat.color.setHex(L.hat);
+    mHair.color.setHex(L.hair); mShoe.color.setHex(L.shoe); mSole.color.setHex(L.sole);
+    for (const o of manOnly) o.visible = !w;
+    for (const o of womanOnly) o.visible = w;
+    return v;
+  };
+  P.setLook(look);
   P.teleport(0, 123.2, Math.PI);
   return P;
 }
