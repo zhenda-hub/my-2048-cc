@@ -351,6 +351,13 @@ h1,h2,h3,p{margin:0}
   /* 底栏满宽渐隐条本来就矮，不再缩放（缩放会跟贴边位置对不上） */
   /* 矮屏菜单向上展开不能顶出屏幕，限高可滚 */
   .weather-menu{max-height:calc(100vh - var(--fs)*5.2);overflow-y:auto}
+  /* 矮屏横屏（手机 844×390 / 667×375）：底部名录原本 16 个 chip 铺成 4 行吃掉 53% 屏高，
+     把地图框压成 231×97。这里改成单行横向滑动 + 收紧顶栏/间距，把高度还给地图。 */
+  .chiprail{padding:calc(var(--s)*0.62) calc(var(--s)*1.42) calc(calc(var(--s)*0.7) + env(safe-area-inset-bottom, 0px));gap:calc(var(--s)*0.4)}
+  .chiprow{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:calc(var(--s)*0.53)}
+  .topbar{padding:calc(var(--s)*0.62) calc(var(--s)*1.42) calc(var(--s)*0.5)}
+  .map-stage{margin-top:calc(var(--s)*0.5)}
+  .map-hint{display:none}   /* 矮屏提示文字也占行，拿掉 */
 }
 @media (max-width: 600px){
   /* 手机：标题不再居中（居中会顶到 #backlib 底下），改成排在它右边、只留一行；
