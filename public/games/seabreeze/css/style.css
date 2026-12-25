@@ -133,7 +133,7 @@ body.touch #jet-warn .jw-text { position: absolute; left: 0; top: 0; width: 0; h
 #jet-warn .jw-dist { flex: none; font-variant-numeric: tabular-nums; color: #ffd27a; white-space: nowrap; }
 body.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 10.2 + var(--tip-drop, 0px)); }
 
-#infocard { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.9)); width: min(calc(var(--s) * 32), 46vw); max-height: min(56dvh, calc(var(--s) * 30)); overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) calc(var(--s) * 4.4) var(--s3) var(--s4); background: var(--panel); border-radius: var(--r-lg); border: 1px solid var(--line); border-left: 4px solid var(--coral); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 200ms ease-out, transform 200ms ease-out; }
+#infocard { position: absolute; top: calc(var(--s) * 12); left: 50%; transform: translate(-50%, calc(var(--s) * -0.9)); width: min(calc(var(--s) * 32), 46vw); max-height: min(56vh, calc(var(--s) * 30)); max-height: min(56dvh, calc(var(--s) * 30)); overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) calc(var(--s) * 4.4) var(--s3) var(--s4); background: var(--panel); border-radius: var(--r-lg); border: 1px solid var(--line); border-left: 4px solid var(--coral); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 200ms ease-out, transform 200ms ease-out; }
 #infocard.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
 #info-close { position: absolute; top: calc(var(--s) * 0.3); right: calc(var(--s) * 0.3); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--s) * 3.9); height: calc(var(--s) * 3.9); padding: 0; font: inherit; font-size: calc(var(--s) * 1.6); line-height: 1; font-weight: 800; color: var(--cream); background: rgba(255,246,224,0.1); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }
 #info-close:hover { background: rgba(255,246,224,0.2); border-color: var(--mustard); }
@@ -347,7 +347,7 @@ body.touch .minimap-cap { display: none; }
   body.touch #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 16.2 + var(--tip-drop, 0px)); max-width: min(calc(var(--s) * 34), 80vw); }
 }
 /* touch: info card becomes a bottom drawer, close to the safe area, scrollable inside, ≤38dvh */
-body.touch #infocard { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 38dvh; transform: translateY(100%); border-radius: var(--r-lg) var(--r-lg) 0 0; border-left: 1px solid var(--line); border-top: 4px solid var(--coral); padding: var(--s3) calc(var(--s) * 4.6) calc(var(--s3) + env(safe-area-inset-bottom, 0px)) var(--s4); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+body.touch #infocard { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 38vh; max-height: 38dvh; transform: translateY(100%); border-radius: var(--r-lg) var(--r-lg) 0 0; border-left: 1px solid var(--line); border-top: 4px solid var(--coral); padding: var(--s3) calc(var(--s) * 4.6) calc(var(--s3) + env(safe-area-inset-bottom, 0px)) var(--s4); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 body.touch #infocard.show { transform: translateY(0); }
 body.touch #info-close { top: calc(var(--s) * 0.35); right: calc(var(--s) * 0.35); }
 /* drawer open on touch: prompt / toast / joystick / action buttons step aside so nothing overlaps the drawer */
@@ -419,7 +419,7 @@ body.touch #prompt.suppressed, body.touch #toast .toast-i.suppressed, body.touch
 #help { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(6,16,30,0.62); z-index: 20; padding: var(--s5); opacity: 0; visibility: hidden; pointer-events: none; }
 #help.show { opacity: 1; visibility: visible; pointer-events: auto; }
 #help:not(.show) button { pointer-events: none; }
-.help-card { position: relative; display: flex; flex-direction: column; width: min(calc(var(--s) * 44), 94vw); max-height: 88dvh; overflow: hidden; background: var(--cream); color: var(--ink); border-radius: calc(var(--s) * 1.4); box-shadow: 0 20px 60px rgba(0,0,0,0.5); border-top: 8px solid var(--coral); }
+.help-card { position: relative; display: flex; flex-direction: column; width: min(calc(var(--s) * 44), 94vw); max-height: 88vh; max-height: 88dvh; overflow: hidden; background: var(--cream); color: var(--ink); border-radius: calc(var(--s) * 1.4); box-shadow: 0 20px 60px rgba(0,0,0,0.5); border-top: 8px solid var(--coral); }
 .help-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain; padding: var(--s5) var(--s5) var(--s3); }
 .help-foot { flex: none; display: flex; justify-content: center; padding: var(--s2) var(--s5) calc(var(--s) * 1.75); background: var(--cream); border-top: 1px solid rgba(16, 38, 63, 0.14); box-shadow: 0 -8px 18px rgba(255, 246, 224, 0.9); }
 .help-lead { margin: 0 0 var(--s4); font-size: calc(var(--s) * 1.15); line-height: 1.65; color: #2a3546; overflow-wrap: anywhere; }

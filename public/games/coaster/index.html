@@ -88,7 +88,7 @@ h1,h2,h3,p{margin:0}
 
 .map-stage{position:relative;flex:1 1 auto;min-height:0;margin:calc(var(--s)*1.24) calc(var(--s)*1.24) 0;display:flex;align-items:center;justify-content:center;z-index:2;container-type:size}
 /* 宽高都吃满：宽取 100%，高取不超过容器高的最大 2:1 框（--map-ar 由 buildMap 写入） */
-.map-frame{position:relative;width:min(100%, calc(100cqh * var(--map-ar, 2)));aspect-ratio:var(--map-ar, 2);
+.map-frame{position:relative;width:100%;aspect-ratio:var(--map-ar, 2);
   border-radius:20px;border:1px solid var(--line);
   background:linear-gradient(180deg,rgba(9,17,29,.86),rgba(5,9,16,.96));
   box-shadow:0 40px 90px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.05);
@@ -99,6 +99,8 @@ h1,h2,h3,p{margin:0}
 #mapViewport svg{position:absolute;inset:0;width:100%;height:100%;display:block;
   transform-origin:50% 50%;cursor:grab;will-change:transform}
 #mapViewport.dragging svg{cursor:grabbing}
+/* 容器查询单位 cqh 只在 105+ 支持；老 WebView 会因 calc 里带 var() 整条失效，故用 @supports 单独覆盖 */
+@supports (width: 1cqh) { .map-frame{width:min(100%, calc(100cqh * var(--map-ar, 2)));} }
 .map-toolbar{position:absolute;top:calc(var(--s)*1.24);right:calc(var(--s)*1.24);display:flex;gap:calc(var(--s)*0.53);z-index:6}
 .map-toolbar button{width:calc(var(--s)*2.83);height:calc(var(--s)*2.83);border-radius:9px;border:1px solid var(--line);
   background:rgba(8,14,24,.75);color:var(--muted);font-size:calc(var(--fs)*0.88);line-height:1;
