@@ -741,7 +741,15 @@ export function buildPark(ctx) {
     for (const [lx, lz] of [[-3.2, -24], [7.2, -24], [-3.2, -36], [7.2, -36], [-3.0, -62], [7.0, -62], [-3.0, -78], [7.0, -78], [-3.0, -94], [7.0, -94], [-24.5, -42.4], [-16, -42.4], [-24.5, -47.6], [20, -42.4], [30, -42.4], [20, -47.6], [-20, -15.2], [-8, -20.8], [14, -15.2], [26, -20.8]]) {
       lamp(B, col, fx, lx, lz, { double: false, banner: false, h: 4.2, ry: 0, side: 1 });
     }
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.3; bin(B, col, fx0 + Math.cos(a) * 14.2, fz0 + Math.sin(a) * 14.2, { mat: i % 2 ? 'steelTeal' : 'steelNavy' }); }
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2 + 0.3;
+      // i=2 (due south, 2.2, -30.8) and i=7 (due north, 1.8, -59.2) sat in the middle of the fountain <-> main street
+      // path and the fountain -> north lookout path; nudge both east to the path edge (paths are x -0.5..4.5 / -0.1..4.1)
+      const off = i === 2 || i === 7;
+      const bx = off ? fx0 + 3.4 : fx0 + Math.cos(a) * 14.2;
+      const bz = fz0 + Math.sin(a) * 14.2;
+      bin(B, col, bx, bz, { mat: i % 2 ? 'steelTeal' : 'steelNavy' });
+    }
     // lawn planters / flower islands
     for (const [px, pz, pw, pd] of [[-14, -26, 6, 2.2], [18, -26, 6, 2.2], [-16, -64, 2.2, 6], [20, -64, 2.2, 6], [-14, -84, 2.4, 5], [18, -82, 2.4, 5], [-14, -100, 5, 2.2], [18, -102, 5, 2.2]]) planter(B, col, px, pz, pw, pd, 0, { h: 0.45, seed: (px * 3 + pz) | 0, shrub: true });
     // groves of trees
@@ -1076,10 +1084,10 @@ export function buildPark(ctx) {
     B.boxB('paving', 4.6, 0.05, 34, -62, 0, 44);                  // -> ring south leg
     disc('paving', 10.2, -108, 48, 0.035);                        // drop tower pad
     B.boxB('paving', 4.6, 0.05, 6.4, -108, 0, 58.0);              // -> ring south leg
-    B.boxB('plaza', 30, 0.045, 13.4, -78, 0, 52.4);               // pendulum pad
+    B.boxB('plaza', 30, 0.04, 13.4, -78, 0, 52.4);               // pendulum pad (below the 0.05 paving strips to avoid z-fighting)
     disc('paving', 12.2, -48, 47, 0.04);                          // carousel pad
     B.boxB('plaza', 27.6, 0.05, 18.6, -102, 0, 0.2);              // bumper cars pad (25.2 × 16.4 m rink)
-    B.boxB('paving', 5.2, 0.05, 11.4, -104, 0, -14.4);            // -> ring north leg
+    B.boxB('paving', 5.2, 0.05, 9.9, -104, 0, -14.05);            // -> ring north leg (stops at the plaza pads: no coplanar overlap)
     B.boxB('plaza', 12.5, 0.05, 13.4, -104, 0, -25.7);            // coaster queue forecourt
     // lawn trees & seating inside the mechanical zone
     for (const [tx, tz, s] of [[-96, 32, 1.05], [-74, 34, 1.2], [-52, 32, 1.0], [-44, 14, 1.1], [-94.5, 14.5, 0.95], [-48, -10.5, 1.1], [-72, -14.5, 1.0], [-90, -12.5, 1.15], [-60, -14.5, 0.95], [-98, 21, 1.0], [-116.5, 30, 1.0]]) treeRound(B, col, tx, tz, s);
