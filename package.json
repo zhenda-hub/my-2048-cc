@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "build:app": "vue-tsc --noEmit && vite build --base=./",
+    "apk": "npm run build:app && cap sync android && node scripts/build-apk.mjs",
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
     "test": "vitest",
@@ -17,10 +19,13 @@
     "check:games": "node scripts/check-game-scripts.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
     "vue": "^3.4.0",
     "vue-router": "^4.6.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@playwright/test": "^1.65.2",
     "@vitejs/plugin-vue": "^5.0.0",
     "@vitest/ui": "^4.0.16",
