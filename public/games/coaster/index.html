@@ -872,7 +872,7 @@ const COASTERS = [
       // → 169 ft(52 m) 右倾斜弯（122°）→ 隧道（跨 Frontier Trail）→ 182 ft(55 m) 零重力坡跨泻湖进 Adventure Island
       // → 87 ft(27 m) 360° 右螺旋 → 100 ft(30 m) 122° 左倾斜弯 → 小右弯 + 离岛小坡
       // → 左转进第二隧道（抓拍点）→ 左弯 + 小坡 → 68 ft(21 m) 右倾斜弯越过排队区 → 磁刹回站
-      B.station(28); B.lift(94, 84); B.drop(91, 25.2);
+      B.station(28); B.straight(24); B.lift(94, 84); B.drop(91, 25.2);
       B.turn(67.2, 122, 52, 1); B.straight(25.2);
       B.drop(18, 50.4); B.hill(18, 128.8);
       B.helix(24.6, 1, -14, 1);
@@ -1027,7 +1027,7 @@ const COASTERS = [
       // → 190 ft(58 m) 桶形弯 → 高速 S 弯跨南北州界 → 越过北入口 → 左转接 91° 马蹄弯（离地 157 ft / 48 m）
       // → 下潜穿入口步道/蜂巢隧道（hive dive）→ 101 ft(31 m) 第二座左倾斜弯再跨州界
       // → 直道 → 111 ft(34 m) 驼峰 → 双螺旋回旋（carousel）+ 双驼峰 → 末刹回站
-      B.station(33); B.lift(99, 90); B.drop(98, 27);
+      B.station(33); B.straight(20); B.lift(99, 90); B.drop(98, 27);
       B.turn(42, 150, 57, 1);
       B.turn(51, 60, -20, -1); B.turn(51, 60, -14, 1);
       B.turn(39.6, 90, 0, -1);
@@ -1222,17 +1222,17 @@ const COASTERS = [
     theme: 'lakeside', colors: { rail: 0x38bdf8, track: 0x0284c7, support: 0x1e293b, car: 0x22d3ee },
     launchSpeed: 95 / 3.6,
     build: (B) => {
-      // 照真实走向：LSM 弹射 → 爬升入右向大弯（峰 ~22m）→ 扫弯 → 小起伏 S 弯 → 户外蓝色 canopy 大倾角弯 → 下降回站 → 刹车；无驼峰、无翻转
+      // 照真实走向：LSM 弹射 → 爬升入右向大弯（峰 24m）→ 扫弯 → 小起伏 S 弯 → 户外蓝色 canopy 大倾角弯 → 下降回站 → 刹车；无驼峰、无翻转
       B.station(36);
       B.launch(140);
-      B.turn(34, 90, 14, 1);
-      B.turn(34, 90, -14, 1);
+      B.turn(34, 90, 24, 1);
+      B.turn(34, 90, -24, 1);
       B.straight(18);
       B.turn(30, 180, 0, -1);
-      B.turn(22, 90, 3, 1);
-      B.turn(22, 90, -3, -1);
-      B.turn(36, 180, 12, 1);
-      B.turn(28, 90, -12, 1);
+      B.turn(22, 90, 5, 1);
+      B.turn(22, 90, -5, -1);
+      B.turn(36, 180, 20.5, 1);
+      B.turn(28, 90, -20.5, 1);
       B.straight(40);
       B.brake(45);
     },
