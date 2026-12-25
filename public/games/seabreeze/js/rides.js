@@ -61,7 +61,6 @@ export function buildRides(ctx) {
     B.cyl('steelDark', 0.95, 0.95, 7.2, CX, HUB, CZ, { rx: Math.PI / 2, seg: 14 });
     B.cyl('steelCoral', 1.7, 1.7, 1.0, CX, HUB, CZ, { rx: Math.PI / 2, seg: 18 });
     B.sphere('brass', 0.55, CX, HUB, CZ - 3.7, { seg: 10 }); B.sphere('brass', 0.55, CX, HUB, CZ + 3.7, { seg: 10 });
-    B.sign('海风之眼', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'FERRIS WHEEL · 57m · 24 观景轿厢' }, 7.0, 1.7, CX, 2.6, CZ + 3.2, 0);
     // --- boarding platform, queue rails and entrance arch ---
     B.boxB('planks', 10.4, 0.36, 3.2, CX, 0, CZ + 6.4);
     B.boxB('concrete', 10.8, 0.36, 0.3, CX, 0, CZ + 4.9);
@@ -334,7 +333,6 @@ export function buildRides(ctx) {
       // ridge cap: underside y 8.01 sits on both slopes (top y 8.057 at the ridge, 8.023 under the cap edges)
       B.box('steelWhite', 25.5, 0.16, 0.3, -107, 8.09, -34.6);
       B.box('stuccoNavy', 23.5, 1.25, 0.22, -107, 6.15, -30.55);
-      B.sign('怒海狂涛', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: `RAGING TIDE COASTER · 轨道 ${Math.round(L)}m · 最高 ${Math.round(yc)}m` }, 23.2, 1.2, -107, 6.15, -30.42, 0);
       for (let i = 0; i < 22; i++) { B.sphere('bulbWarm', 0.12, -118 + i * 1.05, 5.42, -30.35, { seg: 5 }); fx.bulbs.push(-118 + i * 1.05, 5.42, -30.35); }
       B.boxB('stuccoCream', 22, 1.4, 0.22, -107, 2.45, -39.0);
       B.boxB('planks', 2.2, 0.38, 2.2, -105, 0, -30.4); // little step box
@@ -347,7 +345,7 @@ export function buildRides(ctx) {
       }
       B.box('steelRed', 5.7, 0.36, 0.36, -104, 4.2, -24.8);
       B.box('stuccoNavy', 5.4, 1.15, 0.2, -104, 4.95, -24.8);
-      B.sign('怒海狂涛 · 过山车', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: 'COASTER · 按 E 发车' }, 5.3, 1.1, -104, 4.95, -24.68, 0);
+      B.sign('怒海狂涛 · 过山车', { bg: '#1f3556', fg: '#fff6e0', accent: '#ff8a5c', sub: 'COASTER' }, 4.4, 1.1, -104, 4.95, -24.68, 0);
       col.addBox(-107, -35.6, 12.3, 3.6, 0, 'station');
     }
     // --- train template ---
@@ -591,12 +589,13 @@ export function buildRides(ctx) {
         B.boxB('concrete', 2.0, 0.5, 2.0, PX + sx * 12.5, 0, z); col.addCircle(PX + sx * 12.5, z, 1.4, 'pend-leg');
       }
       B.beam('steelNavy', [PX - 12.5, 0.4, z], [PX + 12.5, 0.4, z], 0.3, 0.3);
-      B.beam('steelCoral', [PX - 6.2, 12.4, z], [PX + 6.2, 12.4, z], 0.26, 0.26);
-      B.beam('steelWhite', [PX - 11, 0.5, z], [PX + 5.2, 12.4, z], 0.14, 0.14);
-      B.beam('steelWhite', [PX + 11, 0.5, z], [PX - 5.2, 12.4, z], 0.14, 0.14);
+      // tie beam runs leg to leg at y 12.4 (legs are at x = ±7.32 there), and the X braces land on the same nodes
+      const LEGX = 12.5 + (1.5 - 12.5) * (12.4 - 0.3) / (26 - 0.3);
+      B.beam('steelCoral', [PX - LEGX, 12.4, z], [PX + LEGX, 12.4, z], 0.26, 0.26);
+      B.beam('steelWhite', [PX - 11, 0.5, z], [PX + LEGX, 12.4, z], 0.14, 0.14);
+      B.beam('steelWhite', [PX + 11, 0.5, z], [PX - LEGX, 12.4, z], 0.14, 0.14);
     }
     for (const sx of [-1, 1]) B.beam('steelNavy', [PX + sx * 1.5, PY, PZ - FZ], [PX + sx * 1.5, PY, PZ + FZ], 0.3, 0.3);
-    B.sign('怒海摆锤', { bg: '#7a2f4f', fg: '#ffeede', accent: '#ffd98a', sub: 'PENDULUM · 摆角 ±62°' }, 5.2, 1.3, PX, 12.8, PZ + 2.7, 0);
     // fence (gap on the south side)
     fence(B, col, PX - 13.2, PZ - 5.2, PX + 13.2, PZ - 5.2, { h: 1.05 });
     fence(B, col, PX - 13.2, PZ - 5.2, PX - 13.2, PZ + 5.2, { h: 1.05 }); fence(B, col, PX + 13.2, PZ - 5.2, PX + 13.2, PZ + 5.2, { h: 1.05 });
@@ -690,6 +689,11 @@ export function buildRides(ctx) {
     const CX = -48, CZ = 47, R = 9;
     B.cylB('concrete', 10.2, 10.6, 0.18, CX, 0, CZ, { seg: 36 });
     col.addCircle(CX, CZ, 10.4, 'carousel');
+    // entrance arch + sign (south side, at the boarding spot)
+    for (const sx of [-1, 1]) { B.boxB('steelCoral', 0.34, 4.4, 0.34, CX + sx * 3.0, 0, CZ + 11.6); col.addCircle(CX + sx * 3.0, CZ + 11.6, 0.28, 'arch'); }
+    B.box('steelCoral', 6.4, 0.36, 0.36, CX, 4.2, CZ + 11.6);
+    B.box('stuccoNavy', 5.8, 1.3, 0.2, CX, 4.95, CZ + 11.6);
+    B.sign('海风旋转木马', { bg: '#1f3556', fg: '#fff6e0', accent: '#ffd98a', sub: 'CAROUSEL · 12 匹彩绘木马' }, 4.8, 1.2, CX, 4.95, CZ + 11.72, 0);
     const car = new THREE.Group(); car.position.set(CX, 0.18, CZ); scene.add(car);
     {
       const gb = new GeoBuilder(M, atlas);

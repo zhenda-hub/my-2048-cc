@@ -1076,10 +1076,10 @@ export function buildPark(ctx) {
     B.boxB('paving', 4.6, 0.05, 34, -62, 0, 44);                  // -> ring south leg
     disc('paving', 10.2, -108, 48, 0.035);                        // drop tower pad
     B.boxB('paving', 4.6, 0.05, 6.4, -108, 0, 58.0);              // -> ring south leg
-    B.boxB('plaza', 30, 0.045, 13.4, -78, 0, 52.4);               // pendulum pad
+    B.boxB('plaza', 30, 0.04, 13.4, -78, 0, 52.4);               // pendulum pad (below the 0.05 paving strips to avoid z-fighting)
     disc('paving', 12.2, -48, 47, 0.04);                          // carousel pad
     B.boxB('plaza', 27.6, 0.05, 18.6, -102, 0, 0.2);              // bumper cars pad (25.2 × 16.4 m rink)
-    B.boxB('paving', 5.2, 0.05, 11.4, -104, 0, -14.4);            // -> ring north leg
+    B.boxB('paving', 5.2, 0.05, 9.9, -104, 0, -14.05);            // -> ring north leg (stops at the plaza pads: no coplanar overlap)
     B.boxB('plaza', 12.5, 0.05, 13.4, -104, 0, -25.7);            // coaster queue forecourt
     // lawn trees & seating inside the mechanical zone
     for (const [tx, tz, s] of [[-96, 32, 1.05], [-74, 34, 1.2], [-52, 32, 1.0], [-44, 14, 1.1], [-94.5, 14.5, 0.95], [-48, -10.5, 1.1], [-72, -14.5, 1.0], [-90, -12.5, 1.15], [-60, -14.5, 0.95], [-98, 21, 1.0], [-116.5, 30, 1.0]]) treeRound(B, col, tx, tz, s);
