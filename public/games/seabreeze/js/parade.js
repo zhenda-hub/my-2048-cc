@@ -5,7 +5,7 @@
 // 7 InstancedMeshes for every walker's body parts + a handful of prop instances + one merged vertex-coloured
 // float (plus its emissive star and additive light points) = ~17 draw calls for the whole parade.
 // Nothing here collides with the player: the procession walks straight through and never blocks movement.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { walkH } from './world.js';
 

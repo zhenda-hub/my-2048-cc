@@ -1,7 +1,7 @@
 // Underwater life: static reef dressing merged into the park's GeoBuilder (0 extra draw calls) + dynamic
 // fish schools (1 InstancedMesh), swaying seaweed (1 InstancedMesh) and drifting jellyfish (1 InstancedMesh).
 // Everything sits in the sea around the east / north / south shores, the pier and the offshore islands.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { walkH, shoreX, northShore, southShore, ISLANDS, islandH, islandNorm, isOnPier } from './world.js';
 import { waveY } from './sea.js';

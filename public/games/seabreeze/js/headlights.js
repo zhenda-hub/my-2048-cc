@@ -17,7 +17,7 @@
 //   - 1 pooled SpotLight (no shadows) at the lens aimed ~6.5 m ahead so MeshStandard ground / water is really lit.
 // The lens material is its own `headlightLamp` (not the shared street-lamp `glassLamp`): dull glass while parked,
 // glowing warm white while ridden, driven by the same night blend + mounted level as the rest of the lights.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { walkH } from './world.js';
 import { waveY } from './sea.js';
 

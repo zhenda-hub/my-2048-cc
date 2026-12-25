@@ -1,5 +1,5 @@
 // Entry point: renderer, input, interaction state machine, third-person camera rig, HUD & debug API.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { buildMaterials, rng, signTextAudit } from './textures.js';
 import { GeoBuilder, Colliders, walkH, waterDepth, WORLD, coastI, ISLANDS, islandNorm, isOnPier, isOnFerryDock } from './world.js';
 import { createEnvironment } from './environment.js';

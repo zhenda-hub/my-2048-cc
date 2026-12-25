@@ -2,7 +2,7 @@
 // circling seagulls, dock props (life rings / fenders) and the visible boundary fences (timber posts + rope along the west WORLD edge, coral / white buoy line + rope around the jet ski ARENA).
 // Static props are merged into the park's GeoBuilder (zero extra draw calls); animated props are a handful of
 // small Groups / InstancedMeshes updated in update() from dt / elapsed. Nothing here touches the player colliders or walkH.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { GeoBuilder } from './world.js';
 import { shoreX, northShore, southShore, coastI, ISLANDS, WORLD, ARENA, walkH } from './world.js';
 import { buildIslands } from './islands.js';

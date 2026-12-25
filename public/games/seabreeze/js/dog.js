@@ -5,7 +5,7 @@
 // and snaps back next to the player when left too far behind, stuck, teleported, or when a ride ends.
 // Interaction (driven by main.js via promptKey() / pet()):
 //   • pet — the player crouches and pats its head; the dog sits, squints and wags hard, then follows again (1 s cooldown)
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { walkH, isDeepWater, WORLD } from './world.js';
 
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };

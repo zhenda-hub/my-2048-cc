@@ -1,6 +1,6 @@
 // Static park content: grounds, entrance, main street stalls, central garden, beach, pier, lighthouse,
 // shared street furniture builders (also used by rides.js / npc.js).
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { GeoBuilder, walkH, natH, shoreX, northShore, southShore, ISLANDS } from './world.js';
 import { rng, drawSignText } from './textures.js';
 import { RENTAL_MARKS } from './vehicles.js';

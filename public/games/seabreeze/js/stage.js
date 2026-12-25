@@ -6,7 +6,7 @@
 // + 1 merged microphone mesh = 9 draw calls while active, 0 when hidden. Nothing here collides with the player
 // (the audience is decorative: the player walks straight through) and the audience spots are pre-checked against
 // every static collider (`col`, 0.34 m clearance) + dry land so nobody stands inside the stage / umbrellas / rocks.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { walkH, natH } from './world.js';
 import { rng } from './textures.js';

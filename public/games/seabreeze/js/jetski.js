@@ -6,7 +6,7 @@
 // E parks the boat at the nearest shoreline (mainland beach or island beach) and drops the player on dry sand.
 // Every boat shares the same driving model (world-space velocity + heading, lateral grip, sub-stepped collisions);
 // BOAT_VARIANTS only changes the feel (top speed / acceleration / turn rate / camera / wake / audio / lamp).
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { GeoBuilder, shoreX, northShore, southShore, coastI, westPush, walkH, ISLANDS, islandH, islandNorm, ARENA } from './world.js';
 import { waveY } from './sea.js';
 

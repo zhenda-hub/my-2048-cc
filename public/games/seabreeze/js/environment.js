@@ -1,5 +1,5 @@
 // Sky dome shader, ocean shader, terrain meshes, sun/hemisphere lights and day-night blend.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { shoreX, natH } from './world.js';
 
 export function createEnvironment(scene, renderer, T) {

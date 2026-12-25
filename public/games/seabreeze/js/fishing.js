@@ -1,6 +1,6 @@
 // Fishing minigame: rod + line + bobber visuals and the cast → wait → bite → reel → catch state machine.
 // The main loop decides where/when casting is offered (main.js) and feeds the action key into api.reel() / cancel().
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { waveY } from './sea.js';
 

@@ -1,5 +1,5 @@
 // World helpers: terrain height, geometry batcher (merge by material), 2D colliders.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 // Playable bounds. North / south seas must extend far enough past the shoreline that the seabed reaches swimming

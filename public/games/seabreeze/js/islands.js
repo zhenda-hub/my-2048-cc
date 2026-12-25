@@ -4,7 +4,7 @@
 // real sit / lie rest points, stone & plank paths laid on the dome, palms, flower beds, lamps (bulbWarm glow at
 // night), a bilingual island name board, life ring, pennant and shoreline rocks with colliders.
 // Every position here is derived from ISLANDS (world.js); the walkable height is islandH(), never hard-coded.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { ISLANDS, islandH } from './world.js';
 import { palm, bench, sunLounger, lamp, flowers, pushRestPoint } from './park.js';
 

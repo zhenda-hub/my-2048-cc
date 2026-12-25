@@ -141,7 +141,7 @@ npm run test:run
 ## Stack
 
 Vue 3 (Composition API + `<script setup>`) · TypeScript · Vite 5 · Vitest.
-2048 is pure CSS; the runner is a single file plus Three.js (r128, vendored locally — works offline).
+2048 is pure CSS; the runner is a single file plus Three.js r183 (shared public/games/vendor/three/ — works offline).
 
 ## Deployment
 

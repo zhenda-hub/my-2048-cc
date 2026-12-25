@@ -10,10 +10,10 @@
 | 文件 | 作用 |
 |---|---|
 | `public/games/coaster/index.html` | 全部代码（CSS + 数据 + 3D + UI），3700+ 行 |
-| `public/games/coaster/vendor/three.module.min.js` | 本地 three r170（min，691KB，走 importmap） |
+| `public/games/vendor/three/three.module.js` | 共享 three r183（ESM，走 importmap；同目录有 three.core.js） |
 
-**three 版本不可换**：霓虹跑酷用 r128（UMD）、长征用 r160（dev ESM）、这里是 r170（min ESM）。
-跑酷那份升到 r170 要改 `outputEncoding`→`outputColorSpace`，光照默认值也变了。
+**three 版本已统一到 r183**：四个 3D 游戏（霓虹跑酷 / 长征 / 过山车 / 海风湾）全部 importmap 指向 `public/games/vendor/three/three.module.js`。
+跑酷从 r128 迁过来时：`outputEncoding`→`outputColorSpace`、`ColorManagement.enabled = false`（还原旧色彩管线，否则观感暗 40%+）、`toneMappingExposure` 1.12→1.4；长征 / 过山车无需改代码。
 
 ## 章节地图（文件内 `/* ===  x. 标题 === */` 分隔）
 

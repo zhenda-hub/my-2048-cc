@@ -3,7 +3,7 @@
 // Free-roam on park land, ground-following (walkH): W/S throttle & brake/reverse, A/D steer, touch joystick analog.
 // Collisions go through col.resolve (parked vehicles keep a collider that is disabled while being ridden); riding
 // into the sea or out of the park bounds is blocked with a gentle toast. E boards / parks again beside the vehicle.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { GeoBuilder, walkH, WORLD, coastI, isOnPier } from './world.js';
 

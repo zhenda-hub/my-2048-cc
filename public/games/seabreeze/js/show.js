@@ -7,7 +7,7 @@
 //   - main street / park string-bulb chase            (additive Points over fx.bulbs, per-vertex colours)
 //   - lighthouse beam boost                           (writes showLevel / beat / showColor onto rides.lighthouseBeam)
 // Draw calls added: 1 (rim) + 1 (bulbs) + 4 (beams) + 1 (stage strip) = 7, plus 2 forward SpotLights only while active.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { natH } from './world.js';
 
 export const SHOW = {

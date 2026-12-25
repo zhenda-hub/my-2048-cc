@@ -185,8 +185,8 @@
 <div id="ms"><div class="ms-name"></div><div class="ms-sub"></div></div>
 <div id="flash"></div>
 
-<!-- three r128 本地化（原来是 cdnjs：国内手机大面积不通 → 白屏「加载失败」）。
-     注意：跑酷的代码是按 r128 的 API 写的，升级到 r160 需改色彩空间/光照，不要直接换 vendor/three.module.min.js -->
+<!-- 共享 Three.js r183（ESM，走 importmap 指向 ./vendor/three/three.module.js）。
+     原先是本地化的 r128 UMD（更早是 cdnjs：国内手机大面积不通 → 白屏「加载失败」）。 -->
 <!-- 开始按钮的点击必须在这两个脚本（603KB 的 three + 内联游戏完整）就绪前就能收下：
      先点的那一下记进 __nrQueued，脚本末尾设好 __nrStart 后立刻补跑。
      没有这段，慢网/手机上「开始游戏」会点了没反应 —— 那时根本没有监听器。 -->
@@ -196,12 +196,18 @@
     if (window.__nrStart) window.__nrStart(); else window.__nrQueued++;
   });
 </script>
-<script src="./vendor/three-r128.min.js"></script>
-<script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
 (() => {
   'use strict';
-  if (!window.THREE) { document.body.innerHTML = '<p style="color:#fff;padding:20px">three.js 加载失败（需联网）</p>'; return; }
-  const T = window.THREE;
+  const T = THREE; T.ColorManagement.enabled = false;
 
   /* ================= 配置 ================= */
   const BPM = 100, BEAT = 60 / BPM;
@@ -293,8 +299,8 @@
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.75 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if ('outputEncoding' in renderer) renderer.outputEncoding = T.sRGBEncoding;
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.4;
   if (!isTouch) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; }
   game.appendChild(renderer.domElement);
 
@@ -304,6 +310,7 @@
   const camera = new T.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 320);
   camera.position.set(0, 4.4, 7.4); camera.lookAt(0, 1.4, -8);
 
+  // r183 默认开 ColorManagement（十六进制颜色按 sRGB→线性），会把 r128 的观感压暗 40%+；这里关掉还原旧色彩管线，曝光微调到 1.4 补亮度
   scene.add(new T.AmbientLight(0x223044, 0.7));
   const keyLight = new T.DirectionalLight(0xbfe9ff, 1.4); keyLight.position.set(-6, 14, 8);
   if (!isTouch) { keyLight.castShadow = true; keyLight.shadow.mapSize.set(1024, 1024); keyLight.shadow.camera.left = -14; keyLight.shadow.camera.right = 14; keyLight.shadow.camera.top = 24; keyLight.shadow.camera.bottom = -24; }
@@ -1288,7 +1295,7 @@
     slMat.opacity = 0.16 + Math.min(0.5, (G.speed - BASE_SPEED) * 0.02) + G.pulse * 0.1;
 
     // 脉冲
-    keyLight.intensity = 1.4 + G.pulse * 0.9; rim.intensity = 1.6 + G.pulse * 1.2; bodyMat.emissiveIntensity = 0.6 + G.pulse * 1.1;
+    keyLight.intensity = (1.4 + G.pulse * 0.9) ; rim.intensity = (1.6 + G.pulse * 1.2) ; bodyMat.emissiveIntensity = 0.6 + G.pulse * 1.1;
     // 玩家光环：护盾/磁铁光环 + 光晕着色
     let haloColor = 0x8ef6ff;
     if (G.shield) haloColor = 0x37c8ff;

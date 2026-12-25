@@ -1,6 +1,6 @@
 # 长征 3D · 道具与机制
 
-`public/games/changzheng/`（`index.html` + `game.js` + `vendor/three.module.js`，本地 three，断网可玩）。
+`public/games/changzheng/`（`index.html` + `game.js`，three 走共享 `public/games/vendor/three/`（r183），断网可玩）。
 25000 里、240 里/日峰值，`LI_PER_SEC = 59.52`。
 
 ## 一条命
@@ -153,7 +153,7 @@
   而这段空转正好压在「刚打开、还没点开始」那几帧上。改路面时若要引入 `travel` 以外的新输入，
   记得把它的变化一起算进这个判断，否则待机会显示上一次的画面。
 - 行驶中把 226 行拆成两半、两帧轮流建，并用 `markRoadUpload(i0, i1)` 只上传被改到的那一段
-  （`addUpdateRange`，three r160 才有）。相邻帧只差约 0.25 米行程，实测顶点横向误差 ≤0.1 米，看不出接缝。
+  （`addUpdateRange`，three r160 起提供，现共享 r183）。相邻帧只差约 0.25 米行程，实测顶点横向误差 ≤0.1 米，看不出接缝。
   `travel` 跳得很远（首帧 / `?seek` / 重开一局）时两侧一起重建。
 
 开始按钮的点击**由 `index.html` 里的早期 `<script>` 收下**：`game.js`（含 1.24MB three）就绪前点的那一下

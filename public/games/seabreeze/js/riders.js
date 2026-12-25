@@ -5,7 +5,7 @@
 // Riders are decoration only: they never collide with the player and never take part in interaction, and
 // their world matrices are derived from the seat anchor's matrixWorld each frame (they ride the exact
 // same carriage / gondola / arm / boat, so they follow every motion and never drift out of the model).
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { rng } from './textures.js';
 
 const TAU = Math.PI * 2;

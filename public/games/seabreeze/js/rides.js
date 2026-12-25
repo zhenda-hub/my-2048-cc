@@ -1,6 +1,6 @@
 // Dynamic rides & attractions. Each ride exposes: id, board(), canExit(), exit(), update(dt,t),
 // camera(pos, look) and a `done` flag that main.js polls to detach the player.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { GeoBuilder, natH, shoreX, northShore, southShore, walkH, FERRY_DOCK } from './world.js';
 import { fence, lamp, bench, bin, planter } from './park.js';
 import { createJetski } from './jetski.js';

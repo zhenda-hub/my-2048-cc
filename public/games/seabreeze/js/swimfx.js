@@ -1,6 +1,6 @@
 // Swimming water FX: a small fixed pool of surface ripple rings + splash droplets.
 // No per-frame allocations, no extra draw calls beyond 14 rings + one instanced droplet mesh.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { waveY } from './sea.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

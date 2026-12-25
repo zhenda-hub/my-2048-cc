@@ -1,6 +1,6 @@
 // Third-person player: procedural humanoid rig (1.7 m), kinematic controller with collisions,
 // walk / run / jump / sit poses, and an optional balloon bunch.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { walkH, WORLD, waterDepth } from './world.js';
 import { waveY } from './sea.js';
 

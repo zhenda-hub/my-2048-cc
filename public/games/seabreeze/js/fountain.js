@@ -3,7 +3,7 @@
 // shader ripples on both pools and night-only coloured lighting / glow. Pure procedural
 // Three.js, no external textures or models. Geometry/material objects are created once;
 // per frame only uniforms and a few hundred particle positions are written.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 export const FOUNTAIN = {

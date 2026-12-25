@@ -1,7 +1,7 @@
 // Instanced visitor crowd (152 NPCs): walking loops, ping-pong lanes and queue standers.
 // Every route is re-routed at load time around the static colliders (`col`) and off the water (see the routing block below).
 // Six InstancedMeshes (legs, arms, torso, head, cap) -> 6 draw calls for the whole crowd.
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../../vendor/three/three.module.js';
 import { walkH, WORLD } from './world.js';
 import { rng } from './textures.js';
 
