@@ -741,7 +741,14 @@ export function buildPark(ctx) {
     for (const [lx, lz] of [[-3.2, -24], [7.2, -24], [-3.2, -36], [7.2, -36], [-3.0, -62], [7.0, -62], [-3.0, -78], [7.0, -78], [-3.0, -94], [7.0, -94], [-24.5, -42.4], [-16, -42.4], [-24.5, -47.6], [20, -42.4], [30, -42.4], [20, -47.6], [-20, -15.2], [-8, -20.8], [14, -15.2], [26, -20.8]]) {
       lamp(B, col, fx, lx, lz, { double: false, banner: false, h: 4.2, ry: 0, side: 1 });
     }
-    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + 0.3; bin(B, col, fx0 + Math.cos(a) * 14.2, fz0 + Math.sin(a) * 14.2, { mat: i % 2 ? 'steelTeal' : 'steelNavy' }); }
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2 + 0.3;
+      // i=7 is the due-north angle: that spot sat in the middle of the fountain -> north lookout path (1.8, -59.2),
+      // so nudge it east to the path edge (path is x -0.1..4.1)
+      const bx = i === 7 ? fx0 + 3.4 : fx0 + Math.cos(a) * 14.2;
+      const bz = i === 7 ? fz0 - 14.2 : fz0 + Math.sin(a) * 14.2;
+      bin(B, col, bx, bz, { mat: i % 2 ? 'steelTeal' : 'steelNavy' });
+    }
     // lawn planters / flower islands
     for (const [px, pz, pw, pd] of [[-14, -26, 6, 2.2], [18, -26, 6, 2.2], [-16, -64, 2.2, 6], [20, -64, 2.2, 6], [-14, -84, 2.4, 5], [18, -82, 2.4, 5], [-14, -100, 5, 2.2], [18, -102, 5, 2.2]]) planter(B, col, px, pz, pw, pd, 0, { h: 0.45, seed: (px * 3 + pz) | 0, shrub: true });
     // groves of trees
