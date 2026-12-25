@@ -66,7 +66,7 @@
       喜欢就点个 Star ↗
     </a>
     <footer class="site-footer">
-      Copyright © 星图与尘埃 Starmap &amp; Dust · Released under the MIT License
+      Copyright © 星图与尘埃 Starmap &amp; Dust · Released under the MITNC-1.0 License
     </footer>
   </div>
 </template>
