@@ -16,6 +16,7 @@ import { createLightShow } from './show.js';
 import { createParade } from './parade.js';
 import { createStageShow } from './stage.js';
 import { createAudio } from './audio.js';
+import { createFestivals } from './festivals/index.js';
 import { createSwimFx } from './swimfx.js';
 import { createReef } from './reef.js';
 import { createFishing } from './fishing.js';
@@ -182,6 +183,7 @@ function setNightLightsVisible(on) {
 }
 
 const audio = createAudio();
+const festivals = createFestivals({ scene, env, isTouch, audio });
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene, col);
 const player = createPlayer(scene, col);
@@ -2225,6 +2227,7 @@ function frame() {
   if (isTouch && topLayoutDirty) { topLayoutDirty = false; layoutTouchTop(); }
 
   // --- render + stats ---
+  festivals.update(dt, camera.position, night, noon, player.diveBlend);
   renderer.render(scene, camera);
   fpsAcc += dt; fpsFrames++; fpsT += dt;
   if (fpsAcc >= 0.5) { game.fpsAvg = fpsFrames / fpsAcc; game.frameMs = (fpsAcc / fpsFrames) * 1000; fpsAcc = 0; fpsFrames = 0; }
@@ -2280,6 +2283,8 @@ frame();
 
 // ---------------------------------------------------------------- debug / self-test API
 window.__park = {
+  setFestival: festivals.set,
+  get festivalId() { return festivals.id; },
   ready: true,
   player, dog, camera, cam, scene, renderer, rides, crowd, game, col, env, fountain, sea,
   get jetski() { return rides.jetski ? rides.jetski.state : null; },

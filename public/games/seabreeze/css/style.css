@@ -439,6 +439,12 @@ body.touch .help-keys { position: absolute; left: 0; top: 0; width: 0; height: 0
 .help-touch-note { margin: var(--s3) 0 0; font-size: calc(var(--s) * 1.1); line-height: 1.6; color: #55617a; overflow-wrap: anywhere; }
 #help-close { margin-top: 0; padding: calc(var(--s) * 0.75) calc(var(--s) * 2); min-height: calc(var(--s) * 3.9); font: inherit; font-size: calc(var(--s) * 1.15); font-weight: 800; color: var(--cream); background: var(--coral); border: none; border-radius: var(--r-md); cursor: pointer; box-shadow: 0 4px 0 #a33e2e; }
 #help-close:hover { filter: brightness(1.06); }
+.festival-picker { display: flex; align-items: center; gap: var(--s2); margin-right: var(--s3); font-weight: 700; color: var(--navy); }
+.festival-picker select { min-height: max(44px, calc(var(--s)*3.9)); padding: 0 var(--s); border-radius: var(--r-md); color: var(--cream); background: var(--navy); border: 1px solid var(--line); font: inherit; cursor: pointer; }
+@media (max-width: 480px) {
+  .help-foot:has(.festival-picker) { padding-inline: var(--s); flex-wrap: wrap; gap: var(--s); }
+  .festival-picker { margin: 0; }
+}
 
 /* ---------- character picker (start screen, before the how-to card) ---------- */
 #look { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(6,16,30,0.72); z-index: 25; padding: var(--s5); opacity: 0; visibility: hidden; pointer-events: none; }

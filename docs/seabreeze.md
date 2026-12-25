@@ -2,6 +2,16 @@
 
 第三人称 3D 海滨游乐园自由漫游。独立页面、整页打开（入口是 `public/games/seabreeze/index.html`，`kind: 'iframe'`，自带 `#backlib` 返回游戏库）。**全园免费**：没有币/票/付费系统，所有设施、气球、小吃、沙滩饮料站的咖啡 / 鲜榨果汁直接互动即可（`game.coins / tickets` 仅为兼容旧自检 API 保留恒 0）。**吃吃喝喝没有任何增益**（不加速、不跳更高）：咖啡和果汁买完会摆到沙滩休憩区的小桌上，配着两张躺椅慢慢享用。
 
+## 节日外观
+
+原链接保持原版。打开 `games/seabreeze/index.html?festival=christmas` 直接进入圣诞版，或加 `?festival=default` 从原版开始选择。用「说明」或 H 打开页脚的「节日」，选择「原版」即可即时卸载。刷新沿用当前网址，去掉参数可隐藏入口。不读写存档或本地偏好。N 仍切换黄昏、夜晚和正午，乘坐中也能换装。
+
+圣诞版有迎宾花环、雪松、星灯、礼盒和飘雪。触屏 240 粒、桌面 600 粒，潜水和系统「减少动态效果」时隐藏。沙滩与离岛使用材质副本，按水面波高和陆地高度覆盖露沙，不改变地形或海床。首次手势后播放 24 秒原创循环圆舞曲，园内演出降至原增益的 16%，卸载即复原。M 控制全局静音。乐曲与演出进 music，环境声与动作音进 sfx，再汇入 master 和原有潜水低通。
+
+扩展时在 `js/festivals/` 新建单文件，在 `index.js` 的 registry 登记一行 id、label、load（本地动态导入）。包导出同步 install，参数含独立 group、isTouch、登记私有可释放资源的 own 和登记撤销回调的 onCleanup。可返回 update(dt, cameraPosition, night, noon, dive) 和 uninstall。相机坐标只读，勿注册碰撞或另起帧循环。可选导出 palette（dusk、noon、night 各含六个 THREE.Color，见 christmas.js）、hud（本页 CSS 变量，键省略双横线）、sand（配置沙面副本）和 music（由已解锁的 AudioContext 生成循环 AudioBuffer）。不要释放共享贴图。
+
+调试可用 `await __park.setFestival('christmas')`、`await __park.setFestival('default')`，以 `__park.festivalId` 为准。未知 id 回原版，加载失败保留当前外观，连续请求以最后一次为准。回归测试见 `e2e/seabreeze-festival.e2e.ts`。
+
 ## 文件
 
 | 文件 | 内容 |

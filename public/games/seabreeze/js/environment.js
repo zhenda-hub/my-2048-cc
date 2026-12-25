@@ -18,7 +18,8 @@ export function createEnvironment(scene, renderer, T) {
   // ---------------- Sky dome ----------------
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { ...shared },
+    uniforms: { ...shared, uPalette: { value: false },
+      uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() } },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -30,6 +31,8 @@ export function createEnvironment(scene, renderer, T) {
       precision highp float;
       varying vec3 vDir;
       uniform float uTime, uNight, uNoon;
+      uniform bool uPalette;
+      uniform vec3 uZenith, uHorizon;
       uniform vec3 uSunDir, uMoonDir, uNoonDir;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){
@@ -48,6 +51,7 @@ export function createEnvironment(scene, renderer, T) {
         // noon: deep blue zenith, pale horizon, white sun
         vec3 zen = mix(mix(zenG, vec3(0.045, 0.25, 0.72), z), zenN, n);
         vec3 hor = mix(mix(horG, vec3(0.60, 0.80, 0.95), z), horN, n);
+        if (uPalette) { zen = uZenith; hor = uHorizon; }
         vec3 sunC = mix(mix(sunG, vec3(1.0, 0.97, 0.90), z), sunN, n);
         vec3 sunDir = normalize(mix(mix(uSunDir, uNoonDir, z), uMoonDir, n));
         float up = clamp(h, 0.0, 1.0);
@@ -249,14 +253,7 @@ export function createEnvironment(scene, renderer, T) {
   }
 
   // ---------------- Ocean ----------------
-  const oceanMat = new THREE.ShaderMaterial({
-    // transparent water (Plan A: original shader + transparency only): the sheet is blended over the opaque seabed /
-    // reef / fish / swimmer (drawn in the opaque pass before it); depthWrite is off so everything below stays visible.
-    transparent: true, depthWrite: false,
-    uniforms: { ...shared, uDeep: { value: new THREE.Color('#0a2d4d') }, uShallow: { value: new THREE.Color('#1c9a9a') } },
-    vertexShader: /* glsl */`
-      uniform float uTime, uNight;
-      varying vec3 vWorld; varying vec3 vNormalW; varying float vShore; varying float vDepth;
+  const waterGLSL = /* glsl */`
       // Three-sided sea (east + north + south; west stays mainland) — must match world.js shoreX / northShore / southShore / coastI.
       float shoreX(float z){ return 104.0 + 3.0*sin(z*0.06) + 1.5*sin(z*0.17+0.8); }
       float northShore(float x){ return -121.0 - 2.5*sin(x*0.045) - 1.2*sin(x*0.11+0.4); }
@@ -265,16 +262,28 @@ export function createEnvironment(scene, renderer, T) {
         float push = 6.0 * max(0.0, -142.0 - x);
         return min(shoreX(z) - x, min(z - northShore(x) + push, southShore(x) - z + push));
       }
+      float waveHeight(vec2 p, float t, float off) {
+        float w1 = sin(p.x*0.11 + p.y*0.05 + t*1.1) * 0.34;
+        float w2 = sin(p.x*0.23 - p.y*0.19 + t*1.7) * 0.16;
+        float w3 = sin(p.y*0.41 + p.x*0.07 + t*2.3) * 0.07;
+        return (w1 + w2 + w3) * (0.18 + 0.82*off);
+      }`;
+  const oceanMat = new THREE.ShaderMaterial({
+    // transparent water (Plan A: original shader + transparency only): the sheet is blended over the opaque seabed /
+    // reef / fish / swimmer (drawn in the opaque pass before it); depthWrite is off so everything below stays visible.
+    transparent: true, depthWrite: false,
+    uniforms: { ...shared, uDeep: { value: new THREE.Color('#0a2d4d') }, uShallow: { value: new THREE.Color('#1c9a9a') } },
+    vertexShader: /* glsl */`
+      uniform float uTime, uNight;
+      varying vec3 vWorld; varying vec3 vNormalW; varying float vShore; varying float vDepth;
+      ${waterGLSL}
       void main() {
         vec3 p = position; // plane is XY, rotated to XZ in geometry
         vec4 wp = modelMatrix * vec4(p, 1.0);
         float i = coastI(wp.x, wp.z);          // + inland, − out at sea
         float off = smoothstep(0.0, 26.0, -i);
         float t = uTime;
-        float w1 = sin(wp.x*0.11 + wp.z*0.05 + t*1.1) * 0.34;
-        float w2 = sin(wp.x*0.23 - wp.z*0.19 + t*1.7) * 0.16;
-        float w3 = sin(wp.z*0.41 + wp.x*0.07 + t*2.3) * 0.07;
-        float wy = (w1 + w2 + w3) * (0.18 + 0.82*off);
+        float wy = waveHeight(wp.xz, t, off);
         // sink the sheet under the land (smooth 24 m inland ramp) so it never pokes through park ground / sand
         wp.y += wy - 6.0 * smoothstep(0.0, 24.0, i);
         // analytic-ish normal from wave derivatives
@@ -439,9 +448,33 @@ export function createEnvironment(scene, renderer, T) {
   const noonCol = { fog: new THREE.Color('#bcd8ee'), sun: new THREE.Color('#fff6e6'), hemiSky: new THREE.Color('#bfe0ff'), hemiGnd: new THREE.Color('#d9c39a') };
   const _dc = new THREE.Color();
   const _sunPos = new THREE.Vector3(), _sd = new THREE.Vector3();
+  let palette = null;
+  function applyColors(night, z) {
+    const dusk = palette?.dusk ?? dayCol, noon = palette?.noon ?? noonCol, dark = palette?.night ?? nightCol;
+    const blend = (out, key) => out.copy(_dc.copy(dusk[key]).lerp(noon[key], z)).lerp(dark[key], night);
+    blend(sun.color, 'sun');
+    blend(hemi.color, 'hemiSky');
+    blend(hemi.groundColor, 'hemiGnd');
+    blend(shared.uFogColor.value, 'fog');
+    scene.fog.color.copy(shared.uFogColor.value);
+    if (palette) {
+      blend(skyMat.uniforms.uZenith.value, 'zenith');
+      blend(skyMat.uniforms.uHorizon.value, 'horizon');
+    }
+  }
 
   const env = {
-    shared, sky, ocean, sun, hemi, ambient, stars, starInfo,
+    shared, waterGLSL, sky, ocean, sun, hemi, ambient, stars, starInfo,
+    setPalette(next) {
+      palette = next;
+      skyMat.uniforms.uPalette.value = !!next;
+      if (!next) {
+        skyMat.uniforms.uZenith.value.set(0xffffff);
+        skyMat.uniforms.uHorizon.value.set(0xffffff);
+      }
+      const night = shared.uNight.value;
+      applyColors(night, shared.uNoon.value * (1 - night));
+    },
     update(dt, focus, night, noon = 0) {
       const z = noon * (1 - night);
       shared.uTime.value += dt;
@@ -455,14 +488,10 @@ export function createEnvironment(scene, renderer, T) {
       sun.target.updateMatrixWorld();
       // dusk -> noon (by z) -> night (by night)
       sun.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(3.5, 5.3, z), 0.32, night);
-      sun.color.copy(_dc.copy(dayCol.sun).lerp(noonCol.sun, z)).lerp(nightCol.sun, night);
+      applyColors(night, z);
       hemi.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.85, 0.98, z), 0.34, night);
-      hemi.color.copy(_dc.copy(dayCol.hemiSky).lerp(noonCol.hemiSky, z)).lerp(nightCol.hemiSky, night);
-      hemi.groundColor.copy(_dc.copy(dayCol.hemiGnd).lerp(noonCol.hemiGnd, z)).lerp(nightCol.hemiGnd, night);
       ambient.intensity = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.16, 0.2, z), 0.1, night);
-      shared.uFogColor.value.copy(_dc.copy(dayCol.fog).lerp(noonCol.fog, z)).lerp(nightCol.fog, night);
       shared.uFogDensity.value = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.0024, 0.0015, z), 0.0042, night);
-      scene.fog.color.copy(shared.uFogColor.value);
       scene.fog.density = shared.uFogDensity.value;
       sky.position.copy(focus).setY(0);
       // star field rides with the sky dome; pixel-scaled point sizes, hidden in daytime (no draw call)

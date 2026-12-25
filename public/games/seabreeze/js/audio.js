@@ -15,6 +15,7 @@ const PROX_MIN = 0.02;   // below this a source is treated as inaudible and its 
 
 export function createAudio() {
   let ctx = null, master = null, sfx = null, amb = null, music = null, uwFilter = null;
+  let festivalScore = null, festivalSource = null, parkMusic = null;
   let showGain = null, paradeGain = null, boxGain = null, stageGain = null;
   let showLP = null, paradeLP = null, boxLP = null, stageLP = null;
   let muted = false, unlocked = false, noiseBuf = null;
@@ -100,11 +101,11 @@ export function createAudio() {
     uwFilter = ctx.createBiquadFilter(); uwFilter.type = 'lowpass'; uwFilter.frequency.value = 20000; uwFilter.Q.value = 0.4;
     master.connect(uwFilter); uwFilter.connect(ctx.destination);
     sfx = ctx.createGain(); sfx.gain.value = 1.0; sfx.connect(master);
-    amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(master);
-    // music bus: fixed gain, three distance-attenuated sub-gains (each with a lowpass that darkens with distance).
-    // Only these carry music; sfx / amb / master are untouched.
+    amb = ctx.createGain(); amb.gain.value = 0.5; amb.connect(sfx);
+    // Local performances and the optional global score share the music bus.
     music = ctx.createGain(); music.gain.value = 1.0; music.connect(master);
-    const mkSub = () => { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = 0.4; g.connect(lp); lp.connect(music); return [g, lp]; };
+    parkMusic = ctx.createGain(); parkMusic.connect(music);
+    const mkSub = () => { const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = 0.4; g.connect(lp); lp.connect(parkMusic); return [g, lp]; };
     [showGain, showLP] = mkSub(); [paradeGain, paradeLP] = mkSub(); [boxGain, boxLP] = mkSub(); [stageGain, stageLP] = mkSub();
 
     // --- ambience: surf (slow swell) + wind (airy band) ---
@@ -158,10 +159,36 @@ export function createAudio() {
     return true;
   }
 
+  // Defer rendering until the first gesture. The audio clock loops sample-accurately
+  // even when the render thread stalls. No timers or independent AudioContexts.
+  function startScore() {
+    if (!unlocked || !festivalScore || festivalSource) return;
+    const buffer = festivalScore(ctx);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(music);
+    source.start();
+    festivalSource = source;
+    parkMusic.gain.value = 0.16;
+  }
+  function setFestivalMusic(score) {
+    if (festivalScore === score) return;
+    if (festivalSource) {
+      festivalSource.stop();
+      festivalSource.disconnect();
+      festivalSource = null;
+      parkMusic.gain.value = 1;
+    }
+    festivalScore = score;
+    startScore();
+  }
+
   function unlock() {
     if (!ctx) { if (!build()) return; }
     if (!unlocked) {
       unlocked = true;
+      startScore();
       const hook = () => { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); };
       document.addEventListener('visibilitychange', () => { if (!document.hidden) hook(); });
     }
@@ -175,7 +202,8 @@ export function createAudio() {
     get muted() { return muted; },
     get stateName() { return ctx ? ctx.state : 'none'; },
     get volume() { return master ? +master.gain.value.toFixed(2) : 0; },
-    unlock,
+    unlock, setFestivalMusic,
+    get festivalPlaying() { return !!festivalSource; },
     setMuted(v) { muted = !!v; if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.03); return muted; },
     toggleMute() { return api.setMuted(!muted); },
     setVolume(v) { if (master) master.gain.setTargetAtTime(muted ? 0 : Math.max(0, Math.min(1, v)), ctx.currentTime, 0.03); },
