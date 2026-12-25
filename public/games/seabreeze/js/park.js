@@ -743,10 +743,11 @@ export function buildPark(ctx) {
     }
     for (let i = 0; i < 10; i++) {
       const a = i / 10 * Math.PI * 2 + 0.3;
-      // i=7 is the due-north angle: that spot sat in the middle of the fountain -> north lookout path (1.8, -59.2),
-      // so nudge it east to the path edge (path is x -0.1..4.1)
-      const bx = i === 7 ? fx0 + 3.4 : fx0 + Math.cos(a) * 14.2;
-      const bz = i === 7 ? fz0 - 14.2 : fz0 + Math.sin(a) * 14.2;
+      // i=2 (due south, 2.2, -30.8) and i=7 (due north, 1.8, -59.2) sat in the middle of the fountain <-> main street
+      // path and the fountain -> north lookout path; nudge both east to the path edge (paths are x -0.5..4.5 / -0.1..4.1)
+      const off = i === 2 || i === 7;
+      const bx = off ? fx0 + 3.4 : fx0 + Math.cos(a) * 14.2;
+      const bz = fz0 + Math.sin(a) * 14.2;
       bin(B, col, bx, bz, { mat: i % 2 ? 'steelTeal' : 'steelNavy' });
     }
     // lawn planters / flower islands
