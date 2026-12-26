@@ -225,11 +225,12 @@ body.map-pinching #minimap, body.map-pinching .minimap-wrap { transition: none; 
 /* touch: a single 44px (min) round button hugging the map panel's right edge; tablet capped at 3.3--s (48px) instead of 57px */
 body.touch .map-zoom-ctl button { width: max(44px, calc(var(--s) * 3.3)); height: max(44px, calc(var(--s) * 3.3)); font-size: calc(var(--s) * 1.8); }
 /* when enlarged the sidebar sits right of the map; .map-bar dissolves (display:contents) so the zoom button positions
-   against .minimap-wrap — hugging the panel's outer right edge (mapZoomMax() reserves the room, the panel is centred) */
-.minimap-wrap.zoomed .map-zoom-ctl { position: absolute; left: calc(100% + var(--s) * 0.25); top: 50%; transform: translateY(-50%); z-index: 9; }
+   against .minimap-wrap — hugging the panel's outer LEFT edge, near the 1× + button on the right (mapZoomMax()
+   reserves the room, the panel is centred) */
+.minimap-wrap.zoomed .map-zoom-ctl { position: absolute; left: auto; right: calc(100% + 2px); top: 50%; transform: translateY(-50%); z-index: 9; }
 /* portrait: no room beside the centred panel, so drop the − button just under it (still adjacent, outside the panel) */
 @media (orientation: portrait) {
-  .minimap-wrap.zoomed .map-zoom-ctl { left: 50%; top: calc(100% + var(--s) * 0.25); transform: translateX(-50%); }
+  .minimap-wrap.zoomed .map-zoom-ctl { left: 50%; right: auto; top: calc(100% + 2px); transform: translateX(-50%); }
 }
 .minimap-cap { display: flex; flex-direction: column; gap: calc(var(--s) * 0.2); margin-top: calc(var(--s) * 0.45); font-size: calc(var(--s) * 1.1); font-weight: 800; color: var(--cream); letter-spacing: 0.04em; }
 .mm-legend { display: inline-flex; align-items: center; flex-wrap: wrap; gap: calc(var(--s) * 0.3); font-weight: 600; font-size: calc(var(--s) * 1.1); color: rgba(255,246,224,0.78); letter-spacing: 0; }

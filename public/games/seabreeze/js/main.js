@@ -1159,8 +1159,8 @@ function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.inn
 function mapZoomMax() {
   const s = mapScaleS(), base = s * (isTouch ? 9.8 : 12.6);
   const pad = 1.4 * s + 2;                                  // panel padding + border
-  // the − button hugs the panel's right edge and the panel is centred, so reserve btn + gap on both sides;
-  // in portrait it drops under the panel instead (see style.css), where only a small edge margin is needed
+  // the − button hugs the panel's outer edge (left when enlarged) and the panel is centred, so reserve btn + gap
+  // on both sides; in portrait it drops under the panel instead (see style.css), where only a small margin is needed
   const btn = isTouch ? Math.max(44, s * 3.3) : Math.max(44, s * 2.5);
   const side = window.innerHeight > window.innerWidth ? 2 * s * 0.7 : 2 * (btn + s * 0.55);
   const availH = window.innerHeight * 0.9 - pad;
