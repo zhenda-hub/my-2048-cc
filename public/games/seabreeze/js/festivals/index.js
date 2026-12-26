@@ -4,6 +4,8 @@ const registry = [
   { id: 'default', label: '原版' },
   { id: 'christmas', label: '圣诞节', load: () => import('./christmas.js') },
 ];
+// 默认入口就是圣诞皮肤（?festival=default 回原版）
+const DEFAULT_ID = 'christmas';
 
 function picker(change) {
   const label = document.createElement('label');
@@ -66,8 +68,8 @@ export function createFestivals({ scene, env, audio, isTouch }) {
   const surfaces = scene.children.filter(m => m.name.startsWith('terrain-beach') || m.name === 'static:sandBeach')
     .map(mesh => [mesh, mesh.material]);
   let active = null, id = 'default', revision = 0;
-  const initial = new URL(location.href).searchParams.get('festival');
-  const select = initial !== null ? picker(set) : null;
+  const initial = new URL(location.href).searchParams.get('festival') ?? DEFAULT_ID;
+  const select = picker(set);
 
   function sync() {
     if (select) select.value = id;
@@ -109,7 +111,7 @@ export function createFestivals({ scene, env, audio, isTouch }) {
     sync();
     return id;
   }
-  if (select) set(initial);
+  set(initial);
   return {
     get id() { return id; }, set,
     update(dt, camera, night, noon, dive) { active?.update?.(dt, camera, night, noon, dive); },

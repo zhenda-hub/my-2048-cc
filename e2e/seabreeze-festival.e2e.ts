@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const park = 'games/seabreeze/index.html?dpr=1';
 
-test('海风湾原版无需节日包，慢加载时以最后一次选择为准', async ({ page }) => {
+test('海风湾默认进入圣诞皮肤，慢加载时以最后一次选择为准', async ({ page }) => {
   test.setTimeout(90000);
   let requested = 0;
   await page.route('**/festivals/christmas.js', async route => {
@@ -12,16 +12,16 @@ test('海风湾原版无需节日包，慢加载时以最后一次选择为准',
   });
   await page.goto(park);
   await expect(page.locator('#help')).toHaveClass(/show/);
-  expect(requested).toBe(0);
-  await expect(page.locator('.festival-picker')).toHaveCount(0);
+  await expect(page.locator('.festival-picker')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).__park.festivalId)).toBe('christmas');
+  expect(requested).toBe(1);
   const state = await page.evaluate(async () => {
     const api = (window as any).__park;
-    await Promise.all([api.setFestival('christmas'), api.setFestival('default')]);
+    await Promise.all([api.setFestival('default'), api.setFestival('christmas')]);
     return [api.festivalId, api.env.sky.material.uniforms.uPalette.value, api.audio.stateName];
   });
-  expect(requested).toBe(1);
-  expect(state).toEqual(['default', false, 'none']);
-  expect(page.url()).toMatch(/\?dpr=1$/);
+  expect(state).toEqual(['christmas', true, 'none']);
+  expect(page.url()).toMatch(/festival=christmas/);
 });
 
 test('海风湾节日切换保留时段，卸载还原沙面、HUD、场景及音乐', async ({ page }) => {
