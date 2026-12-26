@@ -10,6 +10,8 @@
  *
  * 暴露 window.FullscreenKit = { enter, exit, toggle, isOn, supported, sync }
  * 尺寸重算不用各游戏改：进入/退出后 dispatch 一次 window resize（各游戏的 resize 监听自动接上）。
+ * 配色走 CSS 变量（不设则用原默认青蓝）：--fs-kit-ink / --fs-kit-bg / --fs-kit-line /
+ *   --fs-kit-bg-hover / --fs-kit-line-hover / --fs-kit-on / --fs-kit-on-line，在各页 :root 里覆盖即可。
  */
 (function () {
   'use strict';
@@ -47,12 +49,13 @@
   var css = [
     '#fsKitBtn{position:fixed;z-index:115;display:inline-flex;align-items:center;justify-content:center;',
     '  width:clamp(44px,calc(var(--fs,17px) * 2.6),56px);height:clamp(44px,calc(var(--fs,17px) * 2.6),56px);',
-    '  padding:0;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(10,14,22,.5);',
-    '  color:#fff;font-size:calc(var(--fs,17px) * 0.95);line-height:1;cursor:pointer;',
+    '  padding:0;border-radius:999px;border:1px solid var(--fs-kit-line,rgba(255,255,255,.28));',
+    '  background:var(--fs-kit-bg,rgba(10,14,22,.5));color:var(--fs-kit-ink,#fff);',
+    '  font-size:calc(var(--fs,17px) * 0.95);line-height:1;cursor:pointer;',
     '  -webkit-tap-highlight-color:transparent;backdrop-filter:blur(8px);',
     '  transition:background .15s,border-color .15s,opacity .15s}',
-    '#fsKitBtn:hover{background:rgba(20,30,45,.75);border-color:rgba(255,255,255,.55)}',
-    '#fsKitBtn.on{color:#8fe9ff;border-color:rgba(143,233,255,.6)}',
+    '#fsKitBtn:hover{background:var(--fs-kit-bg-hover,rgba(20,30,45,.75));border-color:var(--fs-kit-line-hover,rgba(255,255,255,.55))}',
+    '#fsKitBtn.on{color:var(--fs-kit-on,#8fe9ff);border-color:var(--fs-kit-on-line,rgba(143,233,255,.6))}',
     '#fsKitBtn .fsk-i{position:absolute;opacity:0;visibility:hidden}',
     '#fsKitBtn:not(.on) .fsk-i[data-f="off"],#fsKitBtn.on .fsk-i[data-f="on"]{position:static;opacity:1;visibility:visible}',
     '#fsKitBtn[data-pos="tr"]{top:calc(var(--s,12px) * 1 + env(safe-area-inset-top,0px));right:calc(var(--s,12px) * 1.2 + env(safe-area-inset-right,0px))}',

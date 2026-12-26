@@ -20,6 +20,9 @@
     /* 唯一强调色：跟随当前等级（JS 会改写） */
     --accent:#5ef2ff;
     --line:rgba(94,242,255,.18);
+    /* 共享全屏按钮（_shared/fullscreen.js）配色：跟着强调色走 */
+    --fs-kit-on:var(--accent);
+    --fs-kit-on-line:color-mix(in srgb,var(--accent) 65%,transparent);
     /* 唯一长度刻度：全站尺寸只跟这三个变量走（--s 间距 / --fs 正文 / --num 大数字） */
     --s:clamp(11.3px,1.8vmin,21px);
     --fs:calc(var(--s) * 1.5);
