@@ -288,6 +288,30 @@
   }
 </style>
 
+<!-- ---------- 加载遮罩：game.js（含 1.24MB three）与场景搭建完成前盖住开始页；
+     层级 35：高于开始页 .screen(30)，低于返回钮 backlib(40)；__czLoad 分阶段推进，__czReady 移除 ---------- -->
+<style>
+#czLoad{position:fixed;inset:0;z-index:35;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 40%,#f3ead4,#e2d5b4 62%,#cdbd97);
+  transition:opacity .4s;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:calc(var(--s) * 2)}
+#czLoad.done{opacity:0;pointer-events:none}
+.cz-load-card{position:relative;width:min(420px,84vw);text-align:center;padding:calc(var(--s) * 2.2) calc(var(--s) * 2);
+  border:1px solid rgba(36,29,22,.26);background:rgba(246,238,219,.72);box-shadow:0 10px 34px rgba(40,28,12,.16)}
+.cz-load-card::after{content:"";position:absolute;inset:5px;border:1px solid rgba(36,29,22,.14);pointer-events:none}
+#czLoad.poked .cz-load-card{animation:czPoke .32s ease-out}
+@keyframes czPoke{0%{transform:scale(1)}40%{transform:scale(.97)}100%{transform:scale(1)}}
+.cz-load-star{width:calc(var(--fs) * 1.7);height:calc(var(--fs) * 1.7);margin:0 auto calc(var(--fs) * .5);background:var(--red);
+  clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);
+  animation:pulse 2.4s ease-in-out infinite}
+.cz-load-t{font-family:var(--kai);font-size:calc(var(--fs) * 1.25);letter-spacing:.16em;color:var(--ink);font-weight:700}
+.cz-load-bar{position:relative;height:8px;margin:calc(var(--s) * 1.2) 0 calc(var(--s) * .8);overflow:hidden;
+  border:1px solid rgba(36,29,22,.35);background:rgba(36,29,22,.10);border-radius:999px}
+.cz-load-bar i{display:block;height:100%;width:8%;background:linear-gradient(90deg,var(--red),var(--gold));border-radius:999px;
+  transition:width .35s ease}
+.cz-load-s{font-size:calc(var(--fs) * .92);color:var(--ink-soft);letter-spacing:.06em}
+.cz-load-hint{margin-top:calc(var(--s) * .55);font-size:calc(var(--fs) * .74);color:var(--ink-soft);opacity:.75;letter-spacing:.04em}
+@media (prefers-reduced-motion: reduce){.cz-load-star,#czLoad.poked .cz-load-card{animation:none}}
+</style>
 </head>
 <style>#stage{touch-action:none}</style>
 <body>
@@ -419,6 +443,17 @@
   <div class="sign">红 军 万 岁</div>
 </div>
 
+<!-- 加载遮罩：排在开始页之上，加载完由 __czReady 移除 -->
+<div id="czLoad" role="status" aria-live="polite">
+  <div class="cz-load-card">
+    <div class="cz-load-star" aria-hidden="true"></div>
+    <div class="cz-load-t">长 征 · 二万五千里</div>
+    <div class="cz-load-bar"><i id="czLoadBar"></i></div>
+    <div class="cz-load-s" id="czLoadStep">正在加载 3D 引擎…</div>
+    <div class="cz-load-hint" id="czLoadHint">加载中请稍候，点击查看进度</div>
+  </div>
+</div>
+
 <script type="importmap">
 { "imports": { "three": "../vendor/three/three.module.js" } }
 </script>
@@ -431,6 +466,32 @@
     e.stopPropagation();
     if (window.__czStart) window.__czStart(); else window.__czQueued++;
   });
+
+  /* 加载进度：game.js 在阶段点 await __czLoad(p, 文案) 让浏览器把遮罩重绘一次；
+     末尾调用 __czReady 移除遮罩。加载中点到遮罩也给明确反馈（不出现「点了没反应」）。 */
+  (() => {
+    const el = document.getElementById('czLoad'), bar = document.getElementById('czLoadBar');
+    const step = document.getElementById('czLoadStep'), hint = document.getElementById('czLoadHint');
+    const set = (p, text) => { if (text) step.textContent = text; if (p != null) bar.style.width = p + '%'; };
+    window.__czLoad = (p, text) => {
+      set(p, text);
+      return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r, 0); }); });
+    };
+    window.__czReady = () => {
+      set(100, '准备就绪');
+      el.classList.add('done');
+      setTimeout(() => el.remove(), 450);
+    };
+    let pokeT = 0;
+    const poke = () => {
+      el.classList.remove('poked'); void el.offsetWidth; el.classList.add('poked');
+      hint.textContent = '正在加载，马上开始…';
+      clearTimeout(pokeT);
+      pokeT = setTimeout(() => { hint.textContent = '加载中请稍候，点击查看进度'; }, 1200);
+    };
+    el.addEventListener('pointerdown', poke);
+    el.addEventListener('click', poke);
+  })();
 </script>
 <script src="../_shared/fullscreen.js" data-pos="bl" data-auto="gesture" data-auto-selector="#startBtn, #againBtn"></script>
 <script type="module" src="./game.js"></script>

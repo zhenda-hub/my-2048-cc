@@ -398,10 +398,27 @@
     <div class="load-card">
       <div class="load-wheel" aria-hidden="true"></div>
       <h1>海风湾游乐园</h1>
-      <p>正在搭建 260m × 232m 的海滨园区…</p>
+      <div class="load-bar"><i id="load-bar-fill"></i></div>
+      <p id="load-step">正在搭建 260m × 232m 的海滨园区…</p>
+      <p class="load-hint" id="load-hint">首次加载需数秒，点击查看进度</p>
     </div>
   </div>
 
+  <script>
+    /* 加载期点击反馈：遮罩盖住全屏，点到时卡片轻跳 + 提示换文案（不出现点了没反应）。
+       main.js 里的 loadStage() 会更新 #load-bar-fill / #load-step。 */
+    (() => {
+      const el = document.getElementById('loading'), hint = document.getElementById('load-hint');
+      let t = 0;
+      const poke = () => {
+        el.classList.remove('poked'); void el.offsetWidth; el.classList.add('poked');
+        hint.textContent = '正在加载，马上就好…';
+        clearTimeout(t); t = setTimeout(() => { hint.textContent = '首次加载需数秒，点击查看进度'; }, 1200);
+      };
+      el.addEventListener('pointerdown', poke);
+      el.addEventListener('click', poke);
+    })();
+  </script>
   <script src="../_shared/fullscreen.js" data-button="off" data-sync="#btn-fullscreen" data-auto="gesture" data-auto-selector="#help-close" data-lock="landscape"></script>
 <script type="module" src="js/main.js"></script>
 </body>

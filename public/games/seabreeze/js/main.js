@@ -25,6 +25,14 @@ import { createVehicles, VEHICLE_BUMP_NAME } from './vehicles.js';
 import { createHeadlights } from './headlights.js';
 
 const $ = (id) => document.getElementById(id);
+// staged loading veil (index.html #loading): update bar + text, then yield so the browser can repaint
+const _loadBar = document.getElementById('load-bar-fill');
+const _loadStep = document.getElementById('load-step');
+const loadStage = async (pct, text) => {
+  if (_loadBar) _loadBar.style.width = pct + '%';
+  if (_loadStep) _loadStep.textContent = text;
+  await new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r, 0); }); });
+};
 const canvas = $('scene');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
@@ -33,6 +41,7 @@ const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 const isTouch = (() => { try { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches); } catch (_) { return false; } })();
 document.body.classList.toggle('touch', isTouch);
 
+await loadStage(6, '正在初始化渲染器…');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 // Adaptive pixel ratio. Phones are usually DPR 3 (or 2.625/3.5): the old touch cap of 1.5 rendered at half
 // resolution and looked blurry. Start sharp (touch: min(dpr, 2.25), desktop: min(dpr, 2)) and let the tuner
@@ -91,6 +100,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 1500);
 
+await loadStage(14, '正在绘制材质与天空…');
 const { M, T } = buildMaterials();
 const env = createEnvironment(scene, renderer, T);
 const col = new Colliders(8);
@@ -98,6 +108,7 @@ const fx = { bulbs: [] };
 const atlas = M._atlas;
 const B = new GeoBuilder(M, atlas);
 const ctx = { B, M, T, atlas, col, fx, facilities: [], interactables: [], scene };
+await loadStage(26, '正在搭建园区建筑…');
 buildPark(ctx);
 const sea = createSea(ctx);   // L1 sea dressing (static parts merge into B; animated parts update in frame())
 ctx.sea = sea;
@@ -109,6 +120,7 @@ const rideRiders = createRideRiders({ scene, rides });
 const vehicles = createVehicles(ctx, rides);
 // night headlights (motorcycles + every rideable watercraft, only while ridden): additive beam cones + ground / sea light pools + 1 pooled spotlight
 const headlights = createHeadlights({ scene, vehicles: vehicles.list, jetskis: rides.waterFleet || rides.jetskiFleet || [], M });
+await loadStage(46, '正在组装游乐设施与几何…');
 const staticMeshes = B.finalize(scene);
 const staticTris = B.tris;
 const fountain = createFountain(scene);
@@ -136,6 +148,7 @@ const parade = createParade({
 });
 // night beach-stage performance: singer + dancers on the deck and an NPC audience in front (follows the light show)
 const stageShow = createStageShow({ scene, col, show });
+await loadStage(76, '正在布置灯光、演出与巡游…');
 
 // night emissive materials: [key, dayIntensity, nightIntensity]
 const NIGHT_EMISSIVE = [
@@ -2267,6 +2280,9 @@ function warmNightShaders() {
 }
 
 // ---------------------------------------------------------------- boot
+await loadStage(94, '正在准备界面与音效…');
+if (_loadBar) _loadBar.style.width = '100%';
+if (_loadStep) _loadStep.textContent = '准备就绪';
 const loadingEl = $('loading');
 loadingEl.classList.add('done');
 setTimeout(() => {

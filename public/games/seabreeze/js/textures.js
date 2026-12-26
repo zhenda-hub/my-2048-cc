@@ -233,12 +233,19 @@ function fitLine(ctx, text, weight, family, size, maxW, maxH) {
   let s = size;
   apply(s);
   let m = ctx.measureText(text);
-  const w0 = m.width || 1;
-  if (w0 > maxW) { s *= maxW / w0; apply(s); m = ctx.measureText(text); }
-  const h0 = glyphH(m, s);
-  if (h0 > maxH) { s *= maxH / h0; apply(s); m = ctx.measureText(text); }
-  // one more width pass (font metrics are not perfectly linear after shrinking)
-  if (m.width > maxW) { s *= maxW / (m.width || 1); apply(s); m = ctx.measureText(text); }
+  const w0 = m.width || 1, h0 = glyphH(m, s) || 1;
+  // metrics scale ~linearly with font size → compute one combined scale instead of separate width/height passes
+  if (w0 > maxW || h0 > maxH) {
+    s *= Math.min(maxW / w0, maxH / h0);
+    apply(s);
+    m = ctx.measureText(text);
+    const w1 = m.width || 1, h1 = glyphH(m, s) || 1;
+    if (w1 > maxW || h1 > maxH) {
+      s *= Math.min(maxW / w1, maxH / h1);
+      apply(s);
+      m = ctx.measureText(text);
+    }
+  }
   return { size: s, width: m.width, asc: glyphAsc(m, s), desc: glyphDesc(m, s), height: glyphH(m, s) };
 }
 
@@ -255,10 +262,10 @@ export function drawSignText(ctx, opts = {}) {
   let mm = fitLine(ctx, text, MAIN_WEIGHT, MAIN_FAMILY, mainSize, maxW, maxH);
   let ms = sub ? fitLine(ctx, sub, SUB_WEIGHT, SUB_FAMILY, subSize, maxW, maxH) : null;
   // vertical fit: shrink both lines together until glyph boxes + gap fit the safe height
-  for (let k = 0; k < 4; k++) {
+  for (let k = 0; k < 3; k++) {
     const total = mm.height + (ms ? gap + ms.height : 0);
     if (total <= maxH + 0.05) break;
-    const f = maxH / total;
+    const f = (maxH - 0.02) / total;   // aim just inside maxH so one pass usually converges
     mainSize = mm.size * f; subSize = ms ? ms.size * f : subSize;
     mm = fitLine(ctx, text, MAIN_WEIGHT, MAIN_FAMILY, mainSize, maxW, maxH);
     ms = sub ? fitLine(ctx, sub, SUB_WEIGHT, SUB_FAMILY, subSize, maxW, maxH) : null;
@@ -323,7 +330,7 @@ export class SignAtlas {
     const LW = 512, LH = 128;
     x.fillStyle = bg; x.fillRect(0, 0, LW, LH);
     // wood / panel texture
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 80; i++) {
       x.fillStyle = `rgba(${Math.random() > 0.5 ? 255 : 0},${Math.random() > 0.5 ? 255 : 0},${Math.random() > 0.5 ? 255 : 0},0.04)`;
       x.fillRect(Math.random() * LW, Math.random() * LH, 20 + Math.random() * 60, 2);
     }
