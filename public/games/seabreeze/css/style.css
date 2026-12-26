@@ -48,8 +48,7 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 }
 
 /* 返回游戏库（整页打开，没有外壳顶栏） */
-#backlib { position: fixed; top: 0; left: 0; z-index: 40; display: inline-flex; align-items: center; min-height: calc(var(--s) * 3.9); padding: 0 calc(var(--s) * 1.05); padding-top: env(safe-area-inset-top, 0px); padding-left: calc(env(safe-area-inset-left, 0px) + var(--s) * 1.05); color: var(--mustard); font-size: calc(var(--s) * 1.1); letter-spacing: 0.04em; text-decoration: none; opacity: 0.78; }
-#backlib:hover, #backlib:active { opacity: 1; }
+#backlib { --backlib-fg: var(--mustard); --backlib-op: 0.78; font-size: calc(var(--s) * 1.1); letter-spacing: 0.04em; }
 
 /* ---------- brand block ---------- */
 .brand { position: absolute; top: calc(var(--s) * 3.9); left: var(--s5); display: flex; align-items: center; gap: var(--s3); text-shadow: 0 2px 10px rgba(4,12,24,0.55); }

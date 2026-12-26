@@ -7,7 +7,8 @@
 <meta name="color-scheme" content="light" />
 <title>长征 · 二万五千里</title>
 <meta name="description" content="长征 3D 跑酷：三跑道 · 二万五千里 · 泸定桥急行军，收集红星 / 草鞋 / 军号 / 斗笠，一条命跑到终点。">
-<style>
+  <link rel="stylesheet" href="../_shared/backlib.css">
+  <style>
   :root{--ink:#241d16;
     --ink-soft:#4a3f33;
     --paper:#efe6d0;
@@ -58,13 +59,7 @@
   /* ---------- 暂停遮罩 ---------- */
   /* 左上角返回游戏库：游戏现在整页打开（不再嵌 iframe），要有一条出路。
      z-index 要高过 .screen(30) 遮挡层，开始页上也能点。 */
-  #backlib{position:fixed;left:0;top:0;z-index:40;display:inline-flex;align-items:center;
-    min-height:calc(var(--fs) * 2.6);padding:0 calc(var(--s) * 1.1);
-    padding-top:env(safe-area-inset-top, 0px);
-    color:var(--ink);font-size:calc(var(--fs) * 0.76);letter-spacing:.08em;text-decoration:none;
-    background:rgba(239,230,208,.72);border-bottom-right-radius:8px;opacity:.75;
-    -webkit-tap-highlight-color:transparent}
-  #backlib:active{opacity:1}
+  #backlib{--backlib-fg:var(--ink);--backlib-bg:rgba(239,230,208,.72);--backlib-op:.75}
   #pauseMask{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;
     gap:calc(var(--s) * 1.2);background:rgba(15,12,9,.55);color:var(--paper);backdrop-filter:blur(2px)}
   #pauseMask.on{display:flex}
@@ -79,10 +74,12 @@
   /* ---------- 顶部 HUD 条 ---------- */
   #topbar{position:absolute;left:0;right:0;top:0;z-index:12;
     display:flex;align-items:flex-start;
-    padding:calc(var(--s) * 0.8) calc(var(--s) * 1.7) calc(var(--s) * 0.9);
+    padding:calc(var(--s) * 0.8) calc(var(--s) * 1.7) calc(var(--s) * 0.9) calc(var(--s) * 1.7 + var(--backlib-w));
     background:linear-gradient(180deg,rgba(243,235,216,.97),rgba(238,229,207,.88) 66%,rgba(238,229,207,.52));
     border-bottom:1px solid rgba(36,29,22,.16);
     box-shadow:0 2px 12px rgba(30,20,10,.09)}
+  /* 窄屏：把顶栏内容移到「← 游戏库」下方（横排让位会把「行 程 · 里」挤到换行） */
+  @media (max-width:560px){#topbar{padding-left:calc(var(--s) * 1.7);padding-top:calc(var(--s) * 0.8 + var(--backlib-h))}}
   .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
   /* 行程进度条：贴在顶栏下沿，整条通铺，红金渐变 + 光晕 + 里程碑刻度 */
   #prog{position:absolute;left:0;right:0;bottom:0;height:max(10px, calc(var(--s) * 0.85));

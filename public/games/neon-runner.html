@@ -7,7 +7,8 @@
 <meta name="color-scheme" content="dark" />
 <title>霓虹 3D 跑酷 · NEON RUNNER</title>
 <meta name="description" content="霓虹 3D 无尽跑酷：三跑道换线、跳跃 / 二段跳 / 滑铲、收集金币，内置机器人可自动躲障碍。打开即玩。">
-<style>
+  <link rel="stylesheet" href="./_shared/backlib.css">
+  <style>
   :root{
     /* 唯一长度刻度：全站尺寸只跟这三个变量走 */
     --s: clamp(11.3px, 1.8vmin, 21px);
@@ -102,12 +103,7 @@
     text-shadow: 0 0 10px rgba(255,213,74,.75); }
 
   /* 左上角返回游戏库：现在游戏是整页打开的，得给一条出路（右上角已有静音/暂停/机器人） */
-  #backlib { position: fixed; left: 0; top: 0; z-index: 40; display: inline-flex; align-items: center;
-    min-height: calc(var(--fs) * 2.6); padding: 0 calc(var(--s) * 1.1);
-    padding-top: env(safe-area-inset-top, 0px);
-    color: #9fe9ff; font-size: calc(var(--fs) * 0.76); letter-spacing: .08em;
-    text-decoration: none; opacity: .72; -webkit-tap-highlight-color: transparent; }
-  #backlib:active { opacity: 1; }
+  #backlib { --backlib-fg: #9fe9ff; --backlib-op: .72; }
 
   /* 撞击闪白 */
   #flash { position: fixed; inset: 0; z-index: 25; background: #fff; opacity: 0; pointer-events: none; }

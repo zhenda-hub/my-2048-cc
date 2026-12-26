@@ -1,0 +1,33 @@
+/* 「← 游戏库」返回入口：所有整页打开的游戏共用这一份（/games/_shared/backlib.css）。
+   用法（放在各游戏 <style> 之前引入）：
+     子目录游戏 <link rel="stylesheet" href="../_shared/backlib.css">
+     根目录游戏 <link rel="stylesheet" href="./_shared/backlib.css">
+     页面里 <a id="backlib" href="../..|../" title="返回游戏库">← 游戏库</a>
+   配色/形状在游戏自己的 CSS 里覆盖变量：
+     --backlib-fg / --backlib-bg / --backlib-border / --backlib-op / --backlib-radius
+   约定：按钮最多占左上角 --backlib-h(44px) × --backlib-w(104px)（含 safe-area），
+        HUD 首行请从这里右侧或下方开始，别放文字进去。 */
+:root { --backlib-h: 44px; --backlib-w: 104px; }
+#backlib {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: env(safe-area-inset-left, 0px);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--backlib-h);
+  padding: 0 14px;
+  color: var(--backlib-fg, #fff);
+  background: var(--backlib-bg, transparent);
+  border: var(--backlib-border, 0);
+  border-radius: var(--backlib-radius, 0 0 8px 0);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: .08em;
+  text-decoration: none;
+  opacity: var(--backlib-op, .75);
+  -webkit-tap-highlight-color: transparent;
+}
+#backlib:hover, #backlib:active { opacity: 1; }

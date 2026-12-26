@@ -193,6 +193,8 @@ await page.evaluate(() => document.getElementById('startBtn').click());   // 此
 1. 独立 HTML → 放 `public/games/<id>.html`（`kind: 'iframe'`，`entry: 'games/<id>.html'`，需要占满视口加 `fullscreen: true`）
    - **页面里必须自带一个 `#backlib` 返回游戏库的链接**（`<a id="backlib" href="../">← 游戏库</a>`，多一层目录用 `../../`）：
      游戏是整页打开的，没有它直接打开游戏链接的人就出不去了
+   - **`#backlib` 的样式走共享文件** `public/games/_shared/backlib.css`（子目录 `../_shared/backlib.css`，根目录 `./_shared/backlib.css`，放在自己的 `<style>` 之前）；换色/形状只覆盖 CSS 变量（`--backlib-fg/-bg/-border/-op/-radius`）
+   - **HUD 避让**：`#backlib` 占左上角 `--backlib-h`(44px) × `--backlib-w`(104px)（含 safe-area）—— HUD 首行别把文字放进这块（否则会和按钮重叠；窄屏可以改成排在它下方）
    - **补 `<title>` 和 `<meta name="description">`**（硬约束 12）：描述按玩家会搜的说法写，一句 40~80 字，说清操作与玩法
 2. Vue 组件 → 放 `src/components/<Name>.vue`（`kind: 'component'`，`component: <Name>`）
 3. 在 `GAMES` 数组里加一条：`{ id, name, desc, icon, kind, ... }`
