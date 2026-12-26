@@ -1,34 +1,38 @@
 /* 「← 游戏库」返回入口：所有整页打开的游戏共用这一份（/games/_shared/backlib.css）。
+   方案 B —— 左上角圆形图标胶囊（44px，只露 ←，文字「游戏库」给读屏/tooltip）。
    用法（放在各游戏 <style> 之前引入）：
      子目录游戏 <link rel="stylesheet" href="../_shared/backlib.css">
      根目录游戏 <link rel="stylesheet" href="./_shared/backlib.css">
-     页面里 <a id="backlib" href="../..|../" title="返回游戏库">← 游戏库</a>
+     页面里 <a id="backlib" href="../..|../" title="返回游戏库" aria-label="返回游戏库"><span aria-hidden="true">←</span><span class="backlib-t">游戏库</span></a>
    尺寸只跟各游戏自己的单刻度 --s 走（响应式单刻度，不写死 px），手机也不小于 44px 触控高。
    配色/形状在游戏自己的 CSS 里覆盖变量：
      --backlib-fg / --backlib-bg / --backlib-border / --backlib-op / --backlib-radius
-   约定：按钮最多占左上角 --backlib-h × --backlib-w（随 --s 缩放，含 safe-area）——
-        HUD 首行请从这里右侧或下方开始，别放文字进去；要让位就用这两个变量算，别写死 px。 */
-:root { --backlib-h: max(44px, calc(var(--s, 11.3px) * 3.3)); --backlib-w: calc(var(--s, 11.3px) * 9.5 + 2px); }
+   约定：按钮最多占左上角 --backlib-h × --backlib-w（随 --s 缩放，含 safe-area 与 0.5s 边距）——
+        HUD 首行请从这里右侧或下方开始；要让位就用这两个变量算，别写死 px。 */
+:root {
+  --backlib-h: calc(max(44px, calc(var(--s, 11.3px) * 3.3)) + var(--s, 11.3px) * 0.8);
+  --backlib-w: var(--backlib-h);
+}
 #backlib {
   position: fixed;
-  top: env(safe-area-inset-top, 0px);
-  left: env(safe-area-inset-left, 0px);
+  top: calc(env(safe-area-inset-top, 0px) + var(--s, 11.3px) * 0.4);
+  left: calc(env(safe-area-inset-left, 0px) + var(--s, 11.3px) * 0.4);
   z-index: 40;
   display: inline-flex;
   align-items: center;
-  gap: .4em;
+  justify-content: center;
   box-sizing: border-box;
-  min-height: max(var(--backlib-h), calc(var(--s, 11.3px) * 3.3));
-  padding: 0 calc(var(--s, 11.3px) * 1.5);
+  width: max(44px, calc(var(--s, 11.3px) * 3.3));
+  height: max(44px, calc(var(--s, 11.3px) * 3.3));
+  padding: 0;
   color: var(--backlib-fg, #fff);
   background: var(--backlib-bg, rgba(12, 18, 28, .58));
   border: var(--backlib-border, 1px solid rgba(255, 255, 255, .22));
-  border-radius: var(--backlib-radius, 0 0 14px 0);
+  border-radius: var(--backlib-radius, 999px);
   font: inherit;
-  font-size: calc(var(--s, 11.3px) * 1.3);
+  font-size: calc(var(--s, 11.3px) * 1.9);
   font-weight: 700;
   line-height: 1;
-  letter-spacing: .06em;
   text-decoration: none;
   opacity: var(--backlib-op, .92);
   box-shadow: 0 2px 10px rgba(0, 0, 0, .22);
@@ -38,3 +42,5 @@
   -webkit-tap-highlight-color: transparent;
 }
 #backlib:hover, #backlib:active { opacity: 1; }
+/* 文字标签只给读屏 / 浏览器查找用，视觉上藏起来（tooltip 走 title） */
+.backlib-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
