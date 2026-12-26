@@ -968,24 +968,24 @@ function zoneName(x, z) {
   if (coastI(x, z) < -3.0 && !isOnPier(x, z) && !isOnFerryDock(x, z)) return '环岛外海';
   if (z < -110) return '北岸沙滩';
   if (z > 129.5) return '南岸沙滩';
-  if (z > 114) return '入口广场 · 迎宾前庭';
+  if (z > 114) return '入口广场';
   if (z >= 94 && Math.abs(x) <= 30) return '入口广场';
   if (z > -15 && Math.abs(x) <= 16) return '市集主街';
   if (x < -25) {
-    if (Math.hypot(x + 62, z - 6) < 34) return '机械游乐区 · 海风之眼';
-    if (Math.hypot(x + 79, z + 80) < 34 || (z < -28 && x < -40)) return '机械游乐区 · 怒海狂涛';
-    if (Math.hypot(x + 108, z - 48) < 14) return '机械游乐区 · 海天极速';
-    if (Math.hypot(x + 84, z - 52) < 20) return '机械游乐区 · 怒海摆锤';
-    if (Math.hypot(x + 48, z - 47) < 15) return '机械游乐区 · 旋转木马';
+    if (Math.hypot(x + 62, z - 6) < 34) return '海风之眼';
+    if (Math.hypot(x + 79, z + 80) < 34 || (z < -28 && x < -40)) return '怒海狂涛';
+    if (Math.hypot(x + 108, z - 48) < 14) return '海天极速';
+    if (Math.hypot(x + 84, z - 52) < 20) return '怒海摆锤';
+    if (Math.hypot(x + 48, z - 47) < 15) return '旋转木马';
     return '机械游乐区';
   }
-  if (x >= 104 || (z >= 17 && z <= 23 && x >= 100)) return x >= 104 ? '海风码头 · 栈桥' : '金湾沙滩';
-  if (x >= 52) return x > 92 && z < -78 ? '金湾沙滩 · 灯塔岬' : '金湾沙滩';
+  if (x >= 104 || (z >= 17 && z <= 23 && x >= 100)) return x >= 104 ? '海风码头' : '金湾沙滩';
+  if (x >= 52) return x > 92 && z < -78 ? '灯塔岬' : '金湾沙滩';
   if (x >= 44) return '海滨木栈道';
   if (x >= 30) return '滨海步道';
   return '中央花园';
 }
-// #zone is a static pool of 15 spans (one per zoneName() result): only the .on class flips, never textContent
+// #zone is a static pool of spans (one per zoneName() result): only the .on class flips, never textContent
 const hudZonePool = [...document.querySelectorAll('#zone .zone-i')];
 const zoneIdxByText = new Map(hudZonePool.map((el, i) => [el.textContent.trim(), i]));
 let zoneShown = 0;
