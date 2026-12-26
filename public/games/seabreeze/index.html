@@ -69,6 +69,7 @@
         <span class="fps" id="fps"><span id="fps-num">--</span> fps</span>
       </div>
       <div class="btns act-row">
+        <button id="btn-skin" type="button" title="节日皮肤：装上 / 卸下 (J)" aria-pressed="true">🎄 节日 <kbd>J</kbd></button>
         <button id="btn-show" type="button" title="夜间灯光秀：开 / 关 / 重看 (V)" aria-pressed="false"><span class="show-lbl"><span class="show-i" data-s="off">✦ 灯光秀</span><span class="show-i" data-s="on">✧ 灯光秀中</span></span> <kbd>V</kbd></button>
         <button id="btn-parade" type="button" title="巡游：立即开始 / 停止 (P)" aria-pressed="false"><span class="parade-lbl"><span class="parade-i" data-p="off">♪ 巡游</span><span class="parade-i" data-p="on">♫ 巡游中</span></span> <kbd>P</kbd></button>
       </div>
@@ -198,6 +199,8 @@
       <span class="toast-i" data-k="show-start"><span class="toast-long">夜间灯光秀开始了！海滨舞台歌手与舞者开演、台下观众齐聚，喷泉、摩天轮轮缘灯与主街串灯随音乐律动</span><span class="toast-short">夜间灯光秀开始了！</span></span>
       <span class="toast-i" data-k="show-stop"><span class="toast-long">灯光秀已停止 · 按 V 或点「灯光秀」可重新开始</span><span class="toast-short">灯光秀已停止 · 点「灯光秀」可重新开始</span></span>
       <span class="toast-i" data-k="parade-start"><span class="toast-long">巡游开始啦！队伍正从入口广场沿主街走向喷泉环</span><span class="toast-short">巡游开始啦！</span></span>
+      <span class="toast-i" data-k="skin-on">已换上节日皮肤 · 再点「🎄 节日」可卸下</span>
+      <span class="toast-i" data-k="skin-off">已卸下节日皮肤 · 恢复原版风格</span>
       <span class="toast-i" data-k="dive-on"><span class="toast-long">下潜！注意氧气，再按 Space / 潜·浮 键上浮</span><span class="toast-short">下潜！注意氧气，再点「潜」键上浮</span></span>
       <span class="toast-i" data-k="dive-off">浮出水面换气</span>
       <span class="toast-i" data-k="dive-low">氧气不足，正在自动上浮</span>
@@ -338,7 +341,8 @@
           <div><kbd>长椅 / 躺椅</kbd></div><p>长椅 / 躺椅：靠近长椅或沙滩躺椅，点「互动」坐下 / 躺下休息；再点「互动」、按跳或推摇杆起身，休息时仍可拖动画面转视角看天</p>
           <div><kbd>设施介绍</kbd></div><p>第一次走到设施旁会在屏幕上方显示「ⓘ 设施名」名称提示（几秒后自动收起，不可点击）；轻点场景里的设施可打开完整介绍卡片，× 关闭或 8 秒后自动收起</p>
           <div><kbd>小地图</kbd></div><p>角落小地图右边紧贴着一枚缩放按钮（小地图时显示 +，点它放大；放大后按钮停在屏幕同一位置、变成 −，再点它收起），也可以双指捏合在两档间切换——角落小地图 ↔ 带侧边栏列表的大地图（大地图没有单独的关闭按钮，再点 − / 双指捏合 / 按 Esc 收起）。轻点小地图上的设施标记，或在大地图侧边栏里点目的地，开始导航；导航条出现在屏幕底部正中央（摇杆与右下动作键之间，不挡视线），只显示方向箭头与剩余距离（手机端不显示地名，地名在侧边栏 / 介绍卡里看），到达自动结束；点导航条或 × 可取消</p>
-          <div><kbd>右上按钮</kbd></div><p>右上角是一块「上 6 下 2、靠右对齐」的整齐按钮：第一行 时段（黄昏 / 夜晚 / 正午）/ 自动巡航 / 声音开关 / 操作说明 / 全屏 / ▣ 清屏（清屏在最右上角），第二行 灯光秀 / 巡游 紧贴右缘、正好对齐在第一行最右两枚下方；有外接键盘时 N / C / H 同样可用</p>
+          <div><kbd>右上按钮</kbd></div><p>右上角是一块「上 6 下 3、靠右对齐」的整齐按钮：第一行 时段（黄昏 / 夜晚 / 正午）/ 自动巡航 / 声音开关 / 操作说明 / 全屏 / ▣ 清屏（清屏在最右上角），第二行 🎄 节日 / 灯光秀 / 巡游 紧贴右缘、正好对齐在第 4–6 列下方；有外接键盘时 N / C / H / J 同样可用</p>
+          <div><kbd>节日皮肤</kbd></div><p>右上角「🎄 节日」按钮（外接键盘 J）随时换上 / 卸下节日皮肤（当前为圣诞节：变色、花环、雪松、飘雪、雪滩和原创音乐）；切换不刷新页面，卸下后恢复原版风格，不改玩法与设施</p>
           <div><kbd>清屏</kbd></div><p>点屏幕右上角的「▣ 清屏」隐藏所有按钮和界面，只留 3D 画面方便截图；清屏时仍可在画面上拖动转视角；清屏后同一角落位置的按钮会变成「显示界面」（半透明），点它或按外接键盘 U 恢复（点画面本身不会恢复，也不会触发跳跃 / 互动 / 拾取）</p>
           <div><kbd>全屏</kbd></div><p>点右上「⛶ 全屏」进入全屏（隐藏手机状态栏和浏览器地址栏，并尝试锁定横屏）；全屏时按钮变成「⤢ 退出」，点它或按 Esc / 返回即可退出全屏。点「开始游玩」关闭开局说明时也会自动请求一次全屏（桌面端同样如此）。iPhone Safari 不支持网页全屏，可点「分享 → 添加到主屏幕」后从主屏幕全屏打开</p>
           <div><kbd>横屏提示</kbd></div><p>竖屏时会提示把设备横过来，也可以点「继续竖屏」直接玩</p>

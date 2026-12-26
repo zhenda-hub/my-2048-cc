@@ -70,7 +70,8 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .topright { position: absolute; top: var(--s5); right: var(--s5); display: grid; grid-template-columns: repeat(6, auto); align-items: stretch; gap: var(--s2); }
 .topright .btns { display: contents; }
 /* row 1 = 5 main buttons + the clear/show-UI toggle in the top-right corner (col 6);
-   row 2 = 灯光秀 / 巡游 under cols 5-6 → flush with the right edge, no empty slot */
+   row 2 = 节日 / 灯光秀 / 巡游 under cols 4-6 → flush with the right edge, no empty slot */
+#btn-skin { grid-column: 4; grid-row: 2; }
 #btn-show { grid-column: 5; grid-row: 2; }
 #btn-parade { grid-column: 6; grid-row: 2; }
 #btn-hide-hud { grid-column: 6; grid-row: 1; }
@@ -102,7 +103,7 @@ html.fullscreen, html.fullscreen body { height: 100%; }
 .show-lbl .show-i, .parade-lbl .parade-i { white-space: nowrap; }
 #btn-show:not(.on) .show-i[data-s="off"], #btn-show.on .show-i[data-s="on"],
 #btn-parade:not(.on) .parade-i[data-p="off"], #btn-parade.on .parade-i[data-p="on"] { position: static; opacity: 1; visibility: visible; }
-#btn-show.on, #btn-parade.on { color: var(--mustard); border-color: var(--mustard); }
+#btn-show.on, #btn-parade.on, #btn-skin.on { color: var(--mustard); border-color: var(--mustard); }
 /* clear-screen toggle: two static labels (清屏 / 显示界面) swapped by body.hud-hidden — no textContent rewrite */
 .hide-lbl { position: relative; display: inline-block; overflow: hidden; line-height: 1.2; vertical-align: middle; }
 .hide-lbl .hide-i { position: absolute; left: 0; top: 0; opacity: 0; visibility: hidden; pointer-events: none; white-space: nowrap; }
@@ -439,12 +440,6 @@ body.touch .help-keys { position: absolute; left: 0; top: 0; width: 0; height: 0
 .help-touch-note { margin: var(--s3) 0 0; font-size: calc(var(--s) * 1.1); line-height: 1.6; color: #55617a; overflow-wrap: anywhere; }
 #help-close { margin-top: 0; padding: calc(var(--s) * 0.75) calc(var(--s) * 2); min-height: calc(var(--s) * 3.9); font: inherit; font-size: calc(var(--s) * 1.15); font-weight: 800; color: var(--cream); background: var(--coral); border: none; border-radius: var(--r-md); cursor: pointer; box-shadow: 0 4px 0 #a33e2e; }
 #help-close:hover { filter: brightness(1.06); }
-.festival-picker { display: flex; align-items: center; gap: var(--s2); margin-right: var(--s3); font-weight: 700; color: var(--navy); }
-.festival-picker select { min-height: max(44px, calc(var(--s)*3.9)); padding: 0 var(--s); border-radius: var(--r-md); color: var(--cream); background: var(--navy); border: 1px solid var(--line); font: inherit; cursor: pointer; }
-@media (max-width: 480px) {
-  .help-foot:has(.festival-picker) { padding-inline: var(--s); flex-wrap: wrap; gap: var(--s); }
-  .festival-picker { margin: 0; }
-}
 
 /* ---------- character picker (start screen, before the how-to card) ---------- */
 #look { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(6,16,30,0.72); z-index: 25; padding: var(--s5); opacity: 0; visibility: hidden; pointer-events: none; }

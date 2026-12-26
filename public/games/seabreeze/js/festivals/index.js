@@ -7,17 +7,11 @@ const registry = [
 // 默认入口就是圣诞皮肤（?festival=default 回原版）
 const DEFAULT_ID = 'christmas';
 
-function picker(change) {
-  const label = document.createElement('label');
-  label.className = 'festival-picker';
-  const select = document.createElement('select');
-  for (const entry of registry) select.add(new Option(entry.label, entry.id));
-  // The how-to dialog normally consumes arrows for game controls.
-  select.addEventListener('keydown', e => e.stopPropagation());
-  select.addEventListener('change', () => change(select.value));
-  label.append('节日', select);
-  document.querySelector('.help-foot').prepend(label);
-  return select;
+function syncButton(active) {
+  const btn = document.getElementById('btn-skin');
+  if (!btn) return;
+  btn.classList.toggle('on', active);
+  btn.setAttribute('aria-pressed', String(active));
 }
 
 // A candidate owns only its private resources. Even a partially built pack can be dropped.
@@ -64,21 +58,21 @@ function prepare(pack, isTouch, surfaces, env) {
   }
 }
 
-export function createFestivals({ scene, env, audio, isTouch }) {
+export function createFestivals({ scene, env, audio, isTouch, toast }) {
   const surfaces = scene.children.filter(m => m.name.startsWith('terrain-beach') || m.name === 'static:sandBeach')
     .map(mesh => [mesh, mesh.material]);
   let active = null, id = 'default', revision = 0;
+  const hasParam = new URL(location.href).searchParams.has('festival');
   const initial = new URL(location.href).searchParams.get('festival') ?? DEFAULT_ID;
-  const select = picker(set);
 
   function sync() {
-    if (select) select.value = id;
     const url = new URL(location.href);
-    if (select || id !== 'default') url.searchParams.set('festival', id);
+    if (id !== 'default' || hasParam) url.searchParams.set('festival', id);
     else url.searchParams.delete('festival');
     if (location.href !== url.href) history.replaceState(history.state, '', url);
+    syncButton(id !== 'default');
   }
-  async function set(request) {
+  async function set(request, { silent = false } = {}) {
     const ticket = ++revision;
     const entry = registry.find(e => e.id === request) ?? registry[0];
     if (entry.id === id) { sync(); return id; }
@@ -109,11 +103,13 @@ export function createFestivals({ scene, env, audio, isTouch }) {
     id = entry.id;
     previous?.dispose();
     sync();
+    if (!silent) toast?.(entry.id === 'default' ? 'skin-off' : 'skin-on', 2200);
     return id;
   }
-  set(initial);
+  set(initial, { silent: true });
   return {
     get id() { return id; }, set,
+    toggle() { return set(id === 'default' ? DEFAULT_ID : 'default'); },
     update(dt, camera, night, noon, dive) { active?.update?.(dt, camera, night, noon, dive); },
   };
 }

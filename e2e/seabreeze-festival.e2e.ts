@@ -12,7 +12,7 @@ test('海风湾默认进入圣诞皮肤，慢加载时以最后一次选择为�
   });
   await page.goto(park);
   await expect(page.locator('#help')).toHaveClass(/show/);
-  await expect(page.locator('.festival-picker')).toBeVisible();
+  await expect(page.locator('#btn-skin')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => page.evaluate(() => (window as any).__park.festivalId)).toBe('christmas');
   expect(requested).toBe(1);
   const state = await page.evaluate(async () => {
@@ -30,12 +30,13 @@ test('海风湾节日切换保留时段，卸载还原沙面、HUD、场景及�
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', msg => { if (/Shader Error/.test(msg.text())) errors.push(msg.text()); });
   await page.goto(park + '&festival=default');
-  const picker = page.getByRole('combobox', { name: '节日' });
-  await expect(picker).toBeVisible({ timeout: 30000 });
-  await picker.selectOption('christmas');
+  const skinBtn = page.locator('#btn-skin');
+  await expect(skinBtn).toBeVisible({ timeout: 30000 });
+  await expect(skinBtn).toHaveAttribute('aria-pressed', 'false');
+  await skinBtn.click();
   await expect(page).toHaveURL(/festival=christmas/);
   await page.reload();
-  await expect(picker).toHaveValue('christmas', { timeout: 30000 });
+  await expect(skinBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 30000 });
   expect(await page.evaluate(() => (window as any).__park.audio.stateName)).toBe('none');
   await page.locator('#help-close').click();
   await page.locator('[data-look="man"]').click();

@@ -183,7 +183,7 @@ function setNightLightsVisible(on) {
 }
 
 const audio = createAudio();
-const festivals = createFestivals({ scene, env, isTouch, audio });
+const festivals = createFestivals({ scene, env, isTouch, audio, toast: (k, ms) => toast(k, ms) });
 ctx.audio = audio;   // rides.js (bumper collisions) play their one-shot sfx through the same sfx bus
 const crowd = createCrowd(scene, col);
 const player = createPlayer(scene, col);
@@ -340,6 +340,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyM') toggleMute();
   else if (c === 'KeyU') toggleHudHidden();
   else if (c === 'KeyV') toggleShow();
+  else if (c === 'KeyJ') festivals.toggle();
   else if (c === 'KeyP') toggleParade();
   else if (c === 'Space') queueJump();
 });
@@ -576,6 +577,7 @@ function refreshShowUi() {
 }
 btnShow.addEventListener('click', () => toggleShow());
 btnParade.addEventListener('click', () => toggleParade());
+document.getElementById('btn-skin')?.addEventListener('click', () => { audio.unlock(); festivals.toggle(); });
 
 const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
 // #timeofday is a static pool of 3 spans: only the .on class flips, never textContent (translation survives)
