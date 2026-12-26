@@ -30,9 +30,11 @@ test('海风湾节日切换保留时段，卸载还原沙面、HUD、场景及�
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', msg => { if (/Shader Error/.test(msg.text())) errors.push(msg.text()); });
   await page.goto(park + '&festival=default');
+  await page.waitForFunction(() => (window as any).__park?.ready);
   await page.keyboard.press('j');
   await expect(page).toHaveURL(/festival=christmas/);
   await page.reload();
+  await page.waitForFunction(() => (window as any).__park?.ready);
   await expect.poll(() => page.evaluate(() => (window as any).__park.festivalId)).toBe('christmas');
   expect(await page.evaluate(() => (window as any).__park.audio.stateName)).toBe('none');
   await page.locator('#help-close').click();

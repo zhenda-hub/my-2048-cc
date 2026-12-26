@@ -450,6 +450,8 @@ function flagTexture() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const TEX = { road: roadTexture(), blob: blobTexture(), star: starTex(), flag: flagTexture(), pit: pitTexture() };
+// 分阶段推进加载遮罩（index.html 的 __czLoad 会 await 一帧，让遮罩先重绘再继续同步搭建）
+await window.__czLoad?.(15, '正在初始化 3D 渲染器…');
 
 /* ---------------- 渲染器 / 场景 ---------------- */
 const stage = document.getElementById('stage');
@@ -539,6 +541,7 @@ const hazeTex = (() => {
 const haze = new THREE.Mesh(new THREE.PlaneGeometry(2400, 46),
   new THREE.MeshBasicMaterial({ map: hazeTex, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
 haze.position.set(0, 14, -395); scene.add(haze);
+await window.__czLoad?.(45, '正在绘制天空与远山…');
 
 /* ---------------- 地面 ---------------- */
 function groundTexture() {
@@ -1027,6 +1030,7 @@ MILESTONES.forEach((M, i) => {
   });
   scene.add(g); gates.push(g);
 });
+await window.__czLoad?.(75, '正在搭建门楼与场景…');
 
 /* ---------------- 匾额文字 DOM 层 ---------------- */
 // 匾额平面几何：宽 9.8m、高 2.4m，中心在局部 y=7.2
@@ -1938,6 +1942,8 @@ function syncViewport() {
 addEventListener('resize', syncViewport);
 addEventListener('orientationchange', () => setTimeout(syncViewport, 120));
 
+await window.__czLoad?.(95, '正在准备界面与音效…');
+
 /* 起始静态画面 */
 resetGame();
 updateHud(0);
@@ -1997,6 +2003,8 @@ if (Q.has('auto') || Q.has('seek') || Q.has('sim')) {
 // 开始按钮的点击由 index.html 里的早期监听收下（三件套还没加载完就先记进 __czQueued），
 // 这里只管把入口交出去、并把排队的那一下补上 —— 否则 module 就绪前的点击会直接丢掉。
 window.__czStart = startGame;
+window.__czLoad?.(100, '准备就绪');
+window.__czReady?.();
 if (window.__czQueued) { window.__czQueued = 0; startGame(); }
 $('againBtn').addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
 

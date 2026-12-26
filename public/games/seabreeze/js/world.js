@@ -48,16 +48,20 @@ export function islandH(x, z) {
   return best;
 }
 
+// ponytail: 有界记忆化（>4096 条清空）—— 地形网格/取高/碰撞热路径对同一批坐标重复调用三角函数；
+// 超出容量时清空只是回到原计算成本，不会持续涨内存。
+const memo1 = (fn, cap = 4096) => {
+  const m = new Map();
+  return (v) => { let r = m.get(v); if (r !== undefined) return r; if (m.size >= cap) m.clear(); r = fn(v); m.set(v, r); return r; };
+};
 // Shoreline x position as a function of z (smooth curve so the beach is not a straight line).
-export function shoreX(z) {
-  return 104 + 3 * Math.sin(z * 0.06) + 1.5 * Math.sin(z * 0.17 + 0.8);
-}
+export const shoreX = memo1((z) => 104 + 3 * Math.sin(z * 0.06) + 1.5 * Math.sin(z * 0.17 + 0.8));
 // Three-sided sea (east + north + south; the west stays mainland). Coast lines are functions like shoreX(z):
 //   east coast: x = shoreX(z);  north coast: z = northShore(x);  south coast: z = southShore(x).
 // West of COAST.xWest the north/south coasts bend away (westPush) so the sea wraps around the peninsula.
 export const COAST = { xWest: -142 };
-export function northShore(x) { return -121 - 2.5 * Math.sin(x * 0.045) - 1.2 * Math.sin(x * 0.11 + 0.4); }
-export function southShore(x) { return 138 + 2.5 * Math.sin(x * 0.04 + 1.3) + 1.2 * Math.sin(x * 0.1); }
+export const northShore = memo1((x) => -121 - 2.5 * Math.sin(x * 0.045) - 1.2 * Math.sin(x * 0.11 + 0.4));
+export const southShore = memo1((x) => 138 + 2.5 * Math.sin(x * 0.04 + 1.3) + 1.2 * Math.sin(x * 0.1));
 export function westPush(x) { return 6 * Math.max(0, COAST.xWest - x); }
 // Signed inland distance (metres, + = inland, − = out at sea) from the nearest of the three coasts.
 export function coastI(x, z) {
@@ -86,21 +90,21 @@ export function isOnFerryDock(x, z) {
 // Base = the original east-only profile (0 on the park plateau, east beach slope 52→shoreX, sea floor east of shoreX).
 // North / south coasts then carve a 4 m sand berm (0 at the waterline → 0.3 m) that eases back into the base profile over 3 m;
 // out at sea the north / south depth takes over (same 0.085 slope). The park interior (> 7 m from the north/south coasts) is unchanged.
-function natEast(x, z) {
+function natEast(x, z, sx = shoreX(z)) {
   if (x <= 52) return 0;
-  const sx = shoreX(z);
   if (x <= sx) return 0.3 * (1 - (x - 52) / (sx - 52));
   return -(x - sx) * 0.085;
 }
 export function natH(x, z) {
-  const h0 = natEast(x, z);
+  const sx = shoreX(z);                  // 每点只算一次（原来 natEast + dLand 各算一次）
+  const h0 = natEast(x, z, sx);
   const push = westPush(x);
   const iNS = Math.min(z - northShore(x) + push, southShore(x) - z + push);
   if (iNS <= 0) return Math.min(h0, iNS * 0.085);
   // East of the east shoreline it is open sea whatever the north / south coast lines (which are defined for all x) say.
   // The north / south berm used to spill past shoreX(z): at the NE / SE coast corners (east beach × north/south shore)
   // the +0.3 m berm raised the seabed above the water as a long sand ridge visible on the sea surface at wave troughs.
-  const dLand = shoreX(z) - x;          // + west of the east waterline (land), − east of it (east sea)
+  const dLand = sx - x;                  // + west of the east waterline (land), − east of it (east sea)
   if (dLand <= 0) return h0;            // pure east sea floor: -(x - shoreX) * 0.085, never lifted
   const Wn = 4, ramp = 3;
   const hNS = 0.3 * (iNS < Wn ? iNS / Wn : Math.max(0, 1 - (iNS - Wn) / ramp));
