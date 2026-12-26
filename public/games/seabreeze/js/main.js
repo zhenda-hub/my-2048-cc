@@ -2218,7 +2218,7 @@ function frame() {
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
     updateJetWarn();
-    hudLock.classList.toggle('show', game.mode === 'walk' && !isTouch && !hudHidden);
+    // 鼠标操作提示已并入右下角键位条（触屏本来就隐藏这条），不再常驻底部
     if (nav.target) updateNav(elapsed);
     if (mmList.classList.contains('open')) updateListDistances();
     drawMinimap(elapsed);

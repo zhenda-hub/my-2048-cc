@@ -386,9 +386,9 @@ body.touch .minimap-wrap:not(.zoomed) .mm-list { opacity: 0; visibility: hidden;
 #prompt.show { transform: translate(calc(-50% + var(--pr-shift, 0px)), 0); pointer-events: auto; }
 #prompt::before { display: none; }
 #prompt-text { text-align: center; line-height: 1.3; }
-body.touch #toast { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--toast-drop, 0px)); bottom: auto; }
-body.touch .toast-i { top: 0; bottom: auto; transform: translate(calc(-50% + var(--toast-shift, 0px)), calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 30), 62vw); }
-body.touch .toast-i.on { transform: translate(calc(-50% + var(--toast-shift, 0px)), 0); }
+#toast { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--toast-drop, 0px)); bottom: auto; }
+.toast-i { top: 0; bottom: auto; transform: translate(calc(-50% + var(--toast-shift, 0px)), calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 30), 62vw); }
+.toast-i.on { transform: translate(calc(-50% + var(--toast-shift, 0px)), 0); }
 /* touch: the boundary warning leaves the centre column and becomes a compact pill in the left chip area
    (below the chiprow, right of the minimap + zoom capsule); --jw-left / --jw-top / --jw-maxw are set by layoutTouchTop() */
 body.touch #jet-warn { left: var(--jw-left, calc(env(safe-area-inset-left, 0px) + var(--s) * 13)); right: auto; top: var(--jw-top, calc(env(safe-area-inset-top, 0px) + var(--s) * 4.4)); transform: translate(0, calc(var(--s) * -0.6)); max-width: var(--jw-maxw, min(calc(var(--s) * 14.2), 200px)); min-height: calc(var(--s) * 3.1); padding: calc(var(--s) * 0.32) calc(var(--s) * 0.8); gap: calc(var(--s) * 0.4); font-size: calc(var(--s) * 1.1); border-radius: calc(var(--s) * 1.1); text-align: left; }
@@ -396,7 +396,7 @@ body.touch #jet-warn.on { transform: translate(0, 0); }
 body.touch #fac-tip, body.touch.jet-warn-on #fac-tip { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 5.4 + var(--tip-drop, 0px)); }
 /* touch: a suppressed reminder keeps its node (and .show/.on for translation) but is hidden; layoutTouchTop() only
    lets one reminder occupy the top strip (a second only when it still ends above 32% of the viewport) */
-body.touch #prompt.suppressed, body.touch #toast .toast-i.suppressed, body.touch #fac-tip.suppressed { opacity: 0; visibility: hidden; pointer-events: none; }
+#prompt.suppressed, #toast .toast-i.suppressed, #fac-tip.suppressed { opacity: 0; visibility: hidden; pointer-events: none; }
 @media (max-height: 520px) {
   /* keep the chip in the render tree (translated) but out of the way on short touch screens */
   body.touch .chip-time { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; padding: 0; border: 0; }
