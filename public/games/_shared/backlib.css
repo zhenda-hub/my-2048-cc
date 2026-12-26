@@ -3,11 +3,12 @@
      子目录游戏 <link rel="stylesheet" href="../_shared/backlib.css">
      根目录游戏 <link rel="stylesheet" href="./_shared/backlib.css">
      页面里 <a id="backlib" href="../..|../" title="返回游戏库">← 游戏库</a>
+   尺寸只跟各游戏自己的单刻度 --s 走（响应式单刻度，不写死 px），手机也不小于 44px 触控高。
    配色/形状在游戏自己的 CSS 里覆盖变量：
      --backlib-fg / --backlib-bg / --backlib-border / --backlib-op / --backlib-radius
-   约定：按钮最多占左上角 --backlib-h(44px) × --backlib-w(104px)（含 safe-area），
+   约定：按钮最多占左上角 --backlib-h(44px) × --backlib-w(128px)（含 safe-area），
         HUD 首行请从这里右侧或下方开始，别放文字进去。 */
-:root { --backlib-h: 44px; --backlib-w: 104px; }
+:root { --backlib-h: 44px; --backlib-w: 128px; }
 #backlib {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
@@ -15,19 +16,25 @@
   z-index: 40;
   display: inline-flex;
   align-items: center;
+  gap: .4em;
   box-sizing: border-box;
-  min-height: var(--backlib-h);
-  padding: 0 14px;
+  min-height: max(var(--backlib-h), calc(var(--s, 11.3px) * 3.3));
+  padding: 0 calc(var(--s, 11.3px) * 1.5);
   color: var(--backlib-fg, #fff);
-  background: var(--backlib-bg, transparent);
-  border: var(--backlib-border, 0);
-  border-radius: var(--backlib-radius, 0 0 8px 0);
+  background: var(--backlib-bg, rgba(12, 18, 28, .58));
+  border: var(--backlib-border, 1px solid rgba(255, 255, 255, .22));
+  border-radius: var(--backlib-radius, 0 0 14px 0);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(var(--s, 11.3px) * 1.3);
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: .08em;
+  letter-spacing: .06em;
   text-decoration: none;
-  opacity: var(--backlib-op, .75);
+  opacity: var(--backlib-op, .92);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .22);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transition: opacity 150ms ease-out, background-color 150ms ease-out;
   -webkit-tap-highlight-color: transparent;
 }
 #backlib:hover, #backlib:active { opacity: 1; }
