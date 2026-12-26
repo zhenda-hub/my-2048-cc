@@ -1159,26 +1159,17 @@ function mapScaleS() { return clamp(1.9 * Math.min(window.innerWidth, window.inn
 function mapZoomMax() {
   const s = mapScaleS(), base = s * (isTouch ? 9.8 : 12.6);
   const pad = 1.4 * s + 2;                                  // panel padding + border
+  // the − button hugs the panel's right edge and the panel is centred, so reserve btn + gap on both sides;
+  // in portrait it drops under the panel instead (see style.css), where only a small edge margin is needed
+  const btn = isTouch ? Math.max(44, s * 3.3) : Math.max(44, s * 2.5);
+  const side = window.innerHeight > window.innerWidth ? 2 * s * 0.7 : 2 * (btn + s * 0.55);
   const availH = window.innerHeight * 0.9 - pad;
-  const availW = window.innerWidth * 0.94 - pad - s * 18.4 - 1; // sidebar 17--s + gap 0.7--s + divider padding 0.7--s + 1px
+  const availW = window.innerWidth - side - pad - s * 18.4 - 1; // sidebar 17--s + gap 0.7--s + divider padding 0.7--s + 1px
   return clamp(Math.min(availW, availH) / base, MAP_ZOOM_MIN, 6);
 }
 function isMapZoomed() { return mapZoom > MAP_ZOOM_MIN + 0.001; }
 function isMapOverlayOpen() { return isMapZoomed() || mmList.classList.contains('open'); }
 let mapWasZoomed = false;
-// The zoom toggle is a single button; when the big map opens it stays fixed at the exact spot it had at 1×
-// (pinned via --zx/--zy). Measure the 1× anchor by briefly leaving the zoomed layout (no paint happens in between).
-function pinZoomToggleAnchor() {
-  mapWrap.classList.remove('zoomed');
-  document.body.classList.remove('map-zoomed', 'map-open');
-  mapWrap.style.removeProperty('--zx');
-  mapWrap.style.removeProperty('--zy');
-  const r = mapZoomToggle.getBoundingClientRect();
-  mapWrap.style.setProperty('--zx', r.left.toFixed(1) + 'px');
-  mapWrap.style.setProperty('--zy', r.top.toFixed(1) + 'px');
-  mapWrap.classList.add('zoomed');
-  document.body.classList.add('map-zoomed', 'map-open');
-}
 function applyMapZoom() {
   mapWrap.style.setProperty('--mz', String(Math.round(mapZoom * 100) / 100));
   const zoomed = isMapZoomed(), wasZoomed = mapWasZoomed;
@@ -1186,8 +1177,6 @@ function applyMapZoom() {
   mapWrap.classList.toggle('zoomed', zoomed);
   document.body.classList.toggle('map-zoomed', zoomed);
   document.body.classList.toggle('map-open', zoomed);
-  if (zoomed) pinZoomToggleAnchor();            // keep the − button at the 1× + spot (also re-pins on resize)
-  else { mapWrap.style.removeProperty('--zx'); mapWrap.style.removeProperty('--zy'); }
   mapOpenBtn.setAttribute('aria-pressed', String(zoomed));
   mapZoomBadge.textContent = `×${(Math.round(mapZoom * 10) / 10).toFixed(1)}`;
   // single toggle: + at 1× / − when enlarged (CSS swaps the static glyph spans); label mirrors the next action
