@@ -995,8 +995,8 @@ const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('in
 const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el) => [el.dataset.pr, el]));
 const promptNames = [...hudPromptText.querySelectorAll('.pr-name')];
 let promptShown = '';
-// touch: interaction prompts are flash reminders — each new prompt (or a new ride / target) shows for 3 s and then
-// fades out instead of sitting at the bottom/centre of the view for the whole ride. Same target sustained = no re-arm.
+// interaction prompts are flash reminders — each new prompt (or a new ride / target) shows for 3 s and then fades
+// out instead of sitting in the view for the whole ride. Same target sustained = no re-arm. Desktop + touch alike.
 const TOUCH_PROMPT_MS = 3000;
 let promptTouchSig = '', promptTouchUntil = 0;
 let topLayoutDirty = true;   // touch: re-run layoutTouchTop() on the next frame after any reminder changes
@@ -2129,7 +2129,8 @@ function frame() {
   if (promptKey && promptName) for (const n of promptNames) if (n.textContent !== promptName) n.textContent = promptName;
   game.promptKey = promptKey;
   game.prompt = promptKey ? promptPool.get(promptKey).textContent : '';
-  if (isTouch) {
+  // 闪一次提醒：提示变了就亮 3 秒再自己消失（桌面 / 触屏同一套，别让提示常驻挡画面）
+  {
     const sig = promptKey ? promptKey + '|' + promptName : '';
     if (sig !== promptTouchSig) {
       promptTouchSig = sig;
@@ -2205,10 +2206,8 @@ function frame() {
     }
     const fpsTxt = String(Math.round(game.fpsAvg));
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
-    // touch: the prompt only shows for 3 s after it changes (desktop keeps it while the prompt key is active);
-    // while riding, the departure toast already carries the control hints, so the "点「互动」下车" prompt stays out
-    // of the top slot (the 互动 button still pulses via game.promptKey)
-    const promptVisible = !!game.promptKey && !(isTouch && game.mode === 'riding') && (!isTouch || now < promptTouchUntil);
+    // 提示只在该键刚出现 / 变化时亮 3 秒（桌面与触屏同一套）；乘坐中离开的提示由上车 toast 承担
+    const promptVisible = !!game.promptKey && game.mode !== 'riding' && now < promptTouchUntil;
     if (hudPrompt.classList.contains('show') !== promptVisible) {
       hudPrompt.classList.toggle('show', promptVisible);
       topLayoutDirty = true;
