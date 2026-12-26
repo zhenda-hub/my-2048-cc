@@ -6,9 +6,9 @@
    尺寸只跟各游戏自己的单刻度 --s 走（响应式单刻度，不写死 px），手机也不小于 44px 触控高。
    配色/形状在游戏自己的 CSS 里覆盖变量：
      --backlib-fg / --backlib-bg / --backlib-border / --backlib-op / --backlib-radius
-   约定：按钮最多占左上角 --backlib-h(44px) × --backlib-w(128px)（含 safe-area），
-        HUD 首行请从这里右侧或下方开始，别放文字进去。 */
-:root { --backlib-h: 44px; --backlib-w: 128px; }
+   约定：按钮最多占左上角 --backlib-h × --backlib-w（随 --s 缩放，含 safe-area）——
+        HUD 首行请从这里右侧或下方开始，别放文字进去；要让位就用这两个变量算，别写死 px。 */
+:root { --backlib-h: max(44px, calc(var(--s, 11.3px) * 3.3)); --backlib-w: calc(var(--s, 11.3px) * 9.5 + 2px); }
 #backlib {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
