@@ -1,6 +1,6 @@
 # 海风湾游乐园 3D（`public/games/seabreeze/`）
 
-第三人称 3D 海滨游乐园自由漫游。独立页面、整页打开（入口是 `public/games/seabreeze/index.html`，`kind: 'iframe'`，自带 `#backlib` 返回游戏库）。**全园免费**：没有币/票/付费系统，所有设施、气球、小吃、沙滩饮料站的咖啡 / 鲜榨果汁直接互动即可（`game.coins / tickets` 仅为兼容旧自检 API 保留恒 0）。**吃吃喝喝没有任何增益**（不加速、不跳更高）：咖啡和果汁买完会摆到沙滩休憩区的小桌上，配着两张躺椅慢慢享用。
+第三人称 3D 海滨游乐园自由漫游。**HUD 元素清单、提醒栈定位算法与桌面 / 触屏差异对照见 [seabreeze-hud.md](seabreeze-hud.md)（本文件旧章节里桌面底部提示条 / `#lockhint` / `layoutTouchTop` 等描述已过时，以该文件为准）。**独立页面、整页打开（入口是 `public/games/seabreeze/index.html`，`kind: 'iframe'`，自带 `#backlib` 返回游戏库）。**全园免费**：没有币/票/付费系统，所有设施、气球、小吃、沙滩饮料站的咖啡 / 鲜榨果汁直接互动即可（`game.coins / tickets` 仅为兼容旧自检 API 保留恒 0）。**吃吃喝喝没有任何增益**（不加速、不跳更高）：咖啡和果汁买完会摆到沙滩休憩区的小桌上，配着两张躺椅慢慢享用。
 
 ## 节日外观
 

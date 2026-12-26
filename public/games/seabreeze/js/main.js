@@ -428,7 +428,6 @@ function syncViewportSize() {
   resizeRenderer();
   mapZoom = mapZoom > (MAP_ZOOM_MIN + mapZoomMax()) / 2 ? mapZoomMax() : MAP_ZOOM_MIN;
   applyMapZoom();
-  if (infoNote.tipVisible) placeInfoTip();
 }
 window.addEventListener('resize', syncViewportSize);
 window.addEventListener('orientationchange', syncViewportSize);
@@ -990,16 +989,16 @@ const hudZonePool = [...document.querySelectorAll('#zone .zone-i')];
 const zoneIdxByText = new Map(hudZonePool.map((el, i) => [el.textContent.trim(), i]));
 let zoneShown = 0;
 const hudFpsNum = $('fps-num');
-const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('infocard'), hudLock = $('lockhint');
+const hudPrompt = $('prompt'), hudPromptText = $('prompt-text'), hudInfo = $('infocard');
 // #prompt-text is a static template pool; ride templates carry facility-name value nodes that are only written on change
 const promptPool = new Map([...hudPromptText.querySelectorAll('.pr-i')].map((el) => [el.dataset.pr, el]));
 const promptNames = [...hudPromptText.querySelectorAll('.pr-name')];
 let promptShown = '';
 // interaction prompts are flash reminders — each new prompt (or a new ride / target) shows for 3 s and then fades
 // out instead of sitting in the view for the whole ride. Same target sustained = no re-arm. Desktop + touch alike.
-const TOUCH_PROMPT_MS = 3000;
-let promptTouchSig = '', promptTouchUntil = 0;
-let topLayoutDirty = true;   // touch: re-run layoutTouchTop() on the next frame after any reminder changes
+const PROMPT_MS = 3000;
+let promptSig = '', promptUntil = 0;
+let topLayoutDirty = true;   // re-run layoutHudReminders() on the next frame after any reminder changes
 const toastEl = $('toast');
 const infoTip = $('fac-tip'), infoTipName = $('fac-tip-name'), infoClose = $('info-close');
 // early jet ski boundary warning (top-centre): static label pool (border / shore) + a value node for the remaining
@@ -1039,31 +1038,12 @@ const infoNameEl = $('info-name'), infoEnEl = $('info-en'), infoDescEl = $('info
 
 // ---- facility info: capsule on first entering a facility radius → click to expand; scene click → pinned card
 const INFO_AUTO_MS = 8000;
-// touch: the passive facility-name capsule is a flash reminder like the prompt — shown once per entry for ~3.5 s
-const TOUCH_TIP_MS = 3500;
-const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipUntil: 0, tipNameFor: null, tipPlaced: false, tipPlacedFor: null };
+// the passive facility-name capsule is a flash reminder like the prompt — shown once per entry for ~3.5 s
+// (desktop + touch alike; re-armed after leaving 1.25× radius)
+const FAC_TIP_MS = 3500;
+const infoNote = { tipFac: null, tipDone: false, tipVisible: false, pinned: false, until: 0, tipUntil: 0, tipNameFor: null };
 function infoAllowed() {
   return game.mode === 'walk' && !player.swimming && !nav.target && mapZoom <= MAP_ZOOM_MIN + 0.001 && !mmList.classList.contains('open');
-}
-// the capsule is a passive, non-clickable name hint at the top centre; --tip-drop pushes it just below the top HUD rows
-// when a chip wraps into extra lines (e.g. translated zone names) so it never overlaps chips / brand / top-right buttons
-function placeInfoTip() {
-  infoTip.style.removeProperty('--tip-drop');
-  if (!infoNote.tipVisible || isTouch) return;   // touch: layoutTouchTop() places the capsule in the top-centre stack
-  const cs = getComputedStyle(infoTip);
-  const gap = (parseFloat(cs.minHeight) || 44) * 0.15;
-  const top0 = parseFloat(cs.top) || 0;
-  const tr = infoTip.getBoundingClientRect();
-  let bottom = 0;
-  for (const el of document.querySelectorAll('.topright, .chiprow, .brand')) {
-    const st = getComputedStyle(el);
-    if (st.display === 'none' || st.visibility === 'hidden') continue;
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height || r.right <= tr.left || r.left >= tr.right) continue;
-    bottom = Math.max(bottom, r.bottom);
-  }
-  const drop = bottom + gap - top0;
-  if (drop > 0.5) infoTip.style.setProperty('--tip-drop', drop.toFixed(1) + 'px');
 }
 function syncInfoUi() {
   const open = !!game.infoFac;
@@ -1071,10 +1051,7 @@ function syncInfoUi() {
   if (infoNote.tipVisible && infoNote.tipFac) {
     if (infoNote.tipNameFor !== infoNote.tipFac) { infoNote.tipNameFor = infoNote.tipFac; infoTipName.textContent = infoNote.tipFac.name; }
   }
-  const wasShown = infoTip.classList.contains('show');
   infoTip.classList.toggle('show', infoNote.tipVisible);
-  if (!infoNote.tipVisible) { if (infoNote.tipPlaced) { infoNote.tipPlaced = false; placeInfoTip(); } }
-  else if (!wasShown || !infoNote.tipPlaced || infoNote.tipPlacedFor !== infoNote.tipFac) { infoNote.tipPlaced = true; infoNote.tipPlacedFor = infoNote.tipFac; placeInfoTip(); }
   hudInfo.classList.toggle('show', open);
   document.body.classList.toggle('info-open', open && isTouch);
   topLayoutDirty = true;
@@ -1117,7 +1094,7 @@ function updateInfoTick(now) {
     if (near && near !== infoNote.tipFac) { infoNote.tipFac = near; infoNote.tipDone = false; infoNote.tipVisible = false; }
     const allowed = infoAllowed();
     if (!game.infoFac && infoNote.tipFac && allowed) {
-      if (!infoNote.tipDone) { infoNote.tipDone = true; infoNote.tipVisible = true; infoNote.tipUntil = now + TOUCH_TIP_MS; }
+      if (!infoNote.tipDone) { infoNote.tipDone = true; infoNote.tipVisible = true; infoNote.tipUntil = now + FAC_TIP_MS; }
     } else {
       infoNote.tipVisible = false;
     }
@@ -1126,8 +1103,8 @@ function updateInfoTick(now) {
     if (game.mode !== 'walk' || player.swimming) hideInfo();
     else if (!infoNote.pinned && now >= infoNote.until) hideInfo();
   }
-  // touch: no re-arm while the same facility is sustained (tipDone stays true until leaving 1.25× radius)
-  if (isTouch && infoNote.tipVisible && now >= infoNote.tipUntil) infoNote.tipVisible = false;
+  // no re-arm while the same facility is sustained (tipDone stays true until leaving 1.25× radius)
+  if (infoNote.tipVisible && now >= infoNote.tipUntil) infoNote.tipVisible = false;
   syncInfoUi();
 }
 infoClose.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hideInfo(); });
@@ -1764,8 +1741,9 @@ function collideCam(tx, ty, tz, pos) {
   if (pos.y < floor) pos.y = floor;
 }
 
-// ---------------------------------------------------------------- touch top reminder slot
-// Touch keeps reminders out of the middle of the view: everything lives in the top strip (above 33 % of the viewport).
+// ---------------------------------------------------------------- HUD reminder slot (desktop + touch)
+// Keeps reminders out of the middle of the view: everything lives in the top strip (touch: above 33 % of the viewport;
+// desktop: above 50 %), pushed below static top HUD rows and stacked in priority order.
 //  - #jet-warn leaves the centre column and becomes a compact pill in the left chip area (under the chiprow, right of
 //    the minimap + zoom capsule).
 //  - #prompt / #toast / #fac-tip share ONE slot in priority order (prompt > toast > fac-tip): one reminder at a time,
@@ -1773,7 +1751,7 @@ function collideCam(tx, ty, tz, pos) {
 //    (`.suppressed` — opacity/visibility only, node stays in the DOM for translation).
 //  - each reminder tries the top-centre position first (pushed below the static top HUD rows when they intersect) and
 //    falls back to the left band (under the chiprow, right of the minimap column) when centred would end too low.
-// Desktop rules are untouched (this function only runs on touch).
+// Both desktop and touch run this function; touch keeps the tighter strip caps / compact jet-warn pill.
 function layoutTopY(el) {
   let y = 0, n = el;
   while (n && n !== document.body) { y += n.offsetTop; n = n.offsetParent; }
@@ -1785,7 +1763,7 @@ function elShown(el) {
   return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05;
 }
 function rectInside(r) { return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }
-function layoutTouchTop() {
+function layoutHudReminders() {
   // enlarged map open: it owns the screen; keep the reminders at their CSS defaults (hidden under the map panel)
   if (mapWrap.classList.contains('zoomed') || document.body.classList.contains('map-open')) {
     for (const [el, prop] of [[jetWarnEl, '--jw-left'], [jetWarnEl, '--jw-top'], [jetWarnEl, '--jw-maxw'], [hudPrompt, '--pr-drop'], [hudPrompt, '--pr-shift'], [toastEl, '--toast-drop'], [infoTip, '--tip-drop'], [infoTip, '--tip-shift']]) el.style.removeProperty(prop);
@@ -1803,9 +1781,22 @@ function layoutTouchTop() {
     const r = el.getBoundingClientRect();
     if (r.width > 0.5 && r.height > 0.5) blockers.push(rectInside(r));
   }
-  // ---- #jet-warn: compact pill in the left chip area (under the chiprow, right of the minimap column)
+  const pushDown = (top, left, right, h) => {
+    for (let pass = 0; pass < 8; pass++) {
+      let moved = false;
+      for (const b of blockers) {
+        if (right <= b.left || left >= b.right) continue;
+        if (top < b.bottom + gap && top + h > b.top - gap) { top = b.bottom + gap; moved = true; }
+      }
+      if (!moved) break;
+    }
+    return top;
+  };
+  // ---- #jet-warn: touch = compact pill in the left chip area (under the chiprow, right of the minimap column);
+  //      desktop = full sentence top-centre, pushed below the top HUD rows when they intersect
   for (const prop of ['--jw-left', '--jw-top', '--jw-maxw']) jetWarnEl.style.removeProperty(prop);
   if (jetWarnEl.classList.contains('on')) {
+    const baseTop = layoutTopY(jetWarnEl);
     let colRight = 0, chipBottom = 0, trLeft = vw;
     for (const el of document.querySelectorAll('.minimap-wrap, .map-zoom-ctl')) {
       if (!elShown(el)) continue;
@@ -1822,13 +1813,20 @@ function layoutTouchTop() {
       const r = el.getBoundingClientRect();
       if (r.width > 0.5) trLeft = Math.min(trLeft, r.left);
     }
-    const jwLeft = colRight + gap;
-    const cap = Math.min(s * 14.2, 200);
-    const maxW = Math.max(72, Math.min(cap, trLeft - gap - jwLeft));
-    const jwTop = chipBottom > 0 ? chipBottom + gap : s * 4.4;
-    jetWarnEl.style.setProperty('--jw-left', jwLeft.toFixed(1) + 'px');
-    jetWarnEl.style.setProperty('--jw-top', jwTop.toFixed(1) + 'px');
-    jetWarnEl.style.setProperty('--jw-maxw', maxW.toFixed(1) + 'px');
+    if (isTouch) {
+      const jwLeft = colRight + gap;
+      const cap = Math.min(s * 14.2, 200);
+      const maxW = Math.max(72, Math.min(cap, trLeft - gap - jwLeft));
+      const jwTop = chipBottom > 0 ? chipBottom + gap : s * 4.4;
+      jetWarnEl.style.setProperty('--jw-left', jwLeft.toFixed(1) + 'px');
+      jetWarnEl.style.setProperty('--jw-top', jwTop.toFixed(1) + 'px');
+      jetWarnEl.style.setProperty('--jw-maxw', maxW.toFixed(1) + 'px');
+    } else {
+      const jr0 = jetWarnEl.getBoundingClientRect();
+      const left = (vw - jr0.width) / 2;
+      const top = pushDown(baseTop, left, left + jr0.width, jr0.height);
+      jetWarnEl.style.setProperty('--jw-top', top.toFixed(1) + 'px');
+    }
     const jr = jetWarnEl.getBoundingClientRect();
     if (jr.width > 0.5 && jr.height > 0.5) blockers.push(rectInside(jr));
   }
@@ -1845,17 +1843,6 @@ function layoutTouchTop() {
   cands.push(mk(toastCur, toastEl, '--toast-drop', toastCur, '--toast-shift', !!toastCur && toastCur.classList.contains('on')));
   cands.push(mk(infoTip, infoTip, '--tip-drop', infoTip, '--tip-shift', infoTip.classList.contains('show')));
   for (const c of cands) if (c.el) clearPlace(c);
-  const pushDown = (top, left, right, h) => {
-    for (let pass = 0; pass < 8; pass++) {
-      let moved = false;
-      for (const b of blockers) {
-        if (right <= b.left || left >= b.right) continue;
-        if (top < b.bottom + gap && top + h > b.top - gap) { top = b.bottom + gap; moved = true; }
-      }
-      if (!moved) break;
-    }
-    return top;
-  };
   // Geometry is read from the layout box, not from the transformed rect: the reminders animate `transform`
   // (200 ms ease-out), so getBoundingClientRect() would return a mid-transition position while we re-measure
   // every HUD tick. All three reminders sit at CSS left:50% (or left:0 in the 50% #toast box) and are centred by
@@ -2132,9 +2119,9 @@ function frame() {
   // 闪一次提醒：提示变了就亮 3 秒再自己消失（桌面 / 触屏同一套，别让提示常驻挡画面）
   {
     const sig = promptKey ? promptKey + '|' + promptName : '';
-    if (sig !== promptTouchSig) {
-      promptTouchSig = sig;
-      promptTouchUntil = sig ? now + TOUCH_PROMPT_MS : 0;
+    if (sig !== promptSig) {
+      promptSig = sig;
+      promptUntil = sig ? now + PROMPT_MS : 0;
     }
   }
 
@@ -2207,7 +2194,7 @@ function frame() {
     const fpsTxt = String(Math.round(game.fpsAvg));
     if (hudFpsNum.textContent !== fpsTxt) hudFpsNum.textContent = fpsTxt;
     // 提示只在该键刚出现 / 变化时亮 3 秒（桌面与触屏同一套）；乘坐中离开的提示由上车 toast 承担
-    const promptVisible = !!game.promptKey && game.mode !== 'riding' && now < promptTouchUntil;
+    const promptVisible = !!game.promptKey && game.mode !== 'riding' && now < promptUntil;
     if (hudPrompt.classList.contains('show') !== promptVisible) {
       hudPrompt.classList.toggle('show', promptVisible);
       topLayoutDirty = true;
@@ -2218,13 +2205,13 @@ function frame() {
     // facility info: capsule on first entry, click to expand, 8s idle auto-collapse, pinned when clicked in scene
     updateInfoTick(now);
     updateJetWarn();
-    // 鼠标操作提示已并入右下角键位条（触屏本来就隐藏这条），不再常驻底部
+    // 鼠标操作提示已并入右下角键位条，不再常驻底部
     if (nav.target) updateNav(elapsed);
     if (mmList.classList.contains('open')) updateListDistances();
     drawMinimap(elapsed);
     topLayoutDirty = true;
   }
-  if (topLayoutDirty) { topLayoutDirty = false; layoutTouchTop(); }
+  if (topLayoutDirty) { topLayoutDirty = false; layoutHudReminders(); }
 
   // --- render + stats ---
   festivals.update(dt, camera.position, night, noon, player.diveBlend);
