@@ -72,15 +72,17 @@
   #pauseMask .pm-s{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.2em;opacity:.8}
 
   /* ---------- 顶部 HUD 条 ---------- */
-  #topbar{position:absolute;left:0;right:0;top:0;z-index:12;
+  /* 顶部 HUD：一张右侧停靠的自动宽度卡片（三个数 + 进度条），左上角整块留给「← 游戏库」。
+     不再写成通栏状态栏 —— 通栏就得给 backlib 让 padding-left，尺寸一变（1920 上 backlib 会跟着 --s 长大）又挡住。 */
+  #topbar{position:absolute;right:0;top:0;z-index:12;overflow:hidden;
     display:flex;align-items:flex-start;
-    padding:calc(var(--s) * 0.8) calc(var(--s) * 1.7) calc(var(--s) * 0.9) calc(var(--s) * 1.7 + var(--backlib-w));
+    padding:calc(var(--s) * 0.8) calc(var(--s) * 1.7) calc(var(--s) * 0.9) calc(var(--s) * 1.9);
+    max-width:calc(100% - var(--backlib-w) - var(--s) * 1.2);
+    border-bottom-left-radius:calc(var(--s) * 1.5);
     background:linear-gradient(180deg,rgba(243,235,216,.97),rgba(238,229,207,.88) 66%,rgba(238,229,207,.52));
     border-bottom:1px solid rgba(36,29,22,.16);
     box-shadow:0 2px 12px rgba(30,20,10,.09)}
-  /* 窄屏：把顶栏内容移到「← 游戏库」下方（横排让位会把「行 程 · 里」挤到换行） */
-  @media (max-width:560px){#topbar{padding-left:calc(var(--s) * 1.7);padding-top:calc(var(--s) * 0.8 + var(--backlib-h))}}
-  .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
+  .tb-sec{flex:0 0 auto;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
   /* 行程进度条：贴在顶栏下沿，整条通铺，红金渐变 + 光晕 + 里程碑刻度 */
   #prog{position:absolute;left:0;right:0;bottom:0;height:max(10px, calc(var(--s) * 0.85));
     background:rgba(36,29,22,.30);box-shadow:inset 0 1px 4px rgba(36,29,22,.42);overflow:hidden;border-radius:1px}
@@ -92,7 +94,7 @@
   #progTicks b{position:absolute;top:0;width:1px;height:100%;background:rgba(244,236,216,.5)}
   .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
   .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
-  .tb-w1{flex:1.75 1 0}
+  .tb-w1{flex:0 0 auto}
   /* 第三块（星数 / 连避）原来没有任何样式，一直吃浏览器默认 16px，不跟刻度走。
      按单刻度补齐：图标/字号全部由 --fs、--num 派生。 */
   .stars{display:flex;align-items:center;gap:calc(var(--s) * 0.45);font-family:var(--song)}
@@ -105,7 +107,7 @@
   .hat-badge.on{display:inline-block}
   .combo{font-family:var(--song);font-size:calc(var(--fs) * 1.05);line-height:1.25;letter-spacing:.06em;
     color:var(--ink-soft);opacity:.85;margin-top:calc(var(--s) * 0.2);text-align:right}
-  .tb-w2{flex:0 1 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
+  .tb-w2{flex:0 0 auto;align-items:flex-end;text-align:right;padding-left:calc(var(--s) * 1.2);gap:calc(var(--s) * 0.3)}
   .tb-sep{width:1px;background:rgba(36,29,22,.16);margin:0;align-self:stretch;min-height:calc(var(--fs) * 3.2)}
   .tb-k{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.08em;color:var(--ink-soft);opacity:.8;
     /* 去 nowrap：英译后标签变长，允许在槽内折行，不溢出到隔壁槽 */
@@ -209,7 +211,12 @@
 
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
   @media (max-width:760px){
+    /* 窄屏/竖屏：卡片摊回整条通栏，内容整体排到「← 游戏库」下方（横排让位会把「行 程 · 里」挤到换行） */
+    #topbar{left:0;right:0;max-width:none;border-radius:0;
+      padding:calc(var(--s) * 0.8 + var(--backlib-h)) calc(var(--s) * 1.7) calc(var(--s) * 0.9) calc(var(--s) * 1.7)}
+    .tb-sec{flex:1 1 0}
     .tb-w1{flex:1.6 1 0}
+    .tb-w2{flex:0 1 auto}
     .tb-k{letter-spacing:.06em}
     .report{width:100%}
     .verdict{max-width:100%}
