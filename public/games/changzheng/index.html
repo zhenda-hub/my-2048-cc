@@ -72,17 +72,16 @@
   #pauseMask .pm-s{font-family:var(--song);font-size:calc(var(--fs) * 1);letter-spacing:.2em;opacity:.8}
 
   /* ---------- 顶部 HUD 条 ---------- */
-  /* 顶部 HUD 条：整条通栏，内容整体排到「← 游戏库」下方（所有尺寸都同一套布局）。
-     不能横排让位 —— backlib 会跟着 --s 长，1920 上宽 181px，写死的 padding 挡不住。 */
+  /* 顶部 HUD 条：整条通栏、矮一点；只有第一栏（行 程 · 里）横向让开左上角的「← 游戏库」圆钮 */
   #topbar{position:absolute;left:0;right:0;top:0;z-index:12;
     display:flex;align-items:flex-start;
-    padding:calc(var(--s) * 0.8 + var(--backlib-h)) calc(var(--s) * 1.7) calc(var(--s) * 0.9);
+    padding:calc(var(--s) * 0.5) calc(var(--s) * 1.7) calc(var(--s) * 0.8);
     background:linear-gradient(180deg,rgba(243,235,216,.97),rgba(238,229,207,.88) 66%,rgba(238,229,207,.52));
     border-bottom:1px solid rgba(36,29,22,.16);
     box-shadow:0 2px 12px rgba(30,20,10,.09)}
   .tb-sec{flex:1 1 0;min-width:0;padding:0 calc(var(--s) * 1.2);display:flex;flex-direction:column;justify-content:center;gap:calc(var(--s) * 0.3)}
   /* 行程进度条：贴在顶栏下沿，整条通铺，红金渐变 + 光晕 + 里程碑刻度 */
-  #prog{position:absolute;left:0;right:0;bottom:0;height:max(10px, calc(var(--s) * 0.85));
+  #prog{position:absolute;left:0;right:0;bottom:0;height:max(8px, calc(var(--s) * 0.55));
     background:rgba(36,29,22,.30);box-shadow:inset 0 1px 4px rgba(36,29,22,.42);overflow:hidden;border-radius:1px}
   #prog i{display:block;height:100%;width:0;
     background:linear-gradient(90deg,#8f1d17,#c2342a 55%,#d9a33a);
@@ -90,7 +89,7 @@
     transition:width .2s linear}
   #progTicks{position:absolute;inset:0;pointer-events:none}
   #progTicks b{position:absolute;top:0;width:1px;height:100%;background:rgba(244,236,216,.5)}
-  .tb-sec:first-child{padding-left:calc(var(--s) * 0.2)}
+  .tb-sec:first-child{padding-left:calc(var(--s) * 0.2 + var(--backlib-w))}
   .tb-sec:last-child{padding-right:calc(var(--s) * 0.2)}
   .tb-w1{flex:1.75 1 0}
   /* 第三块（星数 / 连避）原来没有任何样式，一直吃浏览器默认 16px，不跟刻度走。
@@ -208,6 +207,11 @@
   .bi.hat{color:#4a6b34;border-color:rgba(109,143,82,.68);background:rgba(240,250,230,.97)}   /* 竹青 */
 
   /* ---------- 只留布局开关：任何尺寸都由 --s / --fs 连续缩放，不再逐个写 px ---------- */
+  /* 窄屏：顶栏左右内边距收窄（手机要腾出位置给左上角的「← 游戏库」圆钮 + 标签不换行） */
+  @media (max-width:560px){
+    #topbar{padding-left:calc(var(--s) * 0.8);padding-right:calc(var(--s) * 0.8)}
+    .tb-sec{padding:0 calc(var(--s) * 0.7)}
+  }
   @media (max-width:760px){
     .tb-w1{flex:1.6 1 0}
     .tb-k{letter-spacing:.06em}
@@ -220,6 +224,11 @@
     .btn{letter-spacing:.08em}
     #over h2{letter-spacing:.08em}
     #tip{white-space:normal;text-align:center;line-height:1.5}
+  }
+  @media (max-width:360px){
+    .tb-sec{padding:0 calc(var(--s) * 0.4)}
+    .tb-w1{flex:2.6 1 0}
+    .tb-k{letter-spacing:.02em}
   }
   @media (min-width:900px){
     /* 结算表两列：按列排（1-4 在左、5-8 在右），每项标签紧贴自己的值。
