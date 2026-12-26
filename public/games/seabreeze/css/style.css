@@ -71,7 +71,7 @@ body { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
 .topright .btns { display: contents; }
 /* row 1 = 5 main buttons + the clear/show-UI toggle in the top-right corner (col 6);
    row 2 = 节日 / 灯光秀 / 巡游 under cols 4-6 → flush with the right edge, no empty slot */
-#btn-skin { grid-column: 4; grid-row: 2; }
+#btn-skin { grid-column: 4; grid-row: 2; display: none; } /* 暂时隐藏按钮（J 键 / ?festival= 仍可用） */
 #btn-show { grid-column: 5; grid-row: 2; }
 #btn-parade { grid-column: 6; grid-row: 2; }
 #btn-hide-hud { grid-column: 6; grid-row: 1; }
