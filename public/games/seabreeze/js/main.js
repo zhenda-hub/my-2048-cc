@@ -1786,7 +1786,6 @@ function elShown(el) {
 }
 function rectInside(r) { return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }
 function layoutTouchTop() {
-  if (!isTouch) return;
   // enlarged map open: it owns the screen; keep the reminders at their CSS defaults (hidden under the map panel)
   if (mapWrap.classList.contains('zoomed') || document.body.classList.contains('map-open')) {
     for (const [el, prop] of [[jetWarnEl, '--jw-left'], [jetWarnEl, '--jw-top'], [jetWarnEl, '--jw-maxw'], [hudPrompt, '--pr-drop'], [hudPrompt, '--pr-shift'], [toastEl, '--toast-drop'], [infoTip, '--tip-drop'], [infoTip, '--tip-shift']]) el.style.removeProperty(prop);
@@ -1797,7 +1796,7 @@ function layoutTouchTop() {
   const vw = window.innerWidth, vh = window.innerHeight;
   const s = (parseFloat(getComputedStyle(hudPrompt).fontSize) || 14.1) / 1.25;   // mirrors --s (font-size is 1.25 * --s)
   const gap = Math.max(2, s * 0.35);
-  const limit1 = vh * 0.33, limit2 = vh * 0.32;
+  const limit1 = vh * (isTouch ? 0.33 : 0.5), limit2 = vh * (isTouch ? 0.32 : 0.46);
   const blockers = [];
   for (const el of document.querySelectorAll('.topright, .chiprow, .brand, #backlib, .minimap-wrap, .map-zoom-ctl, #nav-hud')) {
     if (!elShown(el)) continue;
@@ -2226,7 +2225,7 @@ function frame() {
     drawMinimap(elapsed);
     topLayoutDirty = true;
   }
-  if (isTouch && topLayoutDirty) { topLayoutDirty = false; layoutTouchTop(); }
+  if (topLayoutDirty) { topLayoutDirty = false; layoutTouchTop(); }
 
   // --- render + stats ---
   festivals.update(dt, camera.position, night, noon, player.diveBlend);

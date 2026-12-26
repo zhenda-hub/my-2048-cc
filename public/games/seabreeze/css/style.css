@@ -288,7 +288,7 @@ body:not(.touch) .minimap-wrap:not(.zoomed) .map-bar .map-zoom-ctl button { widt
 .keys { position: absolute; right: var(--s5); bottom: var(--s5); display: flex; flex-direction: column; gap: calc(var(--s) * 0.5); padding: var(--s3) var(--s4); background: var(--panel); border-radius: var(--r-lg); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: calc(var(--s) * 1); }
 .keys div { display: flex; align-items: center; flex-wrap: wrap; gap: calc(var(--s) * 0.4); }
 .keys span { margin-right: calc(var(--s) * 0.8); color: rgba(255,246,224,0.86); font-weight: 600; }
-.keys .keys-map { flex-wrap: wrap; row-gap: calc(var(--s) * 0.35); margin-top: calc(var(--s) * 0.15); padding-top: calc(var(--s) * 0.45); border-top: 1px solid var(--line); font-size: calc(var(--s) * 0.95); }
+.keys .keys-map { flex-wrap: wrap; row-gap: calc(var(--s) * 0.35); font-size: calc(var(--s) * 0.95); }
 .keys .keys-map span { margin-right: calc(var(--s) * 0.45); }
 .keys .keys-map kbd { font-size: calc(var(--s) * 0.9); padding: 0 calc(var(--s) * 0.35); }
 
@@ -382,10 +382,10 @@ body.touch #nav-cancel { width: calc(var(--s) * 2.6); height: calc(var(--s) * 2.
 body.touch .minimap-wrap:not(.zoomed) .mm-list { opacity: 0; visibility: hidden; pointer-events: none; }
 /* touch: all reminders live in the top-centre column (below the top HUD rows) instead of covering the bottom/middle
    of the view. --pr-drop / --toast-drop / --tip-drop / --jw-drop are computed by layoutTouchTop() in main.js. */
-body.touch #prompt { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--pr-drop, 0px)); bottom: auto; transform: translate(calc(-50% + var(--pr-shift, 0px)), calc(var(--s) * -0.6)); min-height: calc(var(--s) * 3.9); max-width: min(calc(var(--s) * 34), 72vw); padding: calc(var(--s) * 0.55) calc(var(--s) * 1.4); font-size: calc(var(--s) * 1.2); line-height: 1.3; background: var(--panel); color: var(--cream); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); pointer-events: none; }
-body.touch #prompt.show { transform: translate(calc(-50% + var(--pr-shift, 0px)), 0); pointer-events: auto; }
-body.touch #prompt::before, body.touch #prompt kbd { display: none; }
-body.touch #prompt-text { text-align: center; line-height: 1.3; }
+#prompt { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--pr-drop, 0px)); bottom: auto; transform: translate(calc(-50% + var(--pr-shift, 0px)), calc(var(--s) * -0.6)); min-height: calc(var(--s) * 3.9); max-width: min(calc(var(--s) * 34), 72vw); padding: calc(var(--s) * 0.55) calc(var(--s) * 1.4); font-size: calc(var(--s) * 1.2); line-height: 1.3; background: var(--panel); color: var(--cream); border: 1px solid rgba(242, 184, 75, 0.6); border-radius: 999px; box-shadow: var(--shadow); pointer-events: none; }
+#prompt.show { transform: translate(calc(-50% + var(--pr-shift, 0px)), 0); pointer-events: auto; }
+#prompt::before { display: none; }
+#prompt-text { text-align: center; line-height: 1.3; }
 body.touch #toast { top: calc(env(safe-area-inset-top, 0px) + var(--s) * 0.9 + var(--toast-drop, 0px)); bottom: auto; }
 body.touch .toast-i { top: 0; bottom: auto; transform: translate(calc(-50% + var(--toast-shift, 0px)), calc(var(--s) * -0.6)); max-width: min(calc(var(--s) * 30), 62vw); }
 body.touch .toast-i.on { transform: translate(calc(-50% + var(--toast-shift, 0px)), 0); }
