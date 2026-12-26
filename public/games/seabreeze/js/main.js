@@ -579,7 +579,7 @@ btnShow.addEventListener('click', () => toggleShow());
 btnParade.addEventListener('click', () => toggleParade());
 document.getElementById('btn-skin')?.addEventListener('click', () => { audio.unlock(); festivals.toggle(); });
 
-const TIME_NAMES = ['黄金时刻 · 黄昏', '夜色 · 灯光全开', '正午 · 阳光高照'];
+const TIME_NAMES = ['黄昏', '夜色', '正午'];
 // #timeofday is a static pool of 3 spans: only the .on class flips, never textContent (translation survives)
 const hudTimeEls = [...document.querySelectorAll('#timeofday .time-i')];
 let timeShown = 0;
