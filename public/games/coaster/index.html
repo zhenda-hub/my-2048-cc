@@ -200,7 +200,9 @@ h1,h2,h3,p{margin:0}
 #scene{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .vignette{position:absolute;inset:0;pointer-events:none;z-index:2;
   background:radial-gradient(ellipse at 50% 52%,transparent 55%,rgba(0,0,0,.42) 100%)}
-.ride-head{position:absolute;top:0;left:0;right:0;z-index:10;padding:calc(var(--s)*1.06) calc(var(--s)*1.24);
+.ride-head{position:absolute;top:0;left:0;right:0;z-index:10;
+  padding:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px)) calc(var(--s)*1.24)
+          calc(var(--s)*1.06) calc(calc(var(--s)*1.24) + env(safe-area-inset-left, 0px));
   display:flex;align-items:flex-start;gap:calc(var(--s)*0.88);pointer-events:none;
   background:linear-gradient(180deg,rgba(3,6,11,.75),transparent)}
 .ride-head>*{pointer-events:auto}
@@ -208,7 +210,7 @@ h1,h2,h3,p{margin:0}
   background:rgba(9,15,25,.66);font-size:calc(var(--fs)*0.65);color:var(--muted);backdrop-filter:blur(12px);
   transition:.18s;white-space:nowrap}
 .ghost-btn:hover{color:var(--text);border-color:var(--line-strong);background:rgba(18,30,44,.8)}
-.ride-title{padding-top:2px;min-width:0}
+.ride-title{padding-top:2px;flex:1;min-width:0}
 .ride-title h2{font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.88);font-weight:600;
   letter-spacing:.01em;text-shadow:0 2px 18px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ride-title p{font-size:calc(var(--fs)*0.56);color:var(--muted);margin-top:3px;letter-spacing:.04em;
@@ -391,16 +393,14 @@ h1,h2,h3,p{margin:0}
 /* 返回游戏库：只在顶部居中品牌的地图页出现（乘坐页左上角改放「世界地图」） */
 body:has(#rideScreen.active) #backlib{display:none}
 /* 乘坐页左上角「← 世界地图」：同 backlib 的位置与字形，点它回地图 */
-#btnMapTop{position:absolute;top:0;left:0;z-index:40;display:inline-flex;align-items:center;
+#btnMapTop{display:inline-flex;align-items:center;flex:none;white-space:nowrap;
   min-height:calc(var(--s)*3.89);
-  padding:0 calc(var(--s)*1.24);
-  padding-top:env(safe-area-inset-top,0px);
-  padding-left:calc(calc(var(--s)*1.24) + env(safe-area-inset-left,0px));
+  padding:0;
   color:#8fd8ff;font-family:"Space Grotesk","PingFang SC",sans-serif;font-size:calc(var(--fs)*0.76);
   letter-spacing:.08em;text-shadow:0 2px 10px rgba(0,0,0,.7);opacity:.72;
   background:transparent;border:0;border-radius:0}
 #btnMapTop:hover,#btnMapTop:active{opacity:1;background:transparent}
-.ride-head{padding-left:calc(var(--s)*9.2)}
+.ride-head{padding-left:calc(calc(var(--s)*1.24) + env(safe-area-inset-left, 0px))}
 .ride-head{padding-right:calc(var(--hide-w) + var(--s)*2.2)}
 /* 清屏钮钉在屏幕右上角（头部 padding 位置），不随头部按钮排走 */
 .hide-btn{position:absolute;top:calc(calc(var(--s)*1.06) + env(safe-area-inset-top, 0px));
@@ -551,14 +551,13 @@ body.hud-hidden #btnHideHud:hover,body.hud-hidden #btnHideHud:focus-visible{opac
   <div class="vignette"></div>
 
   <header class="ride-head">
+    <!-- 左上角：回世界地图（与地图页的「← 游戏库」同位，方便退出） -->
+    <button id="btnMapTop" type="button" title="返回世界地图">← 世界地图</button>
     <div class="ride-title">
       <h2 id="rideName">—</h2>
       <p id="rideMeta">—</p>
     </div>
   </header>
-
-  <!-- 左上角：回世界地图（与地图页的「← 游戏库」同位，方便退出） -->
-  <button id="btnMapTop" type="button" title="返回世界地图">← 世界地图</button>
 
   <!-- 清屏：屏幕右上角常驻（清屏后只剩它，点它恢复界面） -->
   <button class="ghost-btn hide-btn" id="btnHideHud" type="button" title="清屏：隐藏所有界面，只留 3D 画面，方便截图 (U)" aria-pressed="false">
