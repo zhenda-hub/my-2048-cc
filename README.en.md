@@ -4,7 +4,7 @@
 
 A small browser game library. All three games ship with a **bot that plays them for you** — press nothing, just watch it clear the game.
 
-Play online: <https://zhenda-hub.github.io/my-2048-cc/>
+Play online: <https://zhenda-games.pages.dev/#/>
 
 ## Games
 
