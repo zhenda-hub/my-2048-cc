@@ -41,10 +41,13 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Upload artifact
+      - name: Generate legacy game redirects
+        run: python3 .github/redirects.py
+
+      - name: Upload redirects
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./_redirects
 
   deploy:
     environment:
