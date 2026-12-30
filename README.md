@@ -4,7 +4,7 @@
 
 浏览器小游戏合集。其中三个游戏内置**会自己玩的机器人**——不按键，看它打通关。
 
-在线玩：<https://zhenda-hub.github.io/my-2048-cc/>
+在线玩：<https://zhenda-games.pages.dev/#/>
 
 ## 游戏
 
