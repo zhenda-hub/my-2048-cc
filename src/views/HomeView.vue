@@ -52,6 +52,12 @@
         <div class="card-desc">{{ game.desc }}</div>
       </button>
     </div>
+    <zhenda-donate
+      class="support"
+      :theme="theme"
+      text="支持游戏开发"
+      description="喜欢这些游戏？请作者喝杯咖啡。"
+    ></zhenda-donate>
     <a
       class="star-link"
       :href="REPO_URL"
@@ -72,7 +78,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { GAMES, isLimitedExpired } from '@/games/registry';
 import type { GameEntry, GameId } from '@/games/registry';
@@ -80,7 +86,14 @@ import { CHANGELOG } from '@/data/changelog';
 import { useTheme } from '@/composables/useTheme';
 
 const router = useRouter();
-const { themeIcon, themeLabel, toggleTheme } = useTheme();
+const { theme, themeIcon, themeLabel, toggleTheme } = useTheme();
+
+onMounted(() => {
+  if ('Capacitor' in window) return;
+  const url = 'https://zhenda-donate.pages.dev/donate.js';
+  // 可选组件加载失败不影响游戏。ES 模块在返回首页时复用。
+  void import(/* @vite-ignore */ url).catch(() => {});
+});
 
 const REPO_URL = 'https://github.com/zhenda-hub/my-2048-cc';
 
@@ -345,6 +358,11 @@ function goUpdates() {
 }
 
 /* Star 引导：一行文字链，不加框不加底气，hover 才亮 */
+.support:defined {
+  margin-top: calc(var(--s) * 2);
+  text-align: center;
+}
+
 .star-link {
   align-self: center;
   margin-top: calc(var(--s) * 1.8);

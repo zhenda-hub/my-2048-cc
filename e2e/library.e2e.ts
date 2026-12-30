@@ -9,6 +9,19 @@ import { CHANGELOG } from '../src/data/changelog';
  */
 test.describe.configure({ mode: 'serial' });
 
+test('打赏组件不可用时仍能打开游戏，返回首页不重复创建入口', async ({ page }) => {
+  await page.route('https://zhenda-donate.pages.dev/**', route => route.abort());
+  await page.goto('./?theme=light');
+  const donate = page.locator('zhenda-donate');
+  await expect(donate).toHaveAttribute('theme', 'light');
+  await page.locator('.theme-btn').click();
+  await expect(donate).toHaveAttribute('theme', 'dark');
+  await page.goto('./?theme=light#/game/2048');
+  await expect(donate).toHaveCount(0);
+  await page.goBack();
+  await expect(donate).toHaveCount(1);
+});
+
 test('首页：默认全部 7 张卡片，横屏 3 / 竖屏 4 + 顶部公告入口与主题按钮同一行', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.lib-title')).toContainText('游戏库');

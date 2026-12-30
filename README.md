@@ -176,3 +176,7 @@ Vue 3（Composition API + `<script setup>`） · TypeScript · Vite 5 · Vitest
 [MIT](LICENSE) © 星图与尘埃 (Starmap & Dust)
 
 第三方致谢：2048 原版逻辑源自 [Gabriele Cirulli](https://github.com/gabrielecirulli/2048)（MIT）；Three.js（MIT）通过 CDN 加载。
+
+## 打赏入口
+
+网页版首页在游戏列表下方显示“支持游戏开发”，游戏页面不显示。切换主题和从游戏返回后应只有一个按钮。 收款配置由独立的 [zhenda-donate](https://zhenda-donate.pages.dev/) 维护。
